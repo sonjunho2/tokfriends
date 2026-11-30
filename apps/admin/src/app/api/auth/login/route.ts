@@ -71,24 +71,24 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: 'Login response did not contain an access token.' }, { status: 502, headers: { 'Cache-Control': 'no-store' } })
   }
 
-  let meResponse: Response
+  let currentUser = loginData?.user
   try {
-    meResponse = await fetch(`${apiBase}/v1/users/me`, {
+    const meResponse = await fetch(`${apiBase}/v1/users/me`, {
       headers: { Authorization: `Bearer ${token}` },
       cache: 'no-store',
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     })
-  } catch (error) {
-    if (error instanceof Error && error.name === 'TimeoutError') {
-      return NextResponse.json({ message: 'API request timed out.' }, { status: 504, headers: { 'Cache-Control': 'no-store' } })
+    if (meResponse.ok) {
+      const meData = await meResponse.json().catch(() => null)
+      if (meData?.data) {
+        currentUser = meData.data
+      }
     }
-    return NextResponse.json({ message: 'API is unavailable.' }, { status: 502, headers: { 'Cache-Control': 'no-store' } })
+  } catch {
+    // /v1/users/me 조회가 일시 실패해도 /v1/auth/admin/login 응답의 user로 로그인 진행
   }
 
-  const meData = await meResponse.json().catch(() => null)
-  const currentUser = meData?.data || loginData?.user
-
-  if (meResponse.status >= 500) {
+  if (!currentUser) {
     return NextResponse.json({ message: 'API returned a server error.' }, { status: 502, headers: { 'Cache-Control': 'no-store' } })
   }
 

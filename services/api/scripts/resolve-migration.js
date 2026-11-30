@@ -167,6 +167,12 @@ async function main() {
     `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "locationAgreedAt" TIMESTAMP(3)`,
     `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "marketingAgreed" BOOLEAN NOT NULL DEFAULT false`,
     `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "marketingAgreedAt" TIMESTAMP(3)`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "headline" VARCHAR(100)`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "chatEntryFee" INTEGER NOT NULL DEFAULT 30`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "liveEntryFee" INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "tokenVersion" INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "displayName" TEXT`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "provider" TEXT DEFAULT 'email'`,
     // username 컬럼 먼저 추가 → 그 다음에 NULL 행 삭제 (순서 중요)
     `ALTER TABLE "AdminProfile" ADD COLUMN IF NOT EXISTS "username" TEXT`,
     `CREATE UNIQUE INDEX IF NOT EXISTS "AdminProfile_username_key" ON "AdminProfile"("username")`,
