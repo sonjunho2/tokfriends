@@ -41,6 +41,7 @@ interface ProductItem {
   status: 'ACTIVE' | 'OUT_OF_STOCK' | 'HIDDEN'
   shippingFee: number
   createdAt: string
+  salesType?: 'GENERAL' | 'GROUP_BUY'
   hasOptions?: boolean
   options?: { id: string; name: string; additionalPrice: number; stock: number }[]
 }
@@ -54,9 +55,11 @@ export default function SellerProductsPage() {
 
   // Register Modal State
   const [isModalOpen, setIsModalOpen] = useState(false)
+  const [previewProduct, setPreviewProduct] = useState<ProductItem | null>(null)
   const [formData, setFormData] = useState({
     name: '',
     category: 'FOOD',
+    salesType: 'GENERAL' as 'GENERAL' | 'GROUP_BUY',
     priceKrw: '',
     salePriceKrw: '',
     stock: '100',
@@ -248,16 +251,19 @@ export default function SellerProductsPage() {
       const payload = {
         name: formData.name.trim(),
         description: formData.description.trim() || formData.name,
+        category: formData.category,
+        salesType: formData.salesType,
         priceKrw: Number(formData.priceKrw),
         salePriceKrw: formData.salePriceKrw ? Number(formData.salePriceKrw) : Number(formData.priceKrw),
-        stock: Number(formData.stock) || 100,
-        images: [formData.imageUrl.trim() || 'https://images.unsplash.com/photo-1544025162-d76694265947?w=600'],
-        category: formData.category,
-        shippingFee: Number(formData.shippingFee) || 0,
+        stock: Number(formData.stock || 100),
+        shippingFee: Number(formData.shippingFee || 0),
+        images: formData.imageUrl.trim() ? [formData.imageUrl.trim()] : ['https://images.unsplash.com/photo-1544025162-d76694265947?w=600'],
+        ownerType: 'MERCHANT',
+        isHqDirect: false,
         ...(merchantId ? { merchantId } : {}),
       }
 
-      const res = await api.post('/api/merchants/products', payload)
+      const res = await api.post('/merchants/products', payload)
       if (res.data?.product) {
         setProducts((prev) => [res.data.product, ...prev])
       } else {
@@ -288,6 +294,7 @@ export default function SellerProductsPage() {
       setFormData({
         name: '',
         category: 'FOOD',
+        salesType: 'GENERAL',
         priceKrw: '',
         salePriceKrw: '',
         stock: '100',
@@ -384,7 +391,11 @@ export default function SellerProductsPage() {
                 {filteredProducts.map((p) => {
                   const isEditingStock = editingStockId === p.id
                   return (
-                    <tr key={p.id} className="hover:bg-muted/20">
+                    <tr
+                      key={p.id}
+                      onClick={() => setPreviewProduct(p)}
+                      className="hover:bg-muted/20 cursor-pointer"
+                    >
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-3">
                           <img
@@ -395,6 +406,11 @@ export default function SellerProductsPage() {
                           <div className="min-w-0">
                             <div className="font-semibold text-foreground line-clamp-1 flex items-center gap-2">
                               <span>{p.name}</span>
+                              {p.salesType === 'GROUP_BUY' && (
+                                <Badge variant="outline" className="text-[10px] bg-rose-50 text-rose-700 border-rose-200 shrink-0 font-bold px-1.5 py-0">
+                                  공동구매
+                                </Badge>
+                              )}
                               {p.hasOptions && p.options && p.options.length > 0 && (
                                 <Badge
                                   variant="outline"
@@ -580,7 +596,18 @@ export default function SellerProductsPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-muted-foreground">판매 유형 *</label>
+                  <select
+                    value={formData.salesType}
+                    onChange={(e) => setFormData({ ...formData, salesType: e.target.value as 'GENERAL' | 'GROUP_BUY' })}
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="GENERAL">일반 마켓</option>
+                    <option value="GROUP_BUY">공동구매</option>
+                  </select>
+                </div>
                 <div>
                   <label className="block text-xs font-semibold mb-1 text-muted-foreground">카테고리 *</label>
                   <select
@@ -668,6 +695,57 @@ export default function SellerProductsPage() {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* 입점사 상품 미리보기 모달 */}
+      {previewProduct && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-card border border-border rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold">입점사 상품 상세 미리보기</h3>
+              <button type="button" onClick={() => setPreviewProduct(null)} className="text-muted-foreground hover:text-foreground">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex gap-4 items-start">
+              <img
+                src={previewProduct.images?.[0] || 'https://images.unsplash.com/photo-1544025162-d76694265947?w=300'}
+                alt={previewProduct.name}
+                className="w-24 h-24 rounded-xl object-cover border border-border shrink-0"
+              />
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <Badge variant="outline" className="text-[11px]">{previewProduct.category}</Badge>
+                  <Badge variant="outline" className="text-[11px]">
+                    {previewProduct.salesType === 'GROUP_BUY' ? '공동구매' : '일반마켓'}
+                  </Badge>
+                </div>
+                <div className="font-bold text-sm">{previewProduct.name}</div>
+                <div className="text-sm font-mono font-bold text-primary">
+                  {(previewProduct.salePriceKrw ?? previewProduct.priceKrw).toLocaleString()}원
+                  {previewProduct.salePriceKrw && previewProduct.salePriceKrw < previewProduct.priceKrw && (
+                    <span className="text-xs text-muted-foreground line-through ml-2 font-normal">
+                      {previewProduct.priceKrw.toLocaleString()}원
+                    </span>
+                  )}
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  재고 {previewProduct.stock}개 · {previewProduct.shippingFee === 0 ? '무료배송' : `배송비 ${previewProduct.shippingFee.toLocaleString()}원`}
+                </div>
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-muted/40 border border-border text-xs text-muted-foreground leading-relaxed">
+              {previewProduct.description || '상세 설명이 등록되지 않았습니다.'}
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-border">
+              <Link href={`/market/${previewProduct.id}`} target="_blank">
+                <Button type="button" variant="outline" size="sm">고객 상세페이지 보기</Button>
+              </Link>
+              <Link href={`/seller/products/new?edit=${previewProduct.id}`}>
+                <Button type="button" size="sm">상품 수정하기</Button>
+              </Link>
+            </div>
           </div>
         </div>
       )}

@@ -42,6 +42,7 @@ import { useToast } from '@/components/ui/use-toast'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { uploadMultipleImageFiles } from '@/lib/uploadHelper'
+import { api } from '@/lib/api'
 
 const CATEGORIES = [
   '식품/신선',
@@ -588,6 +589,36 @@ function SellerProductRegisterForm() {
         ],
       },
       updatedAt: new Date().toISOString(),
+    }
+
+    // Sync to backend NormalProduct API (unified schema)
+    if (!isEditMode) {
+      api
+        .post('/merchants/products', {
+          name: name.trim(),
+          description: description.trim() || name.trim(),
+          priceKrw: original,
+          salePriceKrw: finalPrice,
+          stock: calculatedStock,
+          thumbnailUrl: images[0] || undefined,
+          images: images.length > 0 ? images : ['https://images.unsplash.com/photo-1544025162-d76694265947?w=600'],
+          category,
+          shippingFee: shippingFeeType === 'FREE' ? 0 : parseInt(baseShippingFee, 10) || 3000,
+          salesType: saleType === 'B2C_GROUP' ? 'GROUP_BUY' : 'GENERAL',
+          options: hasOptions
+            ? options.map((opt) => ({
+                name: '옵션',
+                value: opt.name.trim(),
+                extraPrice: Number(opt.additionalPrice) || 0,
+                stock: Number(opt.stock) || 0,
+              }))
+            : [],
+          allowAffiliate: allowCreatorSales,
+          affiliateCommissionRate: allowCreatorSales ? parseInt(creatorCommissionRate, 10) || 10 : 0,
+          ownerType: 'MERCHANT',
+          isHqDirect: false,
+        })
+        .catch(() => null)
     }
 
     // Save to localStorage

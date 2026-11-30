@@ -85,6 +85,50 @@ export class CreateNormalProductDto {
   @IsNumber()
   @Min(0)
   shippingFee?: number;
+
+  @ApiPropertyOptional({ description: '판매 유형 (GENERAL | GROUP_BUY)' })
+  @IsOptional()
+  @IsString()
+  salesType?: 'GENERAL' | 'GROUP_BUY';
+
+  @ApiPropertyOptional({ description: '매입/공급 원가 (KRW)' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  supplyPrice?: number;
+
+  @ApiPropertyOptional({ description: '대표 썸네일 URL' })
+  @IsOptional()
+  @IsString()
+  thumbnailUrl?: string;
+
+  @ApiPropertyOptional({ description: '상세설명 HTML' })
+  @IsOptional()
+  @IsString()
+  detailHtml?: string;
+
+  @ApiPropertyOptional({ description: '옵션 배열' })
+  @IsOptional()
+  @IsArray()
+  options?: any[];
+
+  @ApiPropertyOptional({ description: '본사 직영 여부' })
+  @IsOptional()
+  isHqDirect?: boolean;
+
+  @ApiPropertyOptional({ description: '소유자 유형' })
+  @IsOptional()
+  @IsString()
+  ownerType?: string;
+
+  @ApiPropertyOptional({ description: '스트리머 제휴 허용' })
+  @IsOptional()
+  allowAffiliate?: boolean;
+
+  @ApiPropertyOptional({ description: '스트리머 커미션율 (%)' })
+  @IsOptional()
+  @IsNumber()
+  affiliateCommissionRate?: number;
 }
 
 export class UpdateNormalProductDto {

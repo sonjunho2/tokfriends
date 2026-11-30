@@ -575,6 +575,12 @@ export class MerchantsService implements OnModuleInit {
       ownerType?: string;
       allowAffiliate?: boolean;
       affiliateCommissionRate?: number;
+      salesType?: 'GENERAL' | 'GROUP_BUY';
+      supplyPrice?: number | null;
+      thumbnailUrl?: string | null;
+      detailHtml?: string | null;
+      options?: any[];
+      vendorCode?: string | null;
     } = {
       id: productId,
       merchantId: merchant?.id || 'mer-hq',
@@ -584,10 +590,16 @@ export class MerchantsService implements OnModuleInit {
       priceKrw: dto.priceKrw,
       salePriceKrw: dto.salePriceKrw ?? dto.priceKrw,
       stock: dto.stock,
+      thumbnailUrl: dto.thumbnailUrl || dto.images?.[0] || null,
       images: dto.images && dto.images.length > 0 ? dto.images : ['https://images.unsplash.com/photo-1544025162-d76694265947?w=600'],
+      detailHtml: dto.detailHtml || null,
+      options: Array.isArray(dto.options) ? dto.options : [],
       category: dto.category || 'FOOD',
       status: NormalProductStatus.ACTIVE,
       shippingFee: dto.shippingFee ?? 0,
+      salesType: dto.salesType === 'GROUP_BUY' ? 'GROUP_BUY' : 'GENERAL',
+      supplyPrice: dto.supplyPrice ?? null,
+      vendorCode: null,
       isHqDirect: Boolean(dto.isHqDirect ?? isHq),
       ownerType: dto.ownerType || (isHq ? 'HEADQUARTERS' : 'MERCHANT'),
       allowAffiliate: dto.allowAffiliate ?? true,
@@ -601,16 +613,26 @@ export class MerchantsService implements OnModuleInit {
       await this.prisma.normalProduct.create({
         data: {
           id: productId,
-          merchantId,
+          merchantId: newProduct.merchantId,
+          ownerType: (newProduct.ownerType as any) || 'MERCHANT',
+          isHqDirect: Boolean(newProduct.isHqDirect),
+          allowAffiliate: Boolean(newProduct.allowAffiliate),
+          affiliateCommissionRate: newProduct.affiliateCommissionRate ?? 10,
           name: dto.name,
-          description: dto.description,
+          description: dto.description || dto.name,
           priceKrw: dto.priceKrw,
           salePriceKrw: dto.salePriceKrw ?? dto.priceKrw,
           stock: dto.stock,
+          thumbnailUrl: newProduct.thumbnailUrl,
           images: newProduct.images,
+          detailHtml: newProduct.detailHtml,
+          options: (newProduct.options as any) ?? undefined,
           category: dto.category || 'FOOD',
           status: NormalProductStatus.ACTIVE,
           shippingFee: dto.shippingFee ?? 0,
+          salesType: newProduct.salesType || 'GENERAL',
+          supplyPrice: newProduct.supplyPrice,
+          vendorCode: null,
         },
       });
     } catch (dbErr: any) {

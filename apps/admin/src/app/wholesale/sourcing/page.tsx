@@ -57,6 +57,7 @@ export default function WholesaleSourcingPage() {
   const [items, setItems] = useState<WholesaleSearchItem[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [previewItem, setPreviewItem] = useState<WholesaleSearchItem | null>(null)
 
   // 일괄 등록 옵션
   const [marginRate, setMarginRate] = useState<number>(25)
@@ -401,7 +402,8 @@ export default function WholesaleSourcingPage() {
                   return (
                     <tr
                       key={item.vendorProductId}
-                      className={`h-14 transition-colors ${
+                      onClick={() => setPreviewItem(item)}
+                      className={`h-14 cursor-pointer transition-colors ${
                         item.isRegistered
                           ? 'bg-slate-50/90 opacity-80'
                           : checked
@@ -409,7 +411,7 @@ export default function WholesaleSourcingPage() {
                           : 'hover:bg-slate-50/80'
                       }`}
                     >
-                      <td className="px-4 py-3 text-center">
+                      <td className="px-4 py-3 text-center" onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
                           checked={checked}
@@ -488,6 +490,118 @@ export default function WholesaleSourcingPage() {
           </table>
         </div>
       </div>
+      {/* 도매 상품 상세 미리보기 모달 */}
+      {previewItem && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">도매 상품 상세 미리보기</h3>
+              <button
+                type="button"
+                onClick={() => setPreviewItem(null)}
+                className="text-slate-400 hover:text-slate-700 text-xs font-bold"
+              >
+                닫기
+              </button>
+            </div>
+
+            <div className="flex gap-4 items-start">
+              {previewItem.imageUrl ? (
+                <img
+                  src={previewItem.imageUrl}
+                  alt={previewItem.name}
+                  className="w-24 h-24 rounded-xl object-cover border border-slate-200 shrink-0"
+                />
+              ) : (
+                <div className="w-24 h-24 rounded-xl border border-slate-200 bg-slate-100 flex items-center justify-center shrink-0">
+                  <Package className="w-7 h-7 text-slate-400" />
+                </div>
+              )}
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <Badge variant="outline" className="bg-slate-100 text-slate-700 border-slate-200 text-[10px]">
+                    {previewItem.vendorCode === 'DOMAEMAE' ? '도매매' : '온채널'} · {previewItem.vendorProductId}
+                  </Badge>
+                  <Badge variant="outline" className="bg-slate-100 text-slate-600 border-slate-200 text-[10px]">
+                    {previewItem.category}
+                  </Badge>
+                </div>
+                <div className="text-sm font-bold text-slate-900">{previewItem.name}</div>
+                <div className="text-xs text-slate-500">
+                  재고 {previewItem.stock}개 ·{' '}
+                  {previewItem.shippingFee === 0 ? '무료배송' : `배송비 ${previewItem.shippingFee.toLocaleString()}원`}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-center rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <div>
+                <div className="text-[11px] text-slate-500">도매 공급가</div>
+                <div className="text-xs font-bold font-mono text-slate-900 mt-0.5">
+                  {previewItem.supplyPrice.toLocaleString()}원
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-slate-500">예상 판매가 ({marginRate}%)</div>
+                <div className="text-xs font-bold font-mono text-slate-900 mt-0.5">
+                  {calcSellingPrice(previewItem.supplyPrice).toLocaleString()}원
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-slate-500">예상 순수익</div>
+                <div className="text-xs font-bold font-mono text-emerald-700 mt-0.5">
+                  +{(calcSellingPrice(previewItem.supplyPrice) - previewItem.supplyPrice).toLocaleString()}원
+                </div>
+              </div>
+            </div>
+
+            {previewItem.options && previewItem.options.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-xs font-semibold text-slate-700">옵션 구성 ({previewItem.options.length}종)</div>
+                <div className="max-h-28 overflow-y-auto space-y-1">
+                  {previewItem.options.map((opt) => (
+                    <div
+                      key={opt.optionId}
+                      className="flex justify-between text-xs px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200"
+                    >
+                      <span className="text-slate-700">{opt.optionName}</span>
+                      <span className="font-mono text-slate-500">
+                        {opt.extraPrice > 0 ? `+${opt.extraPrice.toLocaleString()}원 · ` : ''}재고 {opt.stock}개
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 leading-relaxed">
+              {previewItem.description}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setPreviewItem(null)}
+                className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50"
+              >
+                닫기
+              </button>
+              {!previewItem.isRegistered && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleSelectOne(previewItem.vendorProductId, previewItem.isRegistered)
+                    setPreviewItem(null)
+                  }}
+                  className="h-9 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+                >
+                  {selectedIds.includes(previewItem.vendorProductId) ? '선택 해제' : '이 상품 선택하기'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

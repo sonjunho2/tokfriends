@@ -443,6 +443,8 @@ export default function MarketEscrowAdminPage() {
   const [isHqModalOpen, setIsHqModalOpen] = useState(false)
   const [hqImageError, setHqImageError] = useState(false)
   const [selectedGroupProduct, setSelectedGroupProduct] = useState<GroupBuyProductItem | null>(null)
+  const [previewNormalProduct, setPreviewNormalProduct] = useState<NormalProductItem | null>(null)
+  const [previewC2cProduct, setPreviewC2cProduct] = useState<C2CProductItem | null>(null)
   const [hqForm, setHqForm] = useState({
     name: '',
     priceKrw: 39000,
@@ -1101,7 +1103,7 @@ export default function MarketEscrowAdminPage() {
                       </tr>
                     )}
                     {filteredC2cProducts.map((p) => (
-                      <tr key={p.id} className="hover:bg-muted/20">
+                      <tr key={p.id} onClick={() => setPreviewC2cProduct(p)} className="hover:bg-muted/20 cursor-pointer">
                         <td className="px-5 py-3.5 font-medium">
                           <div className="flex items-center gap-3">
                             {p.imageUrl ? (
@@ -1222,7 +1224,7 @@ export default function MarketEscrowAdminPage() {
                     {filteredNormalProducts.map((p) => {
                       const thumbUrl = p.images?.[0] || p.imageUrl
                       return (
-                      <tr key={p.id} className="hover:bg-muted/20">
+                      <tr key={p.id} onClick={() => setPreviewNormalProduct(p)} className="hover:bg-muted/20 cursor-pointer">
                         <td className="px-5 py-3.5">
                           <div className="flex items-center gap-3">
                             {thumbUrl ? (
@@ -1893,6 +1895,116 @@ export default function MarketEscrowAdminPage() {
             <div className="flex justify-end pt-2 border-t border-border">
               <Button variant="outline" size="sm" onClick={() => setSelectedGroupProduct(null)}>
                 닫기
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* B2C 일반/입점사 상품 검수 미리보기 모달 */}
+      {previewNormalProduct && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-card border border-border rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold">상품 검수 미리보기</h3>
+              <button type="button" onClick={() => setPreviewNormalProduct(null)} className="text-muted-foreground hover:text-foreground">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex gap-4 items-start">
+              {(previewNormalProduct.images?.[0] || previewNormalProduct.imageUrl) ? (
+                <img
+                  src={previewNormalProduct.images?.[0] || previewNormalProduct.imageUrl}
+                  alt={previewNormalProduct.name}
+                  className="w-24 h-24 rounded-xl object-cover border border-border shrink-0"
+                />
+              ) : (
+                <div className="w-24 h-24 rounded-xl border border-border bg-muted flex items-center justify-center shrink-0">
+                  <Package className="w-7 h-7 text-muted-foreground" />
+                </div>
+              )}
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <Badge variant="outline" className="text-[10px]">{previewNormalProduct.merchantName}</Badge>
+                  <Badge variant="outline" className="text-[10px]">{previewNormalProduct.category}</Badge>
+                </div>
+                <div className="font-bold text-sm">{previewNormalProduct.name}</div>
+                <div className="text-sm font-mono font-bold text-primary">
+                  {(previewNormalProduct.salePriceKrw ?? previewNormalProduct.priceKrw).toLocaleString()}원
+                  <span className="text-xs text-muted-foreground line-through ml-2 font-normal">
+                    {previewNormalProduct.priceKrw.toLocaleString()}원
+                  </span>
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  재고 {previewNormalProduct.stock}개 · {previewNormalProduct.shippingFee === 0 ? '무료배송' : `배송비 ${previewNormalProduct.shippingFee.toLocaleString()}원`}
+                </div>
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-muted/40 border border-border text-xs text-muted-foreground leading-relaxed">
+              {previewNormalProduct.description || '상세 설명이 등록되지 않았습니다.'}
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-border">
+              <Button variant="outline" size="sm" onClick={() => setPreviewNormalProduct(null)}>닫기</Button>
+              <Button
+                size="sm"
+                variant={previewNormalProduct.status === 'ACTIVE' ? 'destructive' : 'default'}
+                onClick={() => {
+                  void toggleNormalProductStatus(previewNormalProduct.id, previewNormalProduct.status)
+                  setPreviewNormalProduct(null)
+                }}
+              >
+                {previewNormalProduct.status === 'ACTIVE' ? '숨김 처리' : '승인 노출'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* C2C 중고 물품 검수 미리보기 모달 */}
+      {previewC2cProduct && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-card border border-border rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold">중고 물품 검수 미리보기</h3>
+              <button type="button" onClick={() => setPreviewC2cProduct(null)} className="text-muted-foreground hover:text-foreground">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex gap-4 items-start">
+              {previewC2cProduct.imageUrl ? (
+                <img
+                  src={previewC2cProduct.imageUrl}
+                  alt={previewC2cProduct.title}
+                  className="w-24 h-24 rounded-xl object-cover border border-border shrink-0"
+                />
+              ) : (
+                <div className="w-24 h-24 rounded-xl border border-border bg-muted flex items-center justify-center shrink-0">
+                  <Package className="w-7 h-7 text-muted-foreground" />
+                </div>
+              )}
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <Badge variant="outline" className="text-[10px]">{previewC2cProduct.category}</Badge>
+                  <Badge variant="outline" className="text-[10px]">{previewC2cProduct.locationName}</Badge>
+                </div>
+                <div className="font-bold text-sm">{previewC2cProduct.title}</div>
+                <div className="text-xs text-muted-foreground">판매자: {previewC2cProduct.sellerName}</div>
+                <div className="text-sm font-mono font-bold text-primary">
+                  {previewC2cProduct.price.toLocaleString()}원
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-border">
+              <Button variant="outline" size="sm" onClick={() => setPreviewC2cProduct(null)}>닫기</Button>
+              <Button
+                size="sm"
+                variant={previewC2cProduct.status === 'ACTIVE' ? 'destructive' : 'default'}
+                onClick={() => {
+                  void toggleC2cStatus(previewC2cProduct.id, previewC2cProduct.status)
+                  setPreviewC2cProduct(null)
+                }}
+              >
+                {previewC2cProduct.status === 'ACTIVE' ? '숨김 처리' : '승인 노출'}
               </Button>
             </div>
           </div>
