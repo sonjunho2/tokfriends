@@ -10,6 +10,7 @@ import {
   Code2,
   FileWarning,
   Gift,
+  Layers,
   LayoutDashboard,
   MessageCircle,
   Radio,
@@ -53,6 +54,7 @@ const ADMIN_PROTECTED_PATHS = [
   '/chats',
   '/ads-rewards',
   '/ai-staff',
+  '/wholesale',
 ]
 
 const NAV_ITEMS: AppShellNavItem[] = [
@@ -93,6 +95,20 @@ const NAV_ITEMS: AppShellNavItem[] = [
     description: '입점 심사 및 수수료 관리',
     group: '커머스 & 정산',
     icon: Store,
+  },
+  {
+    label: '도매 상품 소싱',
+    href: '/wholesale/sourcing',
+    description: '도매매·온채널 위탁 상품 소싱',
+    group: '커머스 & 정산',
+    icon: Layers,
+  },
+  {
+    label: '도매 자동 발주',
+    href: '/wholesale/orders',
+    description: '위탁 주문 발주 및 송장 동기화',
+    group: '커머스 & 정산',
+    icon: Truck,
   },
   {
     label: '정산 & 환불',

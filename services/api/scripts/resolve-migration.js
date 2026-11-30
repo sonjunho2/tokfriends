@@ -179,6 +179,26 @@ async function main() {
     `DELETE FROM "AdminProfile" WHERE "username" IS NULL`,
     `CREATE TABLE IF NOT EXISTS "MarketWishlist" ("id" TEXT PRIMARY KEY, "userId" TEXT NOT NULL, "productId" TEXT NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
     `CREATE UNIQUE INDEX IF NOT EXISTS "MarketWishlist_userId_productId_key" ON "MarketWishlist"("userId", "productId")`,
+    // B2B 도매처 위탁판매 연동 스키마 보장
+    `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'WholesaleMode') THEN CREATE TYPE "WholesaleMode" AS ENUM ('MOCK', 'LIVE'); END IF; END $$`,
+    `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'WholesaleSalesType') THEN CREATE TYPE "WholesaleSalesType" AS ENUM ('GENERAL', 'GROUP_BUY'); END IF; END $$`,
+    `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'VendorOrderStatus') THEN CREATE TYPE "VendorOrderStatus" AS ENUM ('NONE', 'PENDING_VENDOR_ORDER', 'ORDERED', 'SHIPPED', 'FAILED'); END IF; END $$`,
+    `CREATE TABLE IF NOT EXISTS "WholesaleConfig" ("id" TEXT PRIMARY KEY, "vendorCode" TEXT NOT NULL UNIQUE, "apiKey" TEXT, "apiSecret" TEXT, "vendorUserId" TEXT, "mode" "WholesaleMode" NOT NULL DEFAULT 'MOCK', "isActive" BOOLEAN NOT NULL DEFAULT true, "depositBalance" INTEGER NOT NULL DEFAULT 0, "lastCheckedAt" TIMESTAMP(3), "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+    `ALTER TABLE "NormalProduct" ADD COLUMN IF NOT EXISTS "vendorCode" TEXT`,
+    `ALTER TABLE "NormalProduct" ADD COLUMN IF NOT EXISTS "vendorProductId" TEXT`,
+    `ALTER TABLE "NormalProduct" ADD COLUMN IF NOT EXISTS "vendorOptionId" TEXT`,
+    `ALTER TABLE "NormalProduct" ADD COLUMN IF NOT EXISTS "supplyPrice" INTEGER`,
+    `ALTER TABLE "NormalProduct" ADD COLUMN IF NOT EXISTS "salesType" "WholesaleSalesType" NOT NULL DEFAULT 'GENERAL'`,
+    `ALTER TABLE "NormalProduct" ADD COLUMN IF NOT EXISTS "isAutoSync" BOOLEAN NOT NULL DEFAULT true`,
+    `CREATE INDEX IF NOT EXISTS "NormalProduct_vendorCode_vendorProductId_idx" ON "NormalProduct"("vendorCode", "vendorProductId")`,
+    `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "courierCode" TEXT`,
+    `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "vendorCode" TEXT`,
+    `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "vendorOrderStatus" "VendorOrderStatus" NOT NULL DEFAULT 'NONE'`,
+    `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "vendorOrderId" TEXT`,
+    `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "vendorErrorMessage" TEXT`,
+    `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "recipientName" TEXT`,
+    `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "recipientPhone" TEXT`,
+    `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "shippingAddress" TEXT`,
   ];
 
   for (const sql of statements) {

@@ -377,7 +377,15 @@ model EscrowOrder {
   status          EscrowStatus       @default(PAYMENT_PENDING)
   pgProvider      String?            @default("TOSS_PAYMENTS") // TOSS_PAYMENTS, PORTONE 등
   pgPaymentKey    String?            // PG 거래 고유 승인 키 (paymentKey)
+  courierCode     String?            // 택배사 코드 (예: CJ, HANJIN, LOTTE)
   trackingNumber  String?            // 택배 송장번호 (직거래 시 NULL)
+  vendorCode      String?            // 도매처 코드 (DOMAEMAE | ONCHANNEL)
+  vendorOrderStatus VendorOrderStatus @default(NONE) // 도매 발주 상태
+  vendorOrderId   String?            // 도매처 주문번호
+  vendorErrorMessage String?         // 도매 발주 실패 사유
+  recipientName   String?            // 수령인 이름
+  recipientPhone  String?            // 수령인 연락처
+  shippingAddress String?            // 배송지 주소
   chatRoomId      String?            // 연결된 거래 톡방 ID
   disputeReason   String?
   streamerId      String?            // 선택: 스트리머 방송 핀을 통해 구매가 일어난 경우
@@ -558,6 +566,12 @@ model NormalProduct {
   category                String
   status                  NormalProductStatus        @default(ACTIVE)
   shippingFee             Int                        @default(0)
+  vendorCode              String?                    // 자체/입점사 상품은 null, 위탁 상품은 DOMAEMAE | ONCHANNEL
+  vendorProductId         String?                    // 도매처 원본 상품코드
+  vendorOptionId          String?                    // 도매처 원본 옵션코드
+  supplyPrice             Int?                       // 도매 공급원가
+  salesType               WholesaleSalesType         @default(GENERAL) // GENERAL | GROUP_BUY
+  isAutoSync              Boolean                    @default(true) // 품절/가격 자동 동기화 여부
   liveLinks               LiveProductLink[]
   pinnedInLive            LiveRoom[]                 @relation("PinnedNormalProduct")
   affiliatePicks          StreamerAffiliateProduct[]
@@ -567,6 +581,7 @@ model NormalProduct {
   @@index([merchantId, status])
   @@index([category, status])
   @@index([ownerType, status])
+  @@index([vendorCode, vendorProductId])
 }
 
 model StreamerAffiliateProduct {
@@ -587,5 +602,40 @@ enum NormalProductStatus {
   OUT_OF_STOCK
   HIDDEN
   DELETED
+}
+
+// ==========================================
+// 3. B2B 도매처(도매매/온채널) 위탁판매 연동
+// ==========================================
+enum WholesaleMode {
+  MOCK
+  LIVE
+}
+
+enum WholesaleSalesType {
+  GENERAL
+  GROUP_BUY
+}
+
+enum VendorOrderStatus {
+  NONE
+  PENDING_VENDOR_ORDER
+  ORDERED
+  SHIPPED
+  FAILED
+}
+
+model WholesaleConfig {
+  id             String        @id @default(uuid())
+  vendorCode     String        @unique // DOMAEMAE | ONCHANNEL
+  apiKey         String?       @db.Text // AES-256-GCM 암호화 저장
+  apiSecret      String?       @db.Text // AES-256-GCM 암호화 저장 (선택)
+  vendorUserId   String?       // 도매처 로그인 아이디
+  mode           WholesaleMode @default(MOCK)
+  isActive       Boolean       @default(true)
+  depositBalance Int           @default(0) // 예치금 잔액 (KRW)
+  lastCheckedAt  DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 }
 

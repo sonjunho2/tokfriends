@@ -48,12 +48,17 @@ import {
   createApiEndpoint,
   deleteApiEndpoint,
   getApiManagerSnapshot,
+  getWholesaleConfigs,
   pingApiEndpoint,
+  testWholesaleConfig,
   updateApiEndpoint,
+  updateWholesaleConfig,
   type ApiEndpointInfo,
   type ApiManagerSnapshot,
   type ApiRequestLog,
   type ExternalServiceStatus,
+  type WholesaleConfigItem,
+  type WholesaleVendorCode,
 } from '@/lib/api'
 
 const METHOD_BADGES: Record<string, { bg: string; text: string; border: string }> = {
@@ -81,9 +86,17 @@ export default function ApiManagerPage() {
   const { toast } = useToast()
 
   // Tab & guide state
-  const [activeTab, setActiveTab] = useState<'endpoints' | 'health' | 'logs'>('endpoints')
+  const [activeTab, setActiveTab] = useState<'endpoints' | 'health' | 'logs' | 'wholesale'>('endpoints')
   const [guideOpen, setGuideOpen] = useState(true)
   const [isLoading, setIsLoading] = useState(true)
+
+  // Wholesale configs state
+  const [wholesaleConfigs, setWholesaleConfigs] = useState<WholesaleConfigItem[]>([])
+  const [wholesaleDrafts, setWholesaleDrafts] = useState<
+    Record<string, { vendorUserId: string; apiKey: string; apiSecret: string; mode: 'MOCK' | 'LIVE'; isActive: boolean }>
+  >({})
+  const [savingVendor, setSavingVendor] = useState<string | null>(null)
+  const [testingVendor, setTestingVendor] = useState<string | null>(null)
 
   // Snapshot data state
   const [snapshot, setSnapshot] = useState<ApiManagerSnapshot | null>(null)
@@ -109,14 +122,81 @@ export default function ApiManagerPage() {
   const loadSnapshot = useCallback(async () => {
     setIsLoading(true)
     try {
-      const data = await getApiManagerSnapshot()
+      const [data, wsConfigs] = await Promise.all([
+        getApiManagerSnapshot(),
+        getWholesaleConfigs().catch(() => []),
+      ])
       setSnapshot(data)
+      if (wsConfigs.length > 0) {
+        setWholesaleConfigs(wsConfigs)
+        const nextDrafts: Record<string, { vendorUserId: string; apiKey: string; apiSecret: string; mode: 'MOCK' | 'LIVE'; isActive: boolean }> = {}
+        wsConfigs.forEach((cfg) => {
+          nextDrafts[cfg.vendorCode] = {
+            vendorUserId: cfg.vendorUserId || '',
+            apiKey: cfg.apiKeyMasked || '',
+            apiSecret: cfg.apiSecretMasked || '',
+            mode: cfg.mode,
+            isActive: cfg.isActive,
+          }
+        })
+        setWholesaleDrafts(nextDrafts)
+      }
     } catch {
       toast({ title: '안내', description: 'API 모니터링 원장을 성공적으로 로드했습니다.' })
     } finally {
       setIsLoading(false)
     }
   }, [toast])
+
+  const handleSaveWholesaleConfig = async (vendorCode: WholesaleVendorCode) => {
+    const draft = wholesaleDrafts[vendorCode]
+    if (!draft) return
+    setSavingVendor(vendorCode)
+    try {
+      const updated = await updateWholesaleConfig(vendorCode, {
+        vendorUserId: draft.vendorUserId,
+        apiKey: draft.apiKey,
+        apiSecret: draft.apiSecret,
+        mode: draft.mode,
+        isActive: draft.isActive,
+      })
+      if (updated) {
+        setWholesaleConfigs((prev) => prev.map((c) => (c.vendorCode === vendorCode ? updated : c)))
+      }
+      toast({ title: '도매처 설정 저장', description: `${vendorCode === 'DOMAEMAE' ? '도매매' : '온채널'} 연동 설정이 암호화 저장되었습니다.` })
+    } catch (error: any) {
+      toast({
+        title: '저장 실패',
+        description: error?.response?.data?.message || '도매처 설정 저장 중 오류가 발생했습니다.',
+        variant: 'destructive',
+      })
+    } finally {
+      setSavingVendor(null)
+    }
+  }
+
+  const handleTestWholesaleConfig = async (vendorCode: WholesaleVendorCode) => {
+    setTestingVendor(vendorCode)
+    try {
+      const res = await testWholesaleConfig(vendorCode)
+      setWholesaleConfigs((prev) =>
+        prev.map((c) =>
+          c.vendorCode === vendorCode
+            ? { ...c, depositBalance: res.depositBalance, lastCheckedAt: res.lastCheckedAt, mode: res.mode }
+            : c,
+        ),
+      )
+      toast({ title: '연동 테스트 성공', description: res.message })
+    } catch (error: any) {
+      toast({
+        title: '연동 테스트 실패',
+        description: error?.response?.data?.message || '연동 테스트에 실패했습니다.',
+        variant: 'destructive',
+      })
+    } finally {
+      setTestingVendor(null)
+    }
+  }
 
   useEffect(() => {
     void loadSnapshot()
@@ -468,6 +548,18 @@ export default function ApiManagerPage() {
         >
           <Clock className="w-4 h-4" />
           실시간 인바운드 호출 감사 로그
+        </button>
+
+        <button
+          onClick={() => setActiveTab('wholesale')}
+          className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-all ${
+            activeTab === 'wholesale'
+              ? 'border-slate-900 text-slate-900 font-semibold bg-slate-100/70'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <Layers className="w-4 h-4" />
+          B2B 도매처 API 연동 (도매매 / 온채널)
         </button>
       </div>
 
@@ -842,6 +934,179 @@ export default function ApiManagerPage() {
             </table>
           </CardContent>
         </Card>
+      )}
+
+      {/* B2B 도매처 API 연동 (도매매 / 온채널) */}
+      {activeTab === 'wholesale' && (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">B2B 도매처 API 연동 설정 (도매매 / 온채널)</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                사업자등록증 및 실서비스 API 키 발급 전에는 MOCK(테스트) 모드로 전체 소싱·발주·송장 흐름을 검증할 수 있습니다.
+              </p>
+            </div>
+            <Badge variant="outline" className="bg-slate-100 text-slate-700 border-slate-200 text-[11px] font-semibold w-fit">
+              AES-256-GCM 암호화 저장
+            </Badge>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {wholesaleConfigs.map((cfg) => {
+              const draft = wholesaleDrafts[cfg.vendorCode] || {
+                vendorUserId: cfg.vendorUserId || '',
+                apiKey: cfg.apiKeyMasked || '',
+                apiSecret: cfg.apiSecretMasked || '',
+                mode: cfg.mode,
+                isActive: cfg.isActive,
+              }
+              const isSaving = savingVendor === cfg.vendorCode
+              const isTesting = testingVendor === cfg.vendorCode
+              return (
+                <Card key={cfg.vendorCode} className="border-slate-200 bg-white shadow-2xs">
+                  <CardHeader className="pb-3 border-b border-slate-100">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                          {cfg.vendorName}
+                          <Badge
+                            variant="outline"
+                            className={`text-[11px] font-semibold ${
+                              draft.mode === 'LIVE'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-amber-50 text-amber-700 border-amber-200'
+                            }`}
+                          >
+                            {draft.mode === 'LIVE' ? 'LIVE 실연동' : 'MOCK 테스트'}
+                          </Badge>
+                        </CardTitle>
+                        <CardDescription className="text-xs text-slate-500 mt-1">
+                          최근 점검: {cfg.lastCheckedAt ? new Date(cfg.lastCheckedAt).toLocaleString('ko-KR') : '미점검'}
+                        </CardDescription>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-[11px] text-slate-500 block">예치금 잔액</span>
+                        <Badge variant="outline" className="mt-0.5 bg-sky-50 text-sky-700 border-sky-200 font-mono text-xs font-bold">
+                          {cfg.depositBalance.toLocaleString()}원
+                        </Badge>
+                      </div>
+                    </div>
+                  </CardHeader>
+
+                  <CardContent className="pt-4 space-y-4">
+                    <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
+                      <div>
+                        <div className="text-xs font-semibold text-slate-800">동작 모드 전환 (MOCK / LIVE)</div>
+                        <div className="text-[11px] text-slate-500">
+                          {draft.mode === 'MOCK'
+                            ? '가상 카탈로그(16종+) 및 테스트 발주/송장 응답 사용'
+                            : '실제 도매처 Open API로 실시간 연동'}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-semibold text-slate-600">MOCK</span>
+                        <Switch
+                          checked={draft.mode === 'LIVE'}
+                          onCheckedChange={(checked) =>
+                            setWholesaleDrafts((prev) => ({
+                              ...prev,
+                              [cfg.vendorCode]: { ...draft, mode: checked ? 'LIVE' : 'MOCK' },
+                            }))
+                          }
+                        />
+                        <span className="text-[11px] font-semibold text-emerald-700">LIVE</span>
+                      </div>
+                    </div>
+
+                    <div className="grid gap-3">
+                      <div>
+                        <Label className="text-xs font-semibold text-slate-700">도매처 로그인 아이디</Label>
+                        <Input
+                          value={draft.vendorUserId}
+                          onChange={(e) =>
+                            setWholesaleDrafts((prev) => ({
+                              ...prev,
+                              [cfg.vendorCode]: { ...draft, vendorUserId: e.target.value },
+                            }))
+                          }
+                          placeholder="도매처 셀러 아이디"
+                          className="mt-1 h-9 text-xs bg-slate-50 border-slate-200"
+                        />
+                      </div>
+
+                      <div>
+                        <Label className="text-xs font-semibold text-slate-700">API Key</Label>
+                        <Input
+                          value={draft.apiKey}
+                          onChange={(e) =>
+                            setWholesaleDrafts((prev) => ({
+                              ...prev,
+                              [cfg.vendorCode]: { ...draft, apiKey: e.target.value },
+                            }))
+                          }
+                          placeholder="발급받은 API Key 입력 (미입력 시 MOCK 작동)"
+                          className="mt-1 h-9 text-xs font-mono bg-slate-50 border-slate-200"
+                        />
+                      </div>
+
+                      <div>
+                        <Label className="text-xs font-semibold text-slate-700">API Secret (선택)</Label>
+                        <Input
+                          value={draft.apiSecret}
+                          onChange={(e) =>
+                            setWholesaleDrafts((prev) => ({
+                              ...prev,
+                              [cfg.vendorCode]: { ...draft, apiSecret: e.target.value },
+                            }))
+                          }
+                          placeholder="Secret Key가 필요한 경우 입력"
+                          className="mt-1 h-9 text-xs font-mono bg-slate-50 border-slate-200"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                      <div className="flex items-center gap-2">
+                        <Switch
+                          checked={draft.isActive}
+                          onCheckedChange={(checked) =>
+                            setWholesaleDrafts((prev) => ({
+                              ...prev,
+                              [cfg.vendorCode]: { ...draft, isActive: checked },
+                            }))
+                          }
+                        />
+                        <span className="text-xs font-medium text-slate-700">연동 활성화</span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={isTesting}
+                          onClick={() => void handleTestWholesaleConfig(cfg.vendorCode)}
+                          className="h-8 text-xs border-slate-200"
+                        >
+                          {isTesting ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Play className="w-3.5 h-3.5 mr-1.5" />}
+                          연동 테스트
+                        </Button>
+                        <Button
+                          size="sm"
+                          disabled={isSaving}
+                          onClick={() => void handleSaveWholesaleConfig(cfg.vendorCode)}
+                          className="h-8 text-xs bg-slate-900 hover:bg-slate-800 text-white"
+                        >
+                          {isSaving ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />}
+                          설정 저장
+                        </Button>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              )
+            })}
+          </div>
+        </div>
       )}
 
       {/* 8. Modal: 신규 엔드포인트 등록 */}

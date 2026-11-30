@@ -3567,3 +3567,180 @@ export async function deleteAdminAd(id: string): Promise<boolean> {
   return (response.data as any)?.ok ?? true;
 }
 
+// ===== B2B 도매처(도매매 / 온채널) 위탁판매 연동 API =====
+export type WholesaleVendorCode = 'DOMAEMAE' | 'ONCHANNEL';
+export type WholesaleMode = 'MOCK' | 'LIVE';
+export type WholesaleSalesType = 'GENERAL' | 'GROUP_BUY';
+
+export interface WholesaleConfigItem {
+  id: string;
+  vendorCode: WholesaleVendorCode;
+  vendorName: string;
+  mode: WholesaleMode;
+  isActive: boolean;
+  vendorUserId: string;
+  hasApiKey: boolean;
+  apiKeyMasked: string;
+  hasApiSecret: boolean;
+  apiSecretMasked: string;
+  depositBalance: number;
+  lastCheckedAt: string | null;
+  updatedAt: string;
+}
+
+export interface WholesaleSearchItem {
+  vendorCode: WholesaleVendorCode;
+  vendorProductId: string;
+  vendorOptionId: string;
+  name: string;
+  category: string;
+  supplyPrice: number;
+  recommendedPrice: number;
+  shippingFee: number;
+  stock: number;
+  imageUrl: string;
+  description: string;
+  popularityScore: number;
+  registeredAt: string;
+  options: Array<{ optionId: string; optionName: string; extraPrice: number; stock: number }>;
+  isRegistered: boolean;
+  registeredProductId?: string | null;
+}
+
+export interface WholesaleOrderItem {
+  id: string;
+  orderNumber: string;
+  vendorCode: WholesaleVendorCode;
+  vendorOrderStatus: 'NONE' | 'PENDING_VENDOR_ORDER' | 'ORDERED' | 'SHIPPED' | 'FAILED';
+  vendorOrderId?: string | null;
+  vendorErrorMessage?: string | null;
+  courierCode?: string | null;
+  trackingNumber?: string | null;
+  productId: string;
+  productTitle: string;
+  productImage?: string | null;
+  buyerName: string;
+  recipientPhone: string;
+  shippingAddress: string;
+  saleAmount: number;
+  supplyAmount: number;
+  expectedProfit: number;
+  createdAt: string;
+}
+
+export interface WholesaleOrdersResponse {
+  ok: boolean;
+  items: WholesaleOrderItem[];
+  summary: {
+    pendingCount: number;
+    totalSupplyCost: number;
+    totalSaleAmount: number;
+    totalExpectedProfit: number;
+    byVendor: Array<{
+      vendorCode: WholesaleVendorCode;
+      count: number;
+      requiredDeposit: number;
+      currentBalance: number;
+    }>;
+  };
+}
+
+export async function getWholesaleConfigs(): Promise<WholesaleConfigItem[]> {
+  const res = await api.get('/admin/wholesale/configs');
+  return Array.isArray(res.data?.items) ? res.data.items : [];
+}
+
+export async function updateWholesaleConfig(
+  vendorCode: WholesaleVendorCode,
+  payload: {
+    apiKey?: string;
+    apiSecret?: string;
+    vendorUserId?: string;
+    mode?: WholesaleMode;
+    isActive?: boolean;
+  },
+): Promise<WholesaleConfigItem> {
+  const res = await api.put(`/admin/wholesale/configs/${vendorCode}`, payload);
+  return res.data?.item;
+}
+
+export async function testWholesaleConfig(vendorCode: WholesaleVendorCode): Promise<{
+  ok: boolean;
+  vendorCode: WholesaleVendorCode;
+  mode: WholesaleMode;
+  depositBalance: number;
+  message: string;
+  lastCheckedAt: string;
+}> {
+  const res = await api.post(`/admin/wholesale/configs/${vendorCode}/test`);
+  return res.data;
+}
+
+export async function searchWholesaleProducts(params: {
+  vendorCode: WholesaleVendorCode;
+  query?: string;
+  page?: number;
+  category?: string;
+  sort?: 'popular' | 'latest' | 'price_asc';
+}): Promise<{ items: WholesaleSearchItem[]; total: number; mode: WholesaleMode }> {
+  const res = await api.get('/admin/wholesale/products/search', { params });
+  return {
+    items: Array.isArray(res.data?.items) ? res.data.items : [],
+    total: Number(res.data?.total ?? 0),
+    mode: res.data?.mode || 'MOCK',
+  };
+}
+
+export async function importWholesaleProducts(payload: {
+  vendorCode: WholesaleVendorCode;
+  marginRate?: number;
+  fixedPrice?: number;
+  salesType?: WholesaleSalesType;
+  category?: string;
+  isAutoSync?: boolean;
+  items: Array<{
+    vendorProductId: string;
+    vendorOptionId?: string;
+    name: string;
+    supplyPrice: number;
+    recommendedPrice?: number;
+    shippingFee?: number;
+    stock?: number;
+    imageUrl?: string;
+    description?: string;
+    category?: string;
+  }>;
+}): Promise<{ ok: boolean; createdCount: number; skippedCount: number }> {
+  const res = await api.post('/admin/wholesale/products/import', payload);
+  return res.data;
+}
+
+export async function getWholesaleOrders(status?: string): Promise<WholesaleOrdersResponse> {
+  const res = await api.get('/admin/wholesale/orders', { params: status ? { status } : {} });
+  return res.data;
+}
+
+export async function seedMockWholesaleOrders(): Promise<{ ok: boolean; createdCount: number }> {
+  const res = await api.post('/admin/wholesale/orders/seed-mock');
+  return res.data;
+}
+
+export async function batchOrderWholesale(orderIds: string[]): Promise<{
+  ok: boolean;
+  successCount: number;
+  failedCount: number;
+}> {
+  const res = await api.post('/admin/wholesale/orders/batch-order', { orderIds });
+  return res.data;
+}
+
+export async function syncWholesaleTracking(orderIds?: string[]): Promise<{
+  ok: boolean;
+  updatedCount: number;
+  message: string;
+}> {
+  const res = await api.post('/admin/wholesale/orders/sync-tracking', { orderIds });
+  return res.data;
+}
+
+

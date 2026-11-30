@@ -1,0 +1,717 @@
+import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { PrismaService } from 'nestjs-prisma';
+import {
+  decryptAdminSettingValue,
+  encryptAdminSettingValue,
+} from '../modules/admin/admin-settings.crypto';
+import { DomaemaeAdapter } from './adapters/domaemae.adapter';
+import { OnchannelAdapter } from './adapters/onchannel.adapter';
+import {
+  WholesaleAdapter,
+  WholesaleModeType,
+  WholesaleRuntimeConfig,
+  WholesaleSalesTypeValue,
+  WholesaleSearchParams,
+  WholesaleVendorCode,
+} from './wholesale.types';
+
+const VENDOR_CODES: WholesaleVendorCode[] = ['DOMAEMAE', 'ONCHANNEL'];
+
+@Injectable()
+export class WholesaleService implements OnModuleInit {
+  private readonly logger = new Logger(WholesaleService.name);
+  private readonly adapters: Record<WholesaleVendorCode, WholesaleAdapter>;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly domaemaeAdapter: DomaemaeAdapter,
+    private readonly onchannelAdapter: OnchannelAdapter,
+  ) {
+    this.adapters = {
+      DOMAEMAE: this.domaemaeAdapter,
+      ONCHANNEL: this.onchannelAdapter,
+    };
+  }
+
+  async onModuleInit() {
+    await this.ensureDefaultConfigs();
+  }
+
+  private assertVendorCode(raw: string): WholesaleVendorCode {
+    const upper = (raw || '').trim().toUpperCase();
+    if (upper === 'DOMAEMAE' || upper === 'ONCHANNEL') {
+      return upper;
+    }
+    throw new BadRequestException(`지원하지 않는 도매처 코드입니다: ${raw}`);
+  }
+
+  private getAdapter(vendorCode: WholesaleVendorCode): WholesaleAdapter {
+    return this.adapters[vendorCode];
+  }
+
+  private maskSecret(value?: string | null): string {
+    if (!value) return '';
+    if (value.length <= 4) return '****';
+    if (value.length <= 8) return `${value.slice(0, 2)}****${value.slice(-2)}`;
+    return `${value.slice(0, 4)}****${value.slice(-4)}`;
+  }
+
+  private safeDecrypt(encrypted?: string | null, settingId?: string): string {
+    if (!encrypted || !settingId) return '';
+    try {
+      return decryptAdminSettingValue(encrypted, settingId);
+    } catch {
+      return '';
+    }
+  }
+
+  private async ensureDefaultConfigs() {
+    try {
+      for (const vendorCode of VENDOR_CODES) {
+        const defaultBalance = vendorCode === 'DOMAEMAE' ? 1500000 : 2000000;
+        await this.prisma.wholesaleConfig.upsert({
+          where: { vendorCode },
+          update: {},
+          create: {
+            vendorCode,
+            mode: 'MOCK',
+            isActive: true,
+            depositBalance: defaultBalance,
+            vendorUserId: vendorCode === 'DOMAEMAE' ? 'mocco_domaemae_demo' : 'mocco_onchannel_demo',
+          },
+        });
+      }
+    } catch (err: any) {
+      this.logger.warn(`ensureDefaultConfigs notice: ${err?.message || err}`);
+    }
+  }
+
+  private async getRuntimeConfig(vendorCode: WholesaleVendorCode): Promise<WholesaleRuntimeConfig> {
+    await this.ensureDefaultConfigs();
+    const row = await this.prisma.wholesaleConfig.findUnique({ where: { vendorCode } });
+    if (!row) {
+      return { vendorCode, mode: 'MOCK' };
+    }
+    return {
+      vendorCode,
+      mode: row.mode as WholesaleModeType,
+      apiKey: this.safeDecrypt(row.apiKey, `wholesale:${vendorCode}:apiKey`),
+      apiSecret: this.safeDecrypt(row.apiSecret, `wholesale:${vendorCode}:apiSecret`),
+      vendorUserId: row.vendorUserId,
+    };
+  }
+
+  async getConfigs() {
+    await this.ensureDefaultConfigs();
+    const rows = await this.prisma.wholesaleConfig.findMany({
+      orderBy: { vendorCode: 'asc' },
+    });
+    return {
+      ok: true,
+      items: rows.map((row) => {
+        const plainKey = this.safeDecrypt(row.apiKey, `wholesale:${row.vendorCode}:apiKey`);
+        const plainSecret = this.safeDecrypt(row.apiSecret, `wholesale:${row.vendorCode}:apiSecret`);
+        return {
+          id: row.id,
+          vendorCode: row.vendorCode,
+          vendorName: row.vendorCode === 'DOMAEMAE' ? '도매매 (Domaemae)' : '온채널 (Onchannel)',
+          mode: row.mode,
+          isActive: row.isActive,
+          vendorUserId: row.vendorUserId || '',
+          hasApiKey: Boolean(plainKey),
+          apiKeyMasked: this.maskSecret(plainKey),
+          hasApiSecret: Boolean(plainSecret),
+          apiSecretMasked: this.maskSecret(plainSecret),
+          depositBalance: row.depositBalance,
+          lastCheckedAt: row.lastCheckedAt?.toISOString() ?? null,
+          updatedAt: row.updatedAt.toISOString(),
+        };
+      }),
+    };
+  }
+
+  async updateConfig(
+    vendorCodeRaw: string,
+    dto: {
+      apiKey?: string;
+      apiSecret?: string;
+      vendorUserId?: string;
+      mode?: WholesaleModeType;
+      isActive?: boolean;
+    },
+  ) {
+    const vendorCode = this.assertVendorCode(vendorCodeRaw);
+    await this.ensureDefaultConfigs();
+
+    const existing = await this.prisma.wholesaleConfig.findUnique({ where: { vendorCode } });
+    if (!existing) {
+      throw new NotFoundException('도매처 설정을 찾을 수 없습니다.');
+    }
+
+    const updateData: any = {};
+    if (dto.vendorUserId !== undefined) updateData.vendorUserId = dto.vendorUserId.trim() || null;
+    if (dto.mode === 'MOCK' || dto.mode === 'LIVE') updateData.mode = dto.mode;
+    if (dto.isActive !== undefined) updateData.isActive = Boolean(dto.isActive);
+
+    if (dto.apiKey !== undefined && !dto.apiKey.includes('****')) {
+      const trimmed = dto.apiKey.trim();
+      updateData.apiKey = trimmed
+        ? encryptAdminSettingValue(trimmed, `wholesale:${vendorCode}:apiKey`)
+        : null;
+    }
+
+    if (dto.apiSecret !== undefined && !dto.apiSecret.includes('****')) {
+      const trimmed = dto.apiSecret.trim();
+      updateData.apiSecret = trimmed
+        ? encryptAdminSettingValue(trimmed, `wholesale:${vendorCode}:apiSecret`)
+        : null;
+    }
+
+    await this.prisma.wholesaleConfig.update({
+      where: { vendorCode },
+      data: updateData,
+    });
+
+    const configs = await this.getConfigs();
+    return {
+      ok: true,
+      item: configs.items.find((i) => i.vendorCode === vendorCode),
+    };
+  }
+
+  async testConfig(vendorCodeRaw: string) {
+    const vendorCode = this.assertVendorCode(vendorCodeRaw);
+    const runtimeConfig = await this.getRuntimeConfig(vendorCode);
+    const result = await this.getAdapter(vendorCode).testConnection(runtimeConfig);
+
+    await this.prisma.wholesaleConfig.update({
+      where: { vendorCode },
+      data: {
+        depositBalance: result.depositBalance,
+        lastCheckedAt: new Date(),
+      },
+    });
+
+    return {
+      ok: result.ok,
+      vendorCode,
+      mode: result.mode,
+      depositBalance: result.depositBalance,
+      message: result.message,
+      lastCheckedAt: new Date().toISOString(),
+    };
+  }
+
+  async searchProducts(
+    vendorCodeRaw: string,
+    params: WholesaleSearchParams,
+  ) {
+    const vendorCode = this.assertVendorCode(vendorCodeRaw);
+    const runtimeConfig = await this.getRuntimeConfig(vendorCode);
+    const response = await this.getAdapter(vendorCode).searchProducts(runtimeConfig, params);
+
+    const vendorIds = response.items.map((i) => i.vendorProductId);
+    const existingRows = vendorIds.length
+      ? await this.prisma.normalProduct.findMany({
+          where: {
+            vendorCode,
+            vendorProductId: { in: vendorIds },
+            status: { not: 'DELETED' },
+          },
+          select: {
+            id: true,
+            vendorProductId: true,
+          },
+        })
+      : [];
+
+    const existingMap = new Map(existingRows.map((r) => [r.vendorProductId, r.id]));
+
+    return {
+      ok: true,
+      vendorCode,
+      mode: response.mode,
+      page: response.page,
+      total: response.total,
+      items: response.items.map((item) => {
+        const registeredId = existingMap.get(item.vendorProductId) ?? null;
+        return {
+          ...item,
+          isRegistered: Boolean(registeredId),
+          registeredProductId: registeredId,
+        };
+      }),
+    };
+  }
+
+  private async ensureHqMerchantId(): Promise<string> {
+    const existing = await this.prisma.merchant.findUnique({ where: { id: 'mer-hq' } });
+    if (existing) return existing.id;
+
+    let owner = await this.prisma.user.findFirst({
+      where: { OR: [{ email: 'admin@mocco.local' }, { role: 'admin' }] },
+      select: { id: true },
+    });
+    if (!owner) {
+      owner = await this.prisma.user.create({
+        data: {
+          email: 'hq-wholesale@mocco.local',
+          nickname: 'mocco_hq_wholesale',
+          displayName: '모꼬 본사 직영관',
+          role: 'admin',
+          status: 'active',
+        },
+        select: { id: true },
+      });
+    }
+
+    const byUser = await this.prisma.merchant.findUnique({ where: { userId: owner.id } });
+    if (byUser) return byUser.id;
+
+    const created = await this.prisma.merchant.create({
+      data: {
+        id: 'mer-hq',
+        userId: owner.id,
+        businessName: '모꼬(MOCCO) B2B 위탁 직영관',
+        businessNumber: '000-00-00001',
+        representative: '모꼬 운영팀',
+        status: 'APPROVED',
+      },
+      select: { id: true },
+    });
+    return created.id;
+  }
+
+  async importProducts(dto: {
+    vendorCode: string;
+    marginRate?: number;
+    fixedPrice?: number;
+    salesType?: WholesaleSalesTypeValue;
+    category?: string;
+    isAutoSync?: boolean;
+    items: Array<{
+      vendorProductId: string;
+      vendorOptionId?: string;
+      name: string;
+      supplyPrice: number;
+      recommendedPrice?: number;
+      shippingFee?: number;
+      stock?: number;
+      imageUrl?: string;
+      description?: string;
+      category?: string;
+    }>;
+  }) {
+    const vendorCode = this.assertVendorCode(dto.vendorCode);
+    if (!Array.isArray(dto.items) || dto.items.length === 0) {
+      throw new BadRequestException('등록할 도매 상품을 1개 이상 선택해주세요.');
+    }
+
+    const merchantId = await this.ensureHqMerchantId();
+    const marginRate = typeof dto.marginRate === 'number' && dto.marginRate >= 0 ? dto.marginRate : 25;
+    const salesType: WholesaleSalesTypeValue = dto.salesType === 'GROUP_BUY' ? 'GROUP_BUY' : 'GENERAL';
+
+    const vendorProductIds = dto.items.map((i) => i.vendorProductId);
+    const existingRows = await this.prisma.normalProduct.findMany({
+      where: {
+        vendorCode,
+        vendorProductId: { in: vendorProductIds },
+        status: { not: 'DELETED' },
+      },
+      select: { id: true, vendorProductId: true },
+    });
+    const existingSet = new Set(existingRows.map((r) => r.vendorProductId));
+
+    const createdProducts: any[] = [];
+    const skippedIds: string[] = [];
+
+    for (const item of dto.items) {
+      if (existingSet.has(item.vendorProductId)) {
+        skippedIds.push(item.vendorProductId);
+        continue;
+      }
+
+      const supply = Math.max(0, Number(item.supplyPrice || 0));
+      const calcSalePrice =
+        dto.fixedPrice && dto.fixedPrice > 0
+          ? Math.round(dto.fixedPrice)
+          : Math.round((supply * (1 + marginRate / 100)) / 100) * 100;
+      const priceKrw = Math.max(calcSalePrice, Number(item.recommendedPrice || calcSalePrice));
+
+      const created = await this.prisma.normalProduct.create({
+        data: {
+          merchantId,
+          ownerType: 'HEADQUARTERS',
+          isHqDirect: true,
+          allowAffiliate: true,
+          name: item.name,
+          description: item.description || item.name,
+          priceKrw,
+          salePriceKrw: calcSalePrice,
+          stock: Math.max(1, Number(item.stock ?? 100)),
+          images: item.imageUrl ? [item.imageUrl] : [],
+          category: dto.category && dto.category !== 'AUTO' ? dto.category : item.category || 'GENERAL',
+          status: 'ACTIVE',
+          shippingFee: Math.max(0, Number(item.shippingFee ?? 0)),
+          vendorCode,
+          vendorProductId: item.vendorProductId,
+          vendorOptionId: item.vendorOptionId || null,
+          supplyPrice: supply,
+          salesType,
+          isAutoSync: dto.isAutoSync ?? true,
+        },
+        select: {
+          id: true,
+          vendorCode: true,
+          vendorProductId: true,
+          name: true,
+          salePriceKrw: true,
+          supplyPrice: true,
+          salesType: true,
+        },
+      });
+      createdProducts.push(created);
+      existingSet.add(item.vendorProductId);
+    }
+
+    return {
+      ok: true,
+      createdCount: createdProducts.length,
+      skippedCount: skippedIds.length,
+      createdProducts,
+      skippedIds,
+    };
+  }
+
+  async getOrders(statusFilter?: string) {
+    const where: any = {
+      vendorCode: { in: VENDOR_CODES },
+    };
+    if (statusFilter && statusFilter !== 'ALL') {
+      where.vendorOrderStatus = statusFilter;
+    } else {
+      where.vendorOrderStatus = { not: 'NONE' };
+    }
+
+    const orders = await this.prisma.escrowOrder.findMany({
+      where,
+      include: {
+        product: {
+          select: {
+            id: true,
+            title: true,
+            images: true,
+            price: true,
+          },
+        },
+        buyer: {
+          select: {
+            id: true,
+            nickname: true,
+            displayName: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const configs = await this.prisma.wholesaleConfig.findMany();
+    const balanceMap = new Map(configs.map((c) => [c.vendorCode, c.depositBalance]));
+
+    const mapped = orders.map((o) => {
+      const supplyEstimate = Math.round(o.amount * 0.72);
+      const images = Array.isArray(o.product?.images) ? (o.product.images as string[]) : [];
+      return {
+        id: o.id,
+        orderNumber: o.orderNumber,
+        vendorCode: o.vendorCode || 'DOMAEMAE',
+        vendorOrderStatus: o.vendorOrderStatus,
+        vendorOrderId: o.vendorOrderId,
+        vendorErrorMessage: o.vendorErrorMessage,
+        courierCode: o.courierCode,
+        trackingNumber: o.trackingNumber,
+        productId: o.productId,
+        productTitle: o.product?.title || '위탁 상품',
+        productImage: images[0] || null,
+        buyerName: o.recipientName || o.buyer?.displayName || o.buyer?.nickname || '구매자',
+        recipientPhone: o.recipientPhone || '010-0000-0000',
+        shippingAddress: o.shippingAddress || '서울특별시 강남구 테헤란로 123',
+        saleAmount: o.amount,
+        supplyAmount: supplyEstimate,
+        expectedProfit: o.amount - supplyEstimate,
+        createdAt: o.createdAt.toISOString(),
+      };
+    });
+
+    const pendingItems = mapped.filter((m) => m.vendorOrderStatus === 'PENDING_VENDOR_ORDER');
+    const summaryByVendor = VENDOR_CODES.map((vc) => {
+      const vendorOrders = pendingItems.filter((i) => i.vendorCode === vc);
+      return {
+        vendorCode: vc,
+        count: vendorOrders.length,
+        requiredDeposit: vendorOrders.reduce((sum, i) => sum + i.supplyAmount, 0),
+        currentBalance: balanceMap.get(vc) ?? 0,
+      };
+    });
+
+    return {
+      ok: true,
+      items: mapped,
+      summary: {
+        pendingCount: pendingItems.length,
+        totalSupplyCost: pendingItems.reduce((sum, i) => sum + i.supplyAmount, 0),
+        totalSaleAmount: pendingItems.reduce((sum, i) => sum + i.saleAmount, 0),
+        totalExpectedProfit: pendingItems.reduce((sum, i) => sum + i.expectedProfit, 0),
+        byVendor: summaryByVendor,
+      },
+    };
+  }
+
+  async seedMockPendingOrders() {
+    let user = await this.prisma.user.findFirst({ select: { id: true } });
+    if (!user) {
+      user = await this.prisma.user.create({
+        data: {
+          email: 'mock-buyer@mocco.local',
+          nickname: '모꼬구매자',
+          displayName: '김모꼬',
+          role: 'user',
+          status: 'active',
+        },
+        select: { id: true },
+      });
+    }
+
+    const samples = [
+      {
+        vendorCode: 'DOMAEMAE',
+        productId: 'mock-mp-domaemae-1',
+        title: '[도매매] 무선 BLDC 초강력 핸디 미니 청소기 (C타입 충전)',
+        image: 'https://images.unsplash.com/photo-1558317374-067fb5f30001?w=300',
+        amount: 24900,
+        recipientName: '박지훈',
+        recipientPhone: '010-2345-6789',
+        shippingAddress: '서울시 강남구 테헤란로 427 위워크타워 10층',
+      },
+      {
+        vendorCode: 'ONCHANNEL',
+        productId: 'mock-mp-onchannel-1',
+        title: '[온채널] 저분자 피쉬 콜라겐 비오틴 펩타이드 90포 (3개월분)',
+        image: 'https://images.unsplash.com/photo-1550572017-edd951b55104?w=300',
+        amount: 19900,
+        recipientName: '이서연',
+        recipientPhone: '010-9876-5432',
+        shippingAddress: '경기도 성남시 분당구 판교역로 166',
+      },
+      {
+        vendorCode: 'DOMAEMAE',
+        productId: 'mock-mp-domaemae-2',
+        title: '[도매매] 감성 LED 무드등 무선충전 알람 탁상시계',
+        image: 'https://images.unsplash.com/photo-1507473885765-e6ed057f782c?w=300',
+        amount: 18900,
+        recipientName: '최민수',
+        recipientPhone: '010-5555-1212',
+        shippingAddress: '부산시 해운대구 센텀중앙로 97',
+      },
+    ];
+
+    const createdIds: string[] = [];
+    for (const s of samples) {
+      await this.prisma.marketProduct.upsert({
+        where: { id: s.productId },
+        update: { title: s.title, price: s.amount },
+        create: {
+          id: s.productId,
+          sellerId: user.id,
+          type: 'C2C_USED',
+          title: s.title,
+          description: s.title,
+          category: 'DIGITAL',
+          price: s.amount,
+          images: [s.image],
+          status: 'ACTIVE',
+        },
+      });
+
+      const orderNumber = `ORD-WS-${Date.now().toString().slice(-6)}-${Math.floor(10 + Math.random() * 89)}`;
+      const created = await this.prisma.escrowOrder.create({
+        data: {
+          orderNumber,
+          productId: s.productId,
+          buyerId: user.id,
+          sellerId: user.id,
+          amount: s.amount,
+          platformFee: Math.round(s.amount * 0.035),
+          sellerPayout: Math.round(s.amount * 0.965),
+          status: 'PAID_ESCROW',
+          vendorCode: s.vendorCode,
+          vendorOrderStatus: 'PENDING_VENDOR_ORDER',
+          recipientName: s.recipientName,
+          recipientPhone: s.recipientPhone,
+          shippingAddress: s.shippingAddress,
+        },
+        select: { id: true },
+      });
+      createdIds.push(created.id);
+    }
+
+    return { ok: true, createdCount: createdIds.length, createdIds };
+  }
+
+  async batchOrder(orderIds: string[]) {
+    if (!Array.isArray(orderIds) || orderIds.length === 0) {
+      throw new BadRequestException('발주할 주문을 1건 이상 선택해주세요.');
+    }
+
+    const orders = await this.prisma.escrowOrder.findMany({
+      where: {
+        id: { in: orderIds },
+        vendorOrderStatus: { in: ['PENDING_VENDOR_ORDER', 'FAILED'] },
+      },
+      include: {
+        product: { select: { title: true } },
+        buyer: { select: { displayName: true, nickname: true } },
+      },
+    });
+
+    if (orders.length === 0) {
+      throw new BadRequestException('발주 가능한 대기 주문이 없습니다.');
+    }
+
+    // 도매처별 그룹핑
+    const grouped = new Map<WholesaleVendorCode, typeof orders>();
+    for (const order of orders) {
+      const vc = this.assertVendorCode(order.vendorCode || 'DOMAEMAE');
+      grouped.set(vc, [...(grouped.get(vc) ?? []), order]);
+    }
+
+    const results: Array<{ orderId: string; orderNumber: string; success: boolean; vendorOrderId?: string; errorMessage?: string }> = [];
+
+    for (const [vendorCode, groupOrders] of grouped.entries()) {
+      const runtimeConfig = await this.getRuntimeConfig(vendorCode);
+      const payloads = groupOrders.map((o) => ({
+        orderId: o.id,
+        orderNumber: o.orderNumber,
+        vendorProductId: o.productId,
+        productName: o.product?.title || '위탁 상품',
+        quantity: 1,
+        supplyPrice: Math.round(o.amount * 0.72),
+        recipientName: o.recipientName || o.buyer?.displayName || o.buyer?.nickname || '수령인',
+        recipientPhone: o.recipientPhone || '010-0000-0000',
+        shippingAddress: o.shippingAddress || '서울특별시 강남구 테헤란로 123',
+      }));
+
+      const apiResults = await this.getAdapter(vendorCode).createOrder(runtimeConfig, payloads);
+      let totalDeduct = 0;
+
+      for (const res of apiResults) {
+        const orig = groupOrders.find((o) => o.id === res.orderId);
+        if (!orig) continue;
+
+        if (res.success && res.vendorOrderId) {
+          await this.prisma.escrowOrder.update({
+            where: { id: orig.id },
+            data: {
+              vendorOrderStatus: 'ORDERED',
+              vendorOrderId: res.vendorOrderId,
+              vendorErrorMessage: null,
+            },
+          });
+          totalDeduct += Math.round(orig.amount * 0.72);
+        } else {
+          await this.prisma.escrowOrder.update({
+            where: { id: orig.id },
+            data: {
+              vendorOrderStatus: 'FAILED',
+              vendorErrorMessage: res.errorMessage || '도매처 발주 처리 실패',
+            },
+          });
+        }
+        results.push({
+          orderId: orig.id,
+          orderNumber: orig.orderNumber,
+          success: res.success,
+          vendorOrderId: res.vendorOrderId,
+          errorMessage: res.errorMessage,
+        });
+      }
+
+      if (totalDeduct > 0) {
+        await this.prisma.wholesaleConfig.updateMany({
+          where: { vendorCode },
+          data: { depositBalance: { decrement: totalDeduct } },
+        });
+      }
+    }
+
+    return {
+      ok: true,
+      successCount: results.filter((r) => r.success).length,
+      failedCount: results.filter((r) => !r.success).length,
+      results,
+    };
+  }
+
+  @Cron(CronExpression.EVERY_30_MINUTES)
+  async scheduledSyncTracking() {
+    try {
+      await this.syncTracking();
+    } catch (err: any) {
+      this.logger.warn(`scheduledSyncTracking notice: ${err?.message || err}`);
+    }
+  }
+
+  async syncTracking(orderIds?: string[]) {
+    const where: any = {
+      vendorOrderStatus: 'ORDERED',
+      vendorOrderId: { not: null },
+    };
+    if (orderIds && orderIds.length > 0) {
+      where.id = { in: orderIds };
+    }
+
+    const orderedList = await this.prisma.escrowOrder.findMany({ where });
+    if (orderedList.length === 0) {
+      return { ok: true, updatedCount: 0, message: '송장 동기화 대기 중인 발주 완료 주문이 없습니다.' };
+    }
+
+    const grouped = new Map<WholesaleVendorCode, typeof orderedList>();
+    for (const o of orderedList) {
+      const vc = this.assertVendorCode(o.vendorCode || 'DOMAEMAE');
+      grouped.set(vc, [...(grouped.get(vc) ?? []), o]);
+    }
+
+    let updatedCount = 0;
+    for (const [vendorCode, groupOrders] of grouped.entries()) {
+      const runtimeConfig = await this.getRuntimeConfig(vendorCode);
+      const vendorOrderIds = groupOrders.map((o) => o.vendorOrderId!).filter(Boolean);
+      const trackingResults = await this.getAdapter(vendorCode).fetchTrackingNumbers(
+        runtimeConfig,
+        vendorOrderIds,
+      );
+
+      for (const tr of trackingResults) {
+        const target = groupOrders.find((o) => o.vendorOrderId === tr.vendorOrderId);
+        if (!target) continue;
+
+        await this.prisma.escrowOrder.update({
+          where: { id: target.id },
+          data: {
+            courierCode: tr.courierCode,
+            trackingNumber: tr.trackingNumber,
+            vendorOrderStatus: 'SHIPPED',
+            status: 'SHIPPED',
+          },
+        });
+        updatedCount += 1;
+      }
+    }
+
+    return {
+      ok: true,
+      updatedCount,
+      message: `${updatedCount}건의 주문에 송장번호가 반영되어 배송중 상태로 전환되었습니다.`,
+    };
+  }
+}

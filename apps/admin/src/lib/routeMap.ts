@@ -101,6 +101,62 @@ const routeMap = defineRouteMap({
     method: 'post',
     description: '관리자 차단 등록.',
   },
+  'wholesale.configs': {
+    key: 'wholesale.configs',
+    required: '/admin/wholesale/configs',
+    actual: '/admin/wholesale/configs',
+    method: 'get',
+    description: 'B2B 도매처(도매매/온채널) API 연동 설정 목록 조회.',
+  },
+  'wholesale.config.update': {
+    key: 'wholesale.config.update',
+    required: '/admin/wholesale/configs/:vendorCode',
+    actual: '/admin/wholesale/configs/:vendorCode',
+    method: 'put',
+    description: '도매처 API 키 및 MOCK/LIVE 모드 저장.',
+  },
+  'wholesale.config.test': {
+    key: 'wholesale.config.test',
+    required: '/admin/wholesale/configs/:vendorCode/test',
+    actual: '/admin/wholesale/configs/:vendorCode/test',
+    method: 'post',
+    description: '도매처 연동 테스트 및 예치금 잔액 갱신.',
+  },
+  'wholesale.products.search': {
+    key: 'wholesale.products.search',
+    required: '/admin/wholesale/products/search',
+    actual: '/admin/wholesale/products/search',
+    method: 'get',
+    description: '도매처 상품 검색 (기등록 여부 포함).',
+  },
+  'wholesale.products.import': {
+    key: 'wholesale.products.import',
+    required: '/admin/wholesale/products/import',
+    actual: '/admin/wholesale/products/import',
+    method: 'post',
+    description: '도매처 상품 모꼬 마켓 일괄 등록.',
+  },
+  'wholesale.orders.pending': {
+    key: 'wholesale.orders.pending',
+    required: '/admin/wholesale/orders/pending',
+    actual: '/admin/wholesale/orders/pending',
+    method: 'get',
+    description: '도매 발주 대기 주문 목록 조회.',
+  },
+  'wholesale.orders.batchOrder': {
+    key: 'wholesale.orders.batchOrder',
+    required: '/admin/wholesale/orders/batch-order',
+    actual: '/admin/wholesale/orders/batch-order',
+    method: 'post',
+    description: '선택 주문 도매처 일괄 발주 실행.',
+  },
+  'wholesale.orders.syncTracking': {
+    key: 'wholesale.orders.syncTracking',
+    required: '/admin/wholesale/orders/sync-tracking',
+    actual: '/admin/wholesale/orders/sync-tracking',
+    method: 'post',
+    description: '발주 완료 주문 송장번호 동기화.',
+  },
 } as const)
 
 export type RouteKey = keyof typeof routeMap
