@@ -22,9 +22,26 @@ import {
   NormalProduct,
   fetchMarketProductById,
   fetchNormalProductById,
+  resolveMobileImageUrl,
   toggleProductLike,
 } from '../../services/marketService';
 import PgPaymentBottomSheet from '../../components/live/PgPaymentBottomSheet';
+
+function extractDetailHtmlImages(html?: string | null): string[] {
+  if (!html) return [];
+  const urls: string[] = [];
+  const regex = /<img[^>]+src=["']([^"']+)["']/gi;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(html)) !== null) {
+    if (match[1]) urls.push(resolveMobileImageUrl(match[1]));
+  }
+  return urls;
+}
+
+function stripHtmlTags(html?: string | null): string {
+  if (!html) return '';
+  return html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+}
 
 const { width } = Dimensions.get('window');
 
@@ -44,6 +61,8 @@ export default function ProductDetailScreen({ route, navigation }: any) {
   const [cartCount, setCartCount] = useState<number>(0);
   const [cartModalVisible, setCartModalVisible] = useState<boolean>(false);
   const [cartItems, setCartItems] = useState<any[]>([]);
+  const [optionSheetVisible, setOptionSheetVisible] = useState<boolean>(false);
+  const [selectedOption, setSelectedOption] = useState<any>(null);
 
   const loadCartCount = async () => {
     try {
@@ -71,20 +90,25 @@ export default function ProductDetailScreen({ route, navigation }: any) {
       const items = stored ? JSON.parse(stored) : [];
       const targetId = isNormal ? normalProduct?.id : product?.id;
       const targetName = isNormal ? normalProduct?.name : ((product as any)?.name || (product as any)?.title);
-      const targetPrice = isNormal ? ((normalProduct as any)?.salePriceKrw || (normalProduct as any)?.salePrice || (normalProduct as any)?.priceKrw || (normalProduct as any)?.price) : product?.price;
+      const basePrice = isNormal ? ((normalProduct as any)?.salePriceKrw || (normalProduct as any)?.salePrice || (normalProduct as any)?.priceKrw || (normalProduct as any)?.price) : product?.price;
+      const extraPrice = Number(selectedOption?.extraPrice || 0);
+      const targetPrice = Number(basePrice || 0) + extraPrice;
       const targetImg = isNormal ? (normalProduct?.images?.[0] || (normalProduct as any)?.thumbnailUrl) : (product?.images?.[0] || (product as any)?.imageUrl);
+      const optLabel = selectedOption ? (selectedOption.value ? `${selectedOption.name || '옵션'}: ${selectedOption.value}` : (selectedOption.optionName || selectedOption.name)) : '';
 
-      const idx = items.findIndex((i: any) => i.id === targetId);
+      const idx = items.findIndex((i: any) => i.id === targetId && (i.selectedOptionName || '') === optLabel);
       if (idx > -1) {
         items[idx].quantity = (items[idx].quantity || 1) + 1;
       } else {
         items.push({
           id: targetId,
-          name: targetName,
+          name: optLabel ? `${targetName} (${optLabel})` : targetName,
           price: targetPrice,
           quantity: 1,
           image: targetImg,
           shippingFee: 3000,
+          vendorOptionId: selectedOption?.vendorOptionId || selectedOption?.optionId || null,
+          selectedOptionName: optLabel || null,
         });
       }
 
@@ -416,8 +440,56 @@ export default function ProductDetailScreen({ route, navigation }: any) {
               </View>
             </View>
 
+            {/* 상품 옵션 선택 안내 (옵션 존재 시) */}
+            {Array.isArray((normalProduct as any).options) && (normalProduct as any).options.length > 0 && (
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setOptionSheetVisible(true)}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: 12,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: '#E2E8F0',
+                  backgroundColor: '#F8FAFC',
+                  marginBottom: 14,
+                }}
+              >
+                <View>
+                  <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '600' }}>상품 옵션 선택</Text>
+                  <Text style={{ fontSize: 13, color: '#0F172A', fontWeight: '700', marginTop: 2 }}>
+                    {selectedOption
+                      ? `${selectedOption.value || selectedOption.optionName || selectedOption.name}${selectedOption.extraPrice > 0 ? ` (+${Number(selectedOption.extraPrice).toLocaleString()}원)` : ''}`
+                      : `옵션을 선택해 주세요 (${(normalProduct as any).options.length}종)`}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-down" size={18} color="#475569" />
+              </TouchableOpacity>
+            )}
+
             {/* 상품 설명 */}
             <Text style={styles.descriptionText}>{normalProduct.description}</Text>
+
+            {/* detailHtml 이미지/텍스트 경량 렌더링 */}
+            {Boolean((normalProduct as any).detailHtml) && (
+              <View style={styles.detailImagesContainer}>
+                {extractDetailHtmlImages((normalProduct as any).detailHtml).map((hImg, idx) => (
+                  <Image
+                    key={`html-img-${idx}`}
+                    source={{ uri: hImg }}
+                    style={{ width: width - 36, height: (width - 36) * 0.9, borderRadius: 12, backgroundColor: '#F1F5F9' }}
+                    resizeMode="contain"
+                  />
+                ))}
+                {Boolean(stripHtmlTags((normalProduct as any).detailHtml)) && (
+                  <Text style={[styles.descriptionText, { marginTop: 8 }]}>
+                    {stripHtmlTags((normalProduct as any).detailHtml)}
+                  </Text>
+                )}
+              </View>
+            )}
 
             {/* 상세페이지 디자인/통 이미지 갤러리 */}
             {(normalProduct as any).detailImages && (normalProduct as any).detailImages.length > 0 && (
@@ -486,7 +558,14 @@ export default function ProductDetailScreen({ route, navigation }: any) {
             <TouchableOpacity
               style={[styles.b2cBuyBtn, isOutOfStock && styles.b2cBuyBtnDisabled]}
               disabled={isOutOfStock}
-              onPress={() => setShowPgBottomSheet(true)}
+              onPress={() => {
+                const opts = (normalProduct as any).options;
+                if (Array.isArray(opts) && opts.length > 0 && !selectedOption) {
+                  setOptionSheetVisible(true);
+                  return;
+                }
+                setShowPgBottomSheet(true);
+              }}
               activeOpacity={0.85}
             >
               <LinearGradient
@@ -589,10 +668,69 @@ export default function ProductDetailScreen({ route, navigation }: any) {
           </View>
         </Modal>
 
+        {/* 옵션 선택 바텀시트 모달 */}
+        <Modal
+          visible={optionSheetVisible}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setOptionSheetVisible(false)}
+        >
+          <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' }}>
+            <View style={{ backgroundColor: '#FFFFFF', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, maxHeight: '65%' }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                <Text style={{ fontSize: 16, fontWeight: '700', color: '#0F172A' }}>옵션 선택</Text>
+                <TouchableOpacity onPress={() => setOptionSheetVisible(false)}>
+                  <Ionicons name="close" size={22} color="#64748B" />
+                </TouchableOpacity>
+              </View>
+              <ScrollView>
+                {((normalProduct as any).options || []).map((opt: any, idx: number) => {
+                  const label = opt.value ? `${opt.name || '옵션'}: ${opt.value}` : (opt.optionName || opt.name || `옵션 ${idx + 1}`);
+                  const isSelected = selectedOption === opt;
+                  return (
+                    <TouchableOpacity
+                      key={idx}
+                      onPress={() => {
+                        setSelectedOption(opt);
+                        setOptionSheetVisible(false);
+                      }}
+                      style={{
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: 14,
+                        borderRadius: 12,
+                        borderWidth: 1,
+                        borderColor: isSelected ? '#4F46E5' : '#E2E8F0',
+                        backgroundColor: isSelected ? '#EEF2FF' : '#FFFFFF',
+                        marginBottom: 8,
+                      }}
+                    >
+                      <Text style={{ fontSize: 14, fontWeight: '600', color: '#0F172A' }}>{label}</Text>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: '#4F46E5' }}>
+                        {Number(opt.extraPrice || 0) > 0 ? `+${Number(opt.extraPrice).toLocaleString()}원` : '추가금 없음'}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+
         {/* PG 에스크로 결제 바텀시트 */}
         <PgPaymentBottomSheet
           visible={showPgBottomSheet}
           product={convertedMarketProduct}
+          selectedOptionName={
+            selectedOption
+              ? selectedOption.value
+                ? `${selectedOption.name || '옵션'}: ${selectedOption.value}`
+                : selectedOption.optionName || selectedOption.name
+              : undefined
+          }
+          vendorOptionId={selectedOption?.vendorOptionId || selectedOption?.optionId || null}
+          optionExtraPrice={Number(selectedOption?.extraPrice || 0)}
           onClose={() => setShowPgBottomSheet(false)}
           onSuccess={(orderId, orderNumber) => {
             setShowPgBottomSheet(false);

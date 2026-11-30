@@ -100,6 +100,41 @@ export class CreateMarketProductDto {
   @IsOptional()
   @IsString()
   sellerName?: string;
+
+  @ApiPropertyOptional({ description: '판매 유형 (GENERAL | GROUP_BUY)' })
+  @IsOptional()
+  @IsString()
+  salesType?: 'GENERAL' | 'GROUP_BUY';
+
+  @ApiPropertyOptional({ description: '매입/공급 원가' })
+  @IsOptional()
+  @IsNumber()
+  supplyPrice?: number;
+
+  @ApiPropertyOptional({ description: '대표 썸네일 URL' })
+  @IsOptional()
+  @IsString()
+  thumbnailUrl?: string;
+
+  @ApiPropertyOptional({ description: '상세 HTML 원문' })
+  @IsOptional()
+  @IsString()
+  detailHtml?: string;
+
+  @ApiPropertyOptional({ description: '상품 옵션 배열' })
+  @IsOptional()
+  @IsArray()
+  options?: any[];
+
+  @ApiPropertyOptional({ description: '도매처 코드 (DOMAEMAE | ONCHANNEL | null)' })
+  @IsOptional()
+  @IsString()
+  vendorCode?: string;
+
+  @ApiPropertyOptional({ description: '도매처 상품코드' })
+  @IsOptional()
+  @IsString()
+  vendorProductId?: string;
 }
 
 export class CreateEscrowOrderDto {
@@ -112,6 +147,36 @@ export class CreateEscrowOrderDto {
   @IsOptional()
   @IsString()
   note?: string;
+
+  @ApiPropertyOptional({ description: '선택 옵션 도매처 코드' })
+  @IsOptional()
+  @IsString()
+  vendorOptionId?: string;
+
+  @ApiPropertyOptional({ description: '선택 옵션명' })
+  @IsOptional()
+  @IsString()
+  selectedOptionName?: string;
+
+  @ApiPropertyOptional({ description: '옵션 추가 금액' })
+  @IsOptional()
+  @IsNumber()
+  optionExtraPrice?: number;
+
+  @ApiPropertyOptional({ description: '수령인 이름' })
+  @IsOptional()
+  @IsString()
+  recipientName?: string;
+
+  @ApiPropertyOptional({ description: '수령인 연락처' })
+  @IsOptional()
+  @IsString()
+  recipientPhone?: string;
+
+  @ApiPropertyOptional({ description: '배송지 주소' })
+  @IsOptional()
+  @IsString()
+  shippingAddress?: string;
 }
 
 export class DisputeOrderDto {

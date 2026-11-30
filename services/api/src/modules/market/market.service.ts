@@ -376,8 +376,15 @@ export class MarketService {
           category: dto.category,
           price: dto.price,
           originalPrice: dto.originalPrice,
+          supplyPrice: dto.supplyPrice,
+          salesType: dto.salesType || (dto.type === MarketProductType.B2C_GROUP ? 'GROUP_BUY' : 'GENERAL'),
+          vendorCode: dto.vendorCode || null,
+          vendorProductId: dto.vendorProductId || null,
           targetQuantity: dto.targetQuantity || 1,
+          thumbnailUrl: dto.thumbnailUrl || (Array.isArray(dto.images) ? dto.images[0] : null),
           images: dto.images,
+          detailHtml: dto.detailHtml || null,
+          options: dto.options ? (dto.options as any) : undefined,
           locationName: dto.locationName || '역삼1동',
           latitude: dto.latitude,
           longitude: dto.longitude,
@@ -432,10 +439,49 @@ export class MarketService {
    */
   async createEscrowOrder(buyerId: string, dto: CreateEscrowOrderDto) {
     return this.prisma.$transaction(async (tx) => {
-      // 1. 상품 확인
-      const product = await tx.marketProduct.findUnique({
+      // 1. 상품 확인 (MarketProduct 우선, 없으면 NormalProduct 조회 후 스냅샷 연결)
+      let product = await tx.marketProduct.findUnique({
         where: { id: dto.productId },
       });
+
+      if (!product) {
+        const normal = await tx.normalProduct.findUnique({
+          where: { id: dto.productId },
+          include: { merchant: { select: { userId: true } } },
+        });
+        if (normal) {
+          const fallbackSellerId = normal.merchant?.userId || buyerId;
+          product = await tx.marketProduct.upsert({
+            where: { id: normal.id },
+            update: {
+              price: normal.salePriceKrw ?? normal.priceKrw,
+              vendorCode: normal.vendorCode,
+              vendorProductId: normal.vendorProductId,
+              salesType: normal.salesType,
+            },
+            create: {
+              id: normal.id,
+              sellerId: fallbackSellerId,
+              type: normal.salesType === 'GROUP_BUY' ? MarketProductType.B2C_GROUP : MarketProductType.C2C_USED,
+              title: normal.name.slice(0, 100),
+              description: normal.description || normal.name,
+              category: normal.category,
+              price: normal.salePriceKrw ?? normal.priceKrw,
+              originalPrice: normal.priceKrw,
+              supplyPrice: normal.supplyPrice,
+              salesType: normal.salesType,
+              vendorCode: normal.vendorCode,
+              vendorProductId: normal.vendorProductId,
+              vendorOptionId: normal.vendorOptionId,
+              thumbnailUrl: normal.thumbnailUrl || normal.images?.[0] || null,
+              images: normal.images || [],
+              detailHtml: normal.detailHtml,
+              options: normal.options ?? undefined,
+              status: ProductStatus.ACTIVE,
+            },
+          });
+        }
+      }
 
       if (!product) {
         throw new NotFoundException('상품이 존재하지 않습니다.');
@@ -445,9 +491,11 @@ export class MarketService {
         throw new BadRequestException('현재 거래 가능한 상태가 아닙니다.');
       }
 
-      if (product.sellerId === buyerId) {
+      if (!product.vendorCode && product.sellerId === buyerId) {
         throw new BadRequestException('자신이 등록한 물품은 구매할 수 없습니다.');
       }
+
+      const finalAmount = product.price + Math.max(0, Number(dto.optionExtraPrice || 0));
 
       // 2. 구매자 포인트 잔액 확인
       const buyer = await tx.user.findUnique({
@@ -455,22 +503,22 @@ export class MarketService {
         select: { id: true, pointBalance: true, nickname: true },
       });
 
-      if (!buyer || buyer.pointBalance < product.price) {
+      if (!buyer || buyer.pointBalance < finalAmount) {
         throw new BadRequestException(
-          `포인트가 부족합니다. (필요: ${product.price.toLocaleString()} ON, 보유: ${(buyer?.pointBalance || 0).toLocaleString()} ON)`
+          `포인트가 부족합니다. (필요: ${finalAmount.toLocaleString()} ON, 보유: ${(buyer?.pointBalance || 0).toLocaleString()} ON)`
         );
       }
 
       // 3. 수수료 계산 (C2C: 2.5%, B2C: 10%)
-      const isC2C = product.type === MarketProductType.C2C_USED;
+      const isC2C = product.type === MarketProductType.C2C_USED && !product.vendorCode;
       const platformFeeRate = isC2C ? 0.025 : 0.1;
-      const platformFee = Math.round(product.price * platformFeeRate);
-      const sellerPayout = product.price - platformFee;
+      const platformFee = Math.round(finalAmount * platformFeeRate);
+      const sellerPayout = finalAmount - platformFee;
 
       // 4. 구매자 포인트 차감 (플랫폼 에스크로 금고로 예치)
       await tx.user.update({
         where: { id: buyerId },
-        data: { pointBalance: { decrement: product.price } },
+        data: { pointBalance: { decrement: finalAmount } },
       });
 
       // 5. 상품 상태 업데이트
@@ -486,7 +534,8 @@ export class MarketService {
         });
       }
 
-      // 6. 에스크로 주문 생성
+      // 6. 에스크로 주문 생성 (도매 위탁 상품이면 PENDING_VENDOR_ORDER로 자동 분기)
+      const isWholesale = Boolean(product.vendorCode);
       const orderNumber = `ORD-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
       const order = await tx.escrowOrder.create({
         data: {
@@ -494,11 +543,18 @@ export class MarketService {
           productId: product.id,
           buyerId,
           sellerId: product.sellerId,
-          amount: product.price,
+          amount: finalAmount,
           platformFeeRate,
           platformFee,
           sellerPayout,
           status: EscrowStatus.ESCROW_HOLD,
+          vendorCode: product.vendorCode || null,
+          vendorOrderStatus: isWholesale ? 'PENDING_VENDOR_ORDER' : 'NONE',
+          vendorOptionId: dto.vendorOptionId || product.vendorOptionId || null,
+          selectedOptionName: dto.selectedOptionName || null,
+          recipientName: dto.recipientName || buyer.nickname || null,
+          recipientPhone: dto.recipientPhone || null,
+          shippingAddress: dto.shippingAddress || dto.note || null,
         },
       });
 

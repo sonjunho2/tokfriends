@@ -314,9 +314,17 @@ model MarketProduct {
   category        String             // "DIGITAL", "FURNITURE", "FOOD_GROUP", "FASHION", etc.
   price           Int                // ON 포인트 가격 (1 ON = 1 KRW)
   originalPrice   Int?               // B2C 공구 시 정가
+  supplyPrice     Int?               // 매입/공급원가
+  salesType       WholesaleSalesType @default(GENERAL)
+  vendorCode      String?            // DOMAEMAE | ONCHANNEL | null
+  vendorProductId String?
+  vendorOptionId  String?
   targetQuantity  Int                @default(1) // 공구 목표 인원
   currentQuantity Int                @default(0) // 현재 참여 인원
+  thumbnailUrl    String?            // 대표 썸네일 URL
   images          Json               // 사진 URL 배열 (최대 10장)
+  detailHtml      String?            @db.Text
+  options         Json?              // 옵션 배열 JSON
   status          ProductStatus      @default(ACTIVE) // ACTIVE, RESERVED, COMPLETED, CANCELLED
   locationName    String?            // 희망 거래 동네/장소명 (예: 역삼역 3번출구)
   latitude        Float?
@@ -382,6 +390,8 @@ model EscrowOrder {
   vendorCode      String?            // 도매처 코드 (DOMAEMAE | ONCHANNEL)
   vendorOrderStatus VendorOrderStatus @default(NONE) // 도매 발주 상태
   vendorOrderId   String?            // 도매처 주문번호
+  vendorOptionId  String?            // 선택 옵션 코드
+  selectedOptionName String?         // 선택 옵션명
   vendorErrorMessage String?         // 도매 발주 실패 사유
   recipientName   String?            // 수령인 이름
   recipientPhone  String?            // 수령인 연락처
@@ -562,7 +572,10 @@ model NormalProduct {
   priceKrw                Int
   salePriceKrw            Int?
   stock                   Int                        @default(0)
+  thumbnailUrl            String?
   images                  String[]
+  detailHtml              String?                    @db.Text
+  options                 Json?
   category                String
   status                  NormalProductStatus        @default(ACTIVE)
   shippingFee             Int                        @default(0)

@@ -52,6 +52,7 @@ export default function MarketScreen({ navigation }: any) {
   const [selectedType, setSelectedType] = useState<MarketTabType>('C2C_USED');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedSort, setSelectedSort] = useState<NormalSortType>('recent');
+  const [salesTypeFilter, setSalesTypeFilter] = useState<'ALL' | 'GROUP_BUY' | 'GENERAL'>('ALL');
 
   const [products, setProducts] = useState<MarketProduct[]>([]);
   const [normalProducts, setNormalProducts] = useState<NormalProduct[]>([]);
@@ -322,6 +323,12 @@ export default function MarketScreen({ navigation }: any) {
         <View style={styles.imageWrapper}>
           <Image source={{ uri: thumbUri }} style={styles.cardImage} resizeMode="cover" />
           <View style={styles.topLeftBadges}>
+            {item.salesType === 'GROUP_BUY' && (
+              <View style={[styles.escrowBadge, { backgroundColor: '#FF3B6B' }]}>
+                <Ionicons name="flame" size={11} color="#FFFFFF" />
+                <Text style={styles.escrowBadgeText}>공동구매</Text>
+              </View>
+            )}
             {(item as any).isHqDirect && (
               <LinearGradient
                 colors={['#F59E0B', '#FBBF24', '#D97706']}
@@ -520,6 +527,12 @@ export default function MarketScreen({ navigation }: any) {
           )}
 
           <View style={styles.topLeftBadges}>
+            {item.salesType === 'GROUP_BUY' && (
+              <View style={[styles.escrowBadge, { backgroundColor: '#FF3B6B' }]}>
+                <Ionicons name="flame" size={11} color="#FFFFFF" />
+                <Text style={styles.escrowBadgeText}>공동구매</Text>
+              </View>
+            )}
             {(item as any).isHqDirect && (
               <LinearGradient
                 colors={['#F59E0B', '#FBBF24', '#D97706']}
@@ -685,6 +698,8 @@ export default function MarketScreen({ navigation }: any) {
   });
 
   const filteredNormalProducts = normalProducts.filter((p) => {
+    const pSalesType = p.salesType || 'GENERAL';
+    if (salesTypeFilter !== 'ALL' && pSalesType !== salesTypeFilter) return false;
     if (!trimmedQuery) return true;
     const matchName = (p.name || '').toLowerCase().includes(trimmedQuery);
     const matchDesc = (p.description || '').toLowerCase().includes(trimmedQuery);
@@ -915,7 +930,30 @@ export default function MarketScreen({ navigation }: any) {
 
       {/* 4. 브랜드 쇼핑(B2C) 탭 정렬 셀렉터 */}
       {selectedType === 'B2C_NORMAL' && !trimmedQuery && (
-        <View style={styles.sortBar}>
+        <View>
+          <View style={[styles.sortBar, { paddingBottom: 4 }]}>
+            <View style={styles.sortChipsRow}>
+              {[
+                { key: 'ALL', label: '전체' },
+                { key: 'GROUP_BUY', label: '공동구매' },
+                { key: 'GENERAL', label: '일반마켓' },
+              ].map((st) => {
+                const active = salesTypeFilter === st.key;
+                return (
+                  <TouchableOpacity
+                    key={st.key}
+                    style={[styles.sortChip, active && styles.sortChipActive]}
+                    onPress={() => setSalesTypeFilter(st.key as any)}
+                  >
+                    <Text style={[styles.sortChipText, active && styles.sortChipTextActive]}>
+                      {st.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+          <View style={styles.sortBar}>
           <Text style={styles.sortTotalCount}>
             총 <Text style={styles.sortHighlight}>{filteredNormalProducts.length}</Text>개 정품 상품
           </Text>
@@ -941,6 +979,7 @@ export default function MarketScreen({ navigation }: any) {
               );
             })}
           </View>
+        </View>
         </View>
       )}
 

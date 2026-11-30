@@ -67,10 +67,10 @@ const mapServerOrder = (raw: any): OrderItem => {
     paymentType: '에스크로 안전결제',
     image: imgs[0] || '',
     date: raw.createdAt ? String(raw.createdAt).slice(0, 10) : '',
-    location: raw.trackingNumber ? '택배 배송' : '안전결제 거래',
-    courier: raw.pgProvider || '안전택배',
+    location: raw.trackingNumber ? '택배 배송중' : (raw.vendorOrderStatus === 'ORDERED' ? '도매처 발주완료 (송장대기)' : '안전결제 거래'),
+    courier: raw.courierCode || raw.courier || raw.pgProvider || '안전택배',
     trackingNumber: raw.trackingNumber || '',
-    selectedOption: '',
+    selectedOption: raw.selectedOptionName || raw.selectedOption || '',
     autoConfirmDays: status === 'COMPLETED' ? 0 : 7,
   };
 };

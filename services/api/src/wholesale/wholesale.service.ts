@@ -300,7 +300,9 @@ export class WholesaleService implements OnModuleInit {
       stock?: number;
       imageUrl?: string;
       description?: string;
+      detailHtml?: string;
       category?: string;
+      options?: Array<{ optionId?: string; optionName?: string; name?: string; value?: string; extraPrice?: number; stock?: number }>;
     }>;
   }) {
     const vendorCode = this.assertVendorCode(dto.vendorCode);
@@ -339,6 +341,24 @@ export class WholesaleService implements OnModuleInit {
           : Math.round((supply * (1 + marginRate / 100)) / 100) * 100;
       const priceKrw = Math.max(calcSalePrice, Number(item.recommendedPrice || calcSalePrice));
 
+      const normalizedOptions = Array.isArray(item.options)
+        ? item.options.map((opt) => ({
+            name: opt.name || '옵션',
+            value: opt.value || opt.optionName || '기본',
+            extraPrice: Number(opt.extraPrice || 0),
+            stock: Number(opt.stock ?? 50),
+            vendorOptionId: opt.optionId || item.vendorOptionId || null,
+          }))
+        : item.vendorOptionId
+        ? [{ name: '옵션', value: '기본 옵션', extraPrice: 0, stock: Number(item.stock ?? 100), vendorOptionId: item.vendorOptionId }]
+        : [];
+
+      const detailHtml =
+        item.detailHtml ||
+        (item.imageUrl
+          ? `<div class="wholesale-detail"><img src="${item.imageUrl}" alt="${item.name}" /><p>${item.description || item.name}</p></div>`
+          : `<p>${item.description || item.name}</p>`);
+
       const created = await this.prisma.normalProduct.create({
         data: {
           merchantId,
@@ -350,7 +370,10 @@ export class WholesaleService implements OnModuleInit {
           priceKrw,
           salePriceKrw: calcSalePrice,
           stock: Math.max(1, Number(item.stock ?? 100)),
+          thumbnailUrl: item.imageUrl || null,
           images: item.imageUrl ? [item.imageUrl] : [],
+          detailHtml,
+          options: normalizedOptions as any,
           category: dto.category && dto.category !== 'AUTO' ? dto.category : item.category || 'GENERAL',
           status: 'ACTIVE',
           shippingFee: Math.max(0, Number(item.shippingFee ?? 0)),

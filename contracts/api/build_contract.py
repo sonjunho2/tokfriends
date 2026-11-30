@@ -540,6 +540,57 @@ components = {
             "type": "object",
             "additionalProperties": True,
         },
+        "WholesaleConfig": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string"},
+                "vendorCode": {"type": "string", "enum": ["DOMAEMAE", "ONCHANNEL"]},
+                "vendorName": {"type": "string"},
+                "mode": {"type": "string", "enum": ["MOCK", "LIVE"]},
+                "isActive": {"type": "boolean"},
+                "vendorUserId": {"type": ["string", "null"]},
+                "apiKeyMasked": {"type": "string"},
+                "depositBalance": {"type": "integer"},
+                "lastCheckedAt": {"type": ["string", "null"], "format": "date-time"},
+            },
+        },
+        "Product": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string"},
+                "title": {"type": "string"},
+                "price": {"type": "integer"},
+                "originalPrice": {"type": ["integer", "null"]},
+                "supplyPrice": {"type": ["integer", "null"]},
+                "thumbnailUrl": {"type": ["string", "null"]},
+                "images": {"type": "array", "items": {"type": "string"}},
+                "detailHtml": {"type": ["string", "null"]},
+                "options": {"type": "array", "items": {"type": "object", "additionalProperties": True}},
+                "salesType": {"type": "string", "enum": ["GENERAL", "GROUP_BUY"]},
+                "vendorCode": {"type": ["string", "null"]},
+                "vendorProductId": {"type": ["string", "null"]},
+                "vendorOptionId": {"type": ["string", "null"]},
+                "isAutoSync": {"type": "boolean"},
+            },
+        },
+        "Order": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string"},
+                "orderNumber": {"type": "string"},
+                "productId": {"type": "string"},
+                "amount": {"type": "integer"},
+                "status": {"type": "string"},
+                "vendorCode": {"type": ["string", "null"]},
+                "vendorOrderStatus": {"type": "string", "enum": ["NONE", "PENDING_VENDOR_ORDER", "ORDERED", "SHIPPED", "FAILED"]},
+                "vendorOrderId": {"type": ["string", "null"]},
+                "vendorOptionId": {"type": ["string", "null"]},
+                "selectedOptionName": {"type": ["string", "null"]},
+                "vendorErrorMessage": {"type": ["string", "null"]},
+                "courierCode": {"type": ["string", "null"]},
+                "trackingNumber": {"type": ["string", "null"]},
+            },
+        },
     }
 }
 
@@ -1354,6 +1405,99 @@ endpoints = [
             "200": {"description": "Toggled wishlist state"},
         },
     },
+    {
+        "path": "/admin/wholesale/configs",
+        "method": "get",
+        "summary": "도매처(도매매/온채널) API 연동 설정 조회",
+        "tags": ["admin-wholesale"],
+        "public": False,
+        "responses": {
+            "200": {"description": "Wholesale config list"},
+        },
+    },
+    {
+        "path": "/admin/wholesale/configs/{vendorCode}",
+        "method": "put",
+        "summary": "도매처 API 키 및 MOCK/LIVE 모드 저장",
+        "tags": ["admin-wholesale"],
+        "public": False,
+        "requestBody": {"schema": {"type": "object", "additionalProperties": True}},
+        "responses": {
+            "200": {"description": "Updated wholesale config"},
+        },
+    },
+    {
+        "path": "/admin/wholesale/configs/{vendorCode}/test",
+        "method": "post",
+        "summary": "도매처 연동 테스트 및 예치금 잔액 갱신",
+        "tags": ["admin-wholesale"],
+        "public": False,
+        "responses": {
+            "200": {"description": "Connection test result"},
+        },
+    },
+    {
+        "path": "/admin/wholesale/products/search",
+        "method": "get",
+        "summary": "도매처 상품 검색 (모꼬 기등록 여부 포함)",
+        "tags": ["admin-wholesale"],
+        "public": False,
+        "responses": {
+            "200": {"description": "Wholesale search results"},
+        },
+    },
+    {
+        "path": "/admin/wholesale/products/import",
+        "method": "post",
+        "summary": "선택한 도매 상품을 모꼬 마켓에 일괄 등록",
+        "tags": ["admin-wholesale"],
+        "public": False,
+        "requestBody": {"schema": {"type": "object", "additionalProperties": True}},
+        "responses": {
+            "201": {"description": "Imported products count"},
+        },
+    },
+    {
+        "path": "/admin/wholesale/orders/pending",
+        "method": "get",
+        "summary": "도매 발주 대기 주문 목록 조회",
+        "tags": ["admin-wholesale"],
+        "public": False,
+        "responses": {
+            "200": {"description": "Pending wholesale orders"},
+        },
+    },
+    {
+        "path": "/admin/wholesale/orders",
+        "method": "get",
+        "summary": "도매 발주 전체/상태별 주문 목록 조회",
+        "tags": ["admin-wholesale"],
+        "public": False,
+        "responses": {
+            "200": {"description": "Wholesale orders"},
+        },
+    },
+    {
+        "path": "/admin/wholesale/orders/batch-order",
+        "method": "post",
+        "summary": "선택한 주문 도매처 일괄 발주 및 예치금 결제",
+        "tags": ["admin-wholesale"],
+        "public": False,
+        "requestBody": {"schema": {"type": "object", "properties": {"orderIds": {"type": "array", "items": {"type": "string"}}}}},
+        "responses": {
+            "200": {"description": "Batch order results"},
+        },
+    },
+    {
+        "path": "/admin/wholesale/orders/sync-tracking",
+        "method": "post",
+        "summary": "발주 완료 주문의 송장번호 즉시 동기화",
+        "tags": ["admin-wholesale"],
+        "public": False,
+        "responses": {
+            "200": {"description": "Tracking sync result"},
+        },
+    },
 ]
 
 security_schemes = {
@@ -1429,10 +1573,13 @@ api_contract = {
     "endpoints": contract_endpoints,
 }
 
-with open("_contract/api-contract.json", "w", encoding="utf-8") as f:
+import os
+out_dir = os.path.dirname(os.path.abspath(__file__))
+
+with open(os.path.join(out_dir, "api-contract.json"), "w", encoding="utf-8") as f:
     json.dump(api_contract, f, ensure_ascii=False, indent=2)
 
-with open("_contract/openapi.yaml", "w", encoding="utf-8") as f:
+with open(os.path.join(out_dir, "openapi.yaml"), "w", encoding="utf-8") as f:
     f.write(to_yaml(openapi))
 
 print("Generated contract for", len(contract_endpoints), "endpoints")

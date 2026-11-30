@@ -63,6 +63,9 @@ export interface HqDirectProduct {
   salesCount: number
   viewCount: number
   isHqDirect: true
+  vendorCode?: string | null
+  salesType?: 'GENERAL' | 'GROUP_BUY'
+  supplyPrice?: number | null
   createdAt: string
   groupTargetCount?: number
   groupCurrentCount?: number
@@ -788,7 +791,8 @@ export default function HqProductsPage() {
               </thead>
               <tbody className="divide-y divide-border">
                 {filteredProducts.map((p) => {
-                  const marginKrw = Math.max(0, p.salePriceKrw - p.costPriceKrw)
+                  const effectiveCost = p.supplyPrice ?? p.costPriceKrw
+                  const marginKrw = Math.max(0, p.salePriceKrw - effectiveCost)
                   const marginRate =
                     p.salePriceKrw > 0 ? ((marginKrw / p.salePriceKrw) * 100).toFixed(1) : '0'
 
@@ -804,9 +808,22 @@ export default function HqProductsPage() {
                           />
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                                <Crown className="w-3 h-3 text-amber-600" />
-                                본사직영
+                              {p.vendorCode === 'DOMAEMAE' ? (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
+                                  도매매
+                                </span>
+                              ) : p.vendorCode === 'ONCHANNEL' ? (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                  온채널
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                  <Crown className="w-3 h-3 text-amber-600" />
+                                  본사/입점사
+                                </span>
+                              )}
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                                {p.salesType === 'GROUP_BUY' || p.planType === 'GROUP_BUY' ? '공동구매' : '일반'}
                               </span>
                               <span className="text-[11px] text-muted-foreground">
                                 {p.category} · ID: {p.id}
@@ -864,7 +881,7 @@ export default function HqProductsPage() {
                       {/* 4. 본사 원가 / 마진율 */}
                       <td className="px-5 py-3.5 text-right whitespace-nowrap">
                         <div className="font-mono text-xs text-muted-foreground">
-                          원가 ₩{p.costPriceKrw.toLocaleString()}
+                          원가 ₩{effectiveCost.toLocaleString()}
                         </div>
                         <div className="font-mono font-bold text-xs text-indigo-600 flex items-center justify-end gap-1">
                           <TrendingUp className="w-3 h-3" />

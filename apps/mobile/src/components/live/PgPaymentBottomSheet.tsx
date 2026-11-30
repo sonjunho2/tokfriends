@@ -25,6 +25,9 @@ interface PgPaymentBottomSheetProps {
   product: MarketProduct | null;
   liveId?: string;
   streamerId?: string;
+  selectedOptionName?: string;
+  vendorOptionId?: string | null;
+  optionExtraPrice?: number;
   onClose: () => void;
   onSuccess: (orderId: string, orderNumber: string) => void;
 }
@@ -34,6 +37,9 @@ export default function PgPaymentBottomSheet({
   product,
   liveId,
   streamerId,
+  selectedOptionName,
+  vendorOptionId,
+  optionExtraPrice = 0,
   onClose,
   onSuccess,
 }: PgPaymentBottomSheetProps) {
@@ -50,7 +56,7 @@ export default function PgPaymentBottomSheet({
 
   if (!product) return null;
 
-  const itemPrice = product.price; // KRW (원화)
+  const itemPrice = product.price + Math.max(0, optionExtraPrice); // KRW (원화)
   const feeRate = 0.035; // 3.5% 안전결제 에스크로 수수료
   const feeAmount = Math.round(itemPrice * feeRate);
   const totalAmount = itemPrice + feeAmount;
@@ -80,6 +86,10 @@ export default function PgPaymentBottomSheet({
         liveId: liveId || undefined,
         streamerId: streamerId || undefined,
         streamerCommissionAmount: streamerCommissionAmount > 0 ? streamerCommissionAmount : undefined,
+        vendorOptionId: vendorOptionId || undefined,
+        selectedOptionName: selectedOptionName || undefined,
+        optionExtraPrice: optionExtraPrice > 0 ? optionExtraPrice : undefined,
+        shippingAddress: address.trim(),
         pgProvider: selectedMethod === 'TOSSPAY' ? 'TOSS_PAYMENTS' : 'PORTONE',
       });
 

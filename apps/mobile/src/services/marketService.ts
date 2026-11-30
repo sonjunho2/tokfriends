@@ -55,12 +55,18 @@ export function normalizeMarketProductItem(p: any): MarketProduct {
   return {
     ...p,
     id: String(p.id),
-    type: p.type || 'C2C_USED',
+    type: p.type || (p.salesType === 'GROUP_BUY' ? 'B2C_GROUP' : 'C2C_USED'),
+    salesType: p.salesType || (p.type === 'B2C_GROUP' ? 'GROUP_BUY' : 'GENERAL'),
+    vendorCode: p.vendorCode || null,
+    vendorProductId: p.vendorProductId || null,
+    thumbnailUrl: p.thumbnailUrl ? resolveMobileImageUrl(p.thumbnailUrl) : images[0],
+    detailHtml: p.detailHtml || null,
+    options: Array.isArray(p.options) ? p.options : [],
     title: p.title || p.name || '상품',
     description: p.description || '',
     category: p.category || '기타',
     price: Number(p.price || p.salePriceKrw || 0),
-    originalPrice: p.originalPrice ? Number(p.originalPrice) : undefined,
+    originalPrice: p.originalPrice ? Number(p.originalPrice) : (p.priceKrw ? Number(p.priceKrw) : undefined),
     images,
     status: p.status || 'ACTIVE',
     locationName: p.locationName || '역삼1동',
@@ -106,6 +112,20 @@ export interface MarketProduct {
   allowAffiliate?: boolean;
   affiliateCommissionRate?: number;
   allowLiveSale?: boolean;
+  salesType?: 'GENERAL' | 'GROUP_BUY';
+  vendorCode?: string | null;
+  vendorProductId?: string | null;
+  thumbnailUrl?: string | null;
+  detailHtml?: string | null;
+  options?: Array<{
+    id?: string;
+    name?: string;
+    value?: string;
+    optionName?: string;
+    extraPrice?: number;
+    stock?: number;
+    vendorOptionId?: string | null;
+  }>;
 }
 
 export const MARKET_CATEGORIES = [
@@ -413,6 +433,20 @@ export interface NormalProduct {
   ownerType?: string;
   allowAffiliate?: boolean;
   affiliateCommissionRate?: number;
+  salesType?: 'GENERAL' | 'GROUP_BUY';
+  vendorCode?: string | null;
+  vendorProductId?: string | null;
+  thumbnailUrl?: string | null;
+  detailHtml?: string | null;
+  options?: Array<{
+    id?: string;
+    name?: string;
+    value?: string;
+    optionName?: string;
+    extraPrice?: number;
+    stock?: number;
+    vendorOptionId?: string | null;
+  }>;
   merchant?: {
     id: string;
     businessName: string;

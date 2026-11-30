@@ -372,11 +372,22 @@ export default function MarketProductDetailPage() {
             .map((img: string) => resolveDisplayImageUrl(img, item.category))
             .filter(Boolean)
 
+          const rawOptions = Array.isArray(item.options) ? item.options : []
+          const normalizedOptions = rawOptions.map((opt: any, idx: number) => ({
+            id: opt.id || opt.vendorOptionId || `opt-${idx}`,
+            name: opt.value ? `${opt.name || '옵션'}: ${opt.value}` : (opt.name || opt.optionName || `옵션 ${idx + 1}`),
+            additionalPrice: Number(opt.additionalPrice ?? opt.extraPrice ?? 0),
+            stock: Number(opt.stock ?? 50),
+            vendorOptionId: opt.vendorOptionId || opt.optionId || null,
+          }))
+
           setProduct({
             id: item.id,
             name: item.name || item.title || '모꼬 마켓 상품',
             category: item.category || '일반/생활',
-            type: item.type || (productId.startsWith('gp') ? 'B2C_GROUP' : 'B2C_NORMAL'),
+            type: item.type || (item.salesType === 'GROUP_BUY' || productId.startsWith('gp') ? 'B2C_GROUP' : 'B2C_NORMAL'),
+            salesType: item.salesType || 'GENERAL',
+            vendorCode: item.vendorCode || null,
             price: Number(item.salePriceKrw ?? item.price ?? item.priceKrw ?? 0),
             originalPrice: item.originalPrice ? Number(item.originalPrice) : (item.priceKrw ? Number(item.priceKrw) : undefined),
             stock: Number(item.stock || 100),
@@ -384,6 +395,9 @@ export default function MarketProductDetailPage() {
             currentQuantity: item.currentQuantity || (item.type === 'B2C_GROUP' ? 22 : undefined),
             shippingFee: Number(item.shippingFee || 0),
             images: cleanImgs.length > 0 ? cleanImgs : [getCategoryFallbackImage(item.category)],
+            detailHtml: item.detailHtml || null,
+            hasOptions: normalizedOptions.length > 0,
+            options: normalizedOptions,
             description: item.description || '대한민국 전자상거래법 및 모꼬 안심 에스크로 100% 안전결제로 보호되는 공식 등록 상품입니다.',
             merchantInfo: {
               businessName: item.sellerName || item.merchantName || item.merchantInfo?.businessName || '(주)모꼬 파트너스 공식인증사',
@@ -1207,12 +1221,23 @@ export default function MarketProductDetailPage() {
           {/* 탭 본문 내용 */}
           <div className="p-6 sm:p-10 text-sm">
             
-            {/* 1) DETAIL: 상세 설명 본문 및 고화질 이미지 */}
+            {/* 1) DETAIL: 상세 설명 본문 및 고화질 이미지 / detailHtml */}
             {activeTab === 'DETAIL' && (
               <div className="space-y-8 max-w-3xl mx-auto">
                 <div className="p-6 bg-slate-50 rounded-2xl border border-slate-100 text-slate-700 leading-relaxed whitespace-pre-line text-sm sm:text-base font-normal">
                   {product.description}
                 </div>
+
+                {(product as any).detailHtml && (
+                  <div
+                    className="prose prose-slate max-w-none [&_img]:w-full [&_img]:h-auto [&_img]:rounded-2xl [&_img]:border [&_img]:border-slate-200 [&_img]:my-3"
+                    dangerouslySetInnerHTML={{
+                      __html: String((product as any).detailHtml)
+                        .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+                        .replace(/\son\w+\s*=\s*(['"]).*?\1/gi, ''),
+                    }}
+                  />
+                )}
 
                 {/* 상세 본문 디자인 이미지 갤러리 */}
                 {((product as any).detailImages && (product as any).detailImages.length > 0) ? (

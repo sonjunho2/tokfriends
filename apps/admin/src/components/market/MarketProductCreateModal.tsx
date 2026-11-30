@@ -46,6 +46,17 @@ export interface CreateProductPayload {
   shippingFee: number
   isFreeShipping: boolean
   freeShippingThreshold?: number
+  salesType?: 'GENERAL' | 'GROUP_BUY'
+  supplyPrice?: number
+  detailHtml?: string
+  options?: Array<{
+    name: string
+    value: string
+    extraPrice: number
+    stock: number
+    vendorOptionId?: string | null
+  }>
+  vendorCode?: null
 
   // B2C 통신판매 고시 정보
   noticeInfo?: {
@@ -117,6 +128,12 @@ export function MarketProductCreateModal({
   const [category, setCategory] = useState('신선식품/농축수산')
   const [price, setPrice] = useState('')
   const [originalPrice, setOriginalPrice] = useState('')
+  const [supplyPrice, setSupplyPrice] = useState('')
+  const [salesType, setSalesType] = useState<'GENERAL' | 'GROUP_BUY'>('GENERAL')
+  const [detailHtml, setDetailHtml] = useState('')
+  const [optionsList, setOptionsList] = useState<
+    Array<{ name: string; value: string; extraPrice: number; stock: number }>
+  >([])
   const [stock, setStock] = useState('50')
   const [description, setDescription] = useState('')
   const [shippingFee, setShippingFee] = useState('3000')
@@ -303,6 +320,11 @@ export function MarketProductCreateModal({
       shippingFee: isFreeShipping ? 0 : Number(shippingFee) || 0,
       isFreeShipping,
       freeShippingThreshold: isFreeShipping ? 0 : 50000,
+      salesType: productType === 'B2C_GROUP' ? 'GROUP_BUY' : salesType,
+      supplyPrice: supplyPrice ? Number(supplyPrice) : undefined,
+      detailHtml: detailHtml.trim() || undefined,
+      options: optionsList.length > 0 ? optionsList : undefined,
+      vendorCode: null,
     }
 
     if (productType === 'C2C_USED') {
@@ -1012,6 +1034,109 @@ export function MarketProductCreateModal({
               </div>
             </div>
           )}
+
+          {/* 6-1. 통합 규격 필드: 판매유형 · 매입원가 · 옵션 · 상세HTML */}
+          <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700 space-y-4">
+            <div className="text-xs font-bold text-indigo-300">통합 상품 규격 (일반/공동구매 · 원가 · 옵션 · 상세HTML)</div>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-300">판매 유형</label>
+                <select
+                  value={salesType}
+                  onChange={(e) => setSalesType(e.target.value as 'GENERAL' | 'GROUP_BUY')}
+                  className="w-full px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white text-sm"
+                >
+                  <option value="GENERAL">일반 마켓 (GENERAL)</option>
+                  <option value="GROUP_BUY">공동구매 (GROUP_BUY)</option>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-300">매입 / 수입원가 (원)</label>
+                <input
+                  type="number"
+                  value={supplyPrice}
+                  onChange={(e) => setSupplyPrice(e.target.value)}
+                  placeholder="예: 15000"
+                  className="w-full px-4 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-slate-300">상품 옵션 목록</label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOptionsList((prev) => [...prev, { name: '옵션', value: '', extraPrice: 0, stock: 50 }])
+                  }
+                  className="text-xs px-2.5 py-1 rounded-lg bg-indigo-500/20 text-indigo-300 hover:bg-indigo-500/30 font-semibold"
+                >
+                  + 옵션 추가
+                </button>
+              </div>
+              {optionsList.map((opt, idx) => (
+                <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                  <input
+                    value={opt.name}
+                    onChange={(e) =>
+                      setOptionsList((prev) => prev.map((o, i) => (i === idx ? { ...o, name: e.target.value } : o)))
+                    }
+                    placeholder="옵션명"
+                    className="col-span-3 px-2.5 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-xs text-white"
+                  />
+                  <input
+                    value={opt.value}
+                    onChange={(e) =>
+                      setOptionsList((prev) => prev.map((o, i) => (i === idx ? { ...o, value: e.target.value } : o)))
+                    }
+                    placeholder="옵션값 (예: 블랙 L)"
+                    className="col-span-4 px-2.5 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-xs text-white"
+                  />
+                  <input
+                    type="number"
+                    value={opt.extraPrice}
+                    onChange={(e) =>
+                      setOptionsList((prev) =>
+                        prev.map((o, i) => (i === idx ? { ...o, extraPrice: Number(e.target.value) } : o)),
+                      )
+                    }
+                    placeholder="추가금"
+                    className="col-span-2 px-2 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-xs text-white text-right"
+                  />
+                  <input
+                    type="number"
+                    value={opt.stock}
+                    onChange={(e) =>
+                      setOptionsList((prev) =>
+                        prev.map((o, i) => (i === idx ? { ...o, stock: Number(e.target.value) } : o)),
+                      )
+                    }
+                    placeholder="재고"
+                    className="col-span-2 px-2 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-xs text-white text-right"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setOptionsList((prev) => prev.filter((_, i) => i !== idx))}
+                    className="col-span-1 text-rose-400 hover:text-rose-300 text-xs font-bold text-center"
+                  >
+                    삭제
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-300">상세설명 HTML 원문 (선택)</label>
+              <textarea
+                rows={3}
+                value={detailHtml}
+                onChange={(e) => setDetailHtml(e.target.value)}
+                placeholder="<div><img src='https://...' /></div>"
+                className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white font-mono placeholder-slate-500"
+              />
+            </div>
+          </div>
 
           {/* 7. 배송비 정책 */}
           <div className="grid sm:grid-cols-2 gap-4">

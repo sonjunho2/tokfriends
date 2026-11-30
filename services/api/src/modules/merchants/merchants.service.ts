@@ -702,6 +702,75 @@ export class MerchantsService implements OnModuleInit {
   // 3. 마켓 탭 상시 일반 상품 목록 조회
   // ==========================================
 
+  private mapDbNormalProduct(dbProduct: any) {
+    const imgs = Array.isArray(dbProduct.images) ? (dbProduct.images as string[]) : [];
+    return {
+      id: dbProduct.id,
+      merchantId: dbProduct.merchantId,
+      merchantName: dbProduct.merchant?.businessName || (dbProduct.isHqDirect ? '모꼬(MOCCO) 본사 공식 직영관' : '공식 입점사'),
+      name: dbProduct.name,
+      title: dbProduct.name,
+      description: dbProduct.description || '',
+      priceKrw: dbProduct.priceKrw,
+      salePriceKrw: dbProduct.salePriceKrw ?? dbProduct.priceKrw,
+      price: dbProduct.salePriceKrw ?? dbProduct.priceKrw,
+      originalPrice: dbProduct.priceKrw,
+      supplyPrice: dbProduct.supplyPrice ?? null,
+      stock: dbProduct.stock,
+      thumbnailUrl: dbProduct.thumbnailUrl || imgs[0] || null,
+      images: imgs,
+      detailHtml: dbProduct.detailHtml || null,
+      options: Array.isArray(dbProduct.options) ? dbProduct.options : [],
+      category: dbProduct.category,
+      status: dbProduct.status,
+      shippingFee: dbProduct.shippingFee ?? 0,
+      isHqDirect: Boolean(dbProduct.isHqDirect),
+      ownerType: dbProduct.ownerType || 'MERCHANT',
+      allowAffiliate: Boolean(dbProduct.allowAffiliate),
+      affiliateCommissionRate: Number(dbProduct.affiliateCommissionRate ?? 10),
+      salesType: dbProduct.salesType || 'GENERAL',
+      vendorCode: dbProduct.vendorCode || null,
+      vendorProductId: dbProduct.vendorProductId || null,
+      vendorOptionId: dbProduct.vendorOptionId || null,
+      createdAt: dbProduct.createdAt?.toISOString?.() || String(dbProduct.createdAt),
+      updatedAt: dbProduct.updatedAt?.toISOString?.() || String(dbProduct.updatedAt),
+    };
+  }
+
+  private async getMergedNormalProducts() {
+    const map = new Map<string, any>();
+    this.normalProducts.forEach((p) => {
+      map.set(p.id, {
+        ...p,
+        title: p.name,
+        price: p.salePriceKrw ?? p.priceKrw,
+        originalPrice: p.priceKrw,
+        thumbnailUrl: (p as any).thumbnailUrl || p.images?.[0] || null,
+        detailHtml: (p as any).detailHtml || null,
+        options: (p as any).options || [],
+        salesType: (p as any).salesType || 'GENERAL',
+        vendorCode: (p as any).vendorCode || null,
+        vendorProductId: (p as any).vendorProductId || null,
+        supplyPrice: (p as any).supplyPrice ?? null,
+      });
+    });
+
+    try {
+      const dbRows = await this.prisma.normalProduct.findMany({
+        where: { status: { not: NormalProductStatus.DELETED } },
+        include: { merchant: true },
+        orderBy: { createdAt: 'desc' },
+      });
+      dbRows.forEach((row) => {
+        map.set(row.id, this.mapDbNormalProduct(row));
+      });
+    } catch {
+      // ignore if DB not reachable
+    }
+
+    return Array.from(map.values());
+  }
+
   async listNormalProducts(params: {
     category?: string;
     search?: string;
@@ -710,7 +779,7 @@ export class MerchantsService implements OnModuleInit {
     limit?: number;
   }) {
     const { category, search, sort = 'recent', page = 1, limit = 20 } = params;
-    let list = [...this.normalProducts].filter((p) => p.status === NormalProductStatus.ACTIVE);
+    let list = (await this.getMergedNormalProducts()).filter((p) => p.status === NormalProductStatus.ACTIVE);
 
     if (category && category !== 'ALL' && category !== 'all') {
       const cat = category.toUpperCase();
@@ -761,11 +830,7 @@ export class MerchantsService implements OnModuleInit {
         if (dbProduct) {
           return {
             ok: true,
-            product: {
-              ...dbProduct,
-              merchantName: dbProduct.merchant?.businessName || '공식 입점사',
-              images: (dbProduct.images as string[]) || [],
-            },
+            product: this.mapDbNormalProduct(dbProduct),
           };
         }
       } catch (err: any) {
@@ -778,6 +843,16 @@ export class MerchantsService implements OnModuleInit {
       ok: true,
       product: {
         ...product,
+        title: product.name,
+        price: product.salePriceKrw ?? product.priceKrw,
+        originalPrice: product.priceKrw,
+        thumbnailUrl: (product as any).thumbnailUrl || product.images?.[0] || null,
+        detailHtml: (product as any).detailHtml || null,
+        options: (product as any).options || [],
+        salesType: (product as any).salesType || 'GENERAL',
+        vendorCode: (product as any).vendorCode || null,
+        vendorProductId: (product as any).vendorProductId || null,
+        supplyPrice: (product as any).supplyPrice ?? null,
         merchant,
       },
     };
@@ -866,7 +941,7 @@ export class MerchantsService implements OnModuleInit {
     merchantId?: string;
     sort?: string;
   }) {
-    let list = [...this.normalProducts];
+    let list = await this.getMergedNormalProducts();
 
     if (params?.merchantId && params.merchantId !== 'ALL') {
       if (params.merchantId === 'HQ') {
