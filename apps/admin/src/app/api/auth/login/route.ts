@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 
 const SESSION_COOKIE = 'tokfriends_admin_session'
-const UPSTREAM_TIMEOUT_MS = 10_000
+const UPSTREAM_TIMEOUT_MS = 30_000
 const adminLoginSchema = z.object({
   username: z.string().min(2).optional(),
   email: z.string().min(2).optional(),
