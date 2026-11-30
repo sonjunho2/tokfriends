@@ -91,7 +91,38 @@ export default function ApiManagerPage() {
   const [isLoading, setIsLoading] = useState(true)
 
   // Wholesale configs state
-  const [wholesaleConfigs, setWholesaleConfigs] = useState<WholesaleConfigItem[]>([])
+  const [wholesaleConfigs, setWholesaleConfigs] = useState<WholesaleConfigItem[]>([
+    {
+      id: 'default-domaemae',
+      vendorCode: 'DOMAEMAE',
+      vendorName: '도매매 (Domaemae)',
+      mode: 'MOCK',
+      isActive: true,
+      vendorUserId: 'mocco_domaemae_demo',
+      hasApiKey: false,
+      apiKeyMasked: '',
+      hasApiSecret: false,
+      apiSecretMasked: '',
+      depositBalance: 1500000,
+      lastCheckedAt: null,
+      updatedAt: '',
+    },
+    {
+      id: 'default-onchannel',
+      vendorCode: 'ONCHANNEL',
+      vendorName: '온채널 (Onchannel)',
+      mode: 'MOCK',
+      isActive: true,
+      vendorUserId: 'mocco_onchannel_demo',
+      hasApiKey: false,
+      apiKeyMasked: '',
+      hasApiSecret: false,
+      apiSecretMasked: '',
+      depositBalance: 2000000,
+      lastCheckedAt: null,
+      updatedAt: '',
+    },
+  ])
   const [wholesaleDrafts, setWholesaleDrafts] = useState<
     Record<string, { vendorUserId: string; apiKey: string; apiSecret: string; mode: 'MOCK' | 'LIVE'; isActive: boolean }>
   >({})
