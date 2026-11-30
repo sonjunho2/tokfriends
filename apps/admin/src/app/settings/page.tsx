@@ -1099,8 +1099,8 @@ export default function SettingsPage() {
                     <tr key={member.id} className="border-t align-top">
                       <td className="px-3 py-2">
                         <div className="flex flex-col">
-                          <span className="font-semibold">{member.name ?? member.email ?? '이름 미등록'}</span>
-                          <span className="text-xs text-muted-foreground">{member.email ?? '이메일 미등록'}</span>
+                          <span className="font-semibold">{member.name ?? member.username ?? member.email ?? '이름 미등록'}</span>
+                          <span className="text-xs font-mono text-muted-foreground">{member.username ?? member.email ?? '아이디 미등록'}</span>
                         </div>
                       </td>
                       <td className="px-3 py-2">
@@ -1204,7 +1204,7 @@ export default function SettingsPage() {
               <DialogContent>
                 <DialogHeader>
                   <DialogTitle>
-                    {permissionTarget?.name ?? permissionTarget?.email ?? '운영자'} 권한 편집
+                    {permissionTarget?.name ?? permissionTarget?.username ?? permissionTarget?.email ?? '운영자'} 권한 편집
                   </DialogTitle>
                 </DialogHeader>
                 <div className="grid gap-3 text-sm">
@@ -1243,7 +1243,7 @@ export default function SettingsPage() {
               <DialogContent>
                 <DialogHeader>
                   <DialogTitle>
-                    {passwordTarget?.name ?? passwordTarget?.email ?? '운영자'} 비밀번호 재설정
+                    {passwordTarget?.name ?? passwordTarget?.username ?? passwordTarget?.email ?? '운영자'} 비밀번호 재설정
                   </DialogTitle>
                 </DialogHeader>
                 <div className="grid gap-3 text-sm">

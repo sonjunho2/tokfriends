@@ -3182,6 +3182,9 @@ export interface AdminAuditLogItem {
 
 export interface AdminProfileItem {
   userId: string
+  username?: string | null
+  email?: string | null
+  displayName?: string | null
   role: 'SUPER_ADMIN' | 'MANAGER' | 'MODERATOR' | 'SUPPORT' | 'EDITOR' | 'VIEWER' | string
   status: 'ACTIVE' | 'SUSPENDED' | string
   permissions: string[]

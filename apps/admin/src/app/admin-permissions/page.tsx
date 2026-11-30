@@ -38,11 +38,14 @@ import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/components/ui/use-toast'
 import {
   createAdminApprovalRequest,
+  createAdminTeamMember,
   decideAdminApproval,
+  deleteAdminTeamMember,
   getAdminApprovals,
   getAdminAuditLogs,
   getAdminProfiles,
   updateAdminProfile,
+  updateAdminTeamMemberPassword,
   type AdminApprovalItem,
   type AdminAuditLogItem,
   type AdminProfileItem,
@@ -112,11 +115,18 @@ export default function AdminPermissionsPage() {
   const [editPermissions, setEditPermissions] = useState<string[]>([])
   const [savingProfile, setSavingProfile] = useState(false)
 
-  // Invite Modal
+  // Create Admin Account Modal
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false)
-  const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteUsername, setInviteUsername] = useState('')
   const [inviteName, setInviteName] = useState('')
+  const [invitePassword, setInvitePassword] = useState('')
   const [inviteRole, setInviteRole] = useState('MODERATOR')
+  const [creatingAdmin, setCreatingAdmin] = useState(false)
+
+  // Password Change Modal
+  const [passwordModalTarget, setPasswordModalTarget] = useState<AdminProfileItem | null>(null)
+  const [newPasswordDraft, setNewPasswordDraft] = useState('')
+  const [savingPassword, setSavingPassword] = useState(false)
 
   // Tab 3: Audit Logs State
   const [auditLogs, setAuditLogs] = useState<AdminAuditLogItem[]>([])
@@ -227,32 +237,94 @@ export default function AdminPermissionsPage() {
     }
   }
 
-  // Handle Invite Mock
-  const handleInviteAdmin = () => {
-    if (!inviteEmail || !inviteName) {
-      toast({ title: '입력 확인', description: '이메일과 이름을 입력하세요.', variant: 'destructive' })
+  // Handle Create Real Admin Account
+  const handleInviteAdmin = async () => {
+    const cleanUsername = inviteUsername.trim().toLowerCase()
+    const cleanPassword = invitePassword.trim()
+    if (!cleanUsername || !cleanPassword) {
+      toast({ title: '입력 확인', description: '관리자 아이디와 초기 비밀번호를 입력해주세요.', variant: 'destructive' })
       return
     }
-    const newProfile: AdminProfileItem = {
-      userId: `usr-admin-${Date.now().toString().slice(-4)}`,
-      role: inviteRole,
-      status: 'ACTIVE',
-      permissions: ['reports.view', 'content.manage'],
-      twoFactorEnabled: true,
-      createdAt: new Date().toISOString(),
-      user: {
-        id: `usr-admin-${Date.now().toString().slice(-4)}`,
-        email: inviteEmail,
-        displayName: inviteName,
-        role: inviteRole,
-        status: 'ACTIVE',
-      },
+    if (cleanPassword.length < 8) {
+      toast({ title: '비밀번호 확인', description: '초기 비밀번호는 최소 8자 이상이어야 합니다.', variant: 'destructive' })
+      return
     }
-    setProfiles((prev) => [...prev, newProfile])
-    toast({ title: '초대장 발송 완료', description: `${inviteEmail} 계정으로 보안 2FA 가입 링크가 발송되었습니다.` })
-    setIsInviteModalOpen(false)
-    setInviteEmail('')
-    setInviteName('')
+    setCreatingAdmin(true)
+    try {
+      await createAdminTeamMember({
+        username: cleanUsername,
+        email: cleanUsername,
+        name: inviteName.trim() || cleanUsername,
+        role: inviteRole as any,
+        status: 'ACTIVE',
+        password: cleanPassword,
+        permissions: ['reports.view', 'content.manage'],
+        twoFactor: false,
+      })
+      toast({ title: '관리자 계정 생성 완료', description: `아이디 "${cleanUsername}" 계정이 생성되었습니다.` })
+      setIsInviteModalOpen(false)
+      setInviteUsername('')
+      setInviteName('')
+      setInvitePassword('')
+      void loadData()
+    } catch (error) {
+      const ax = error as AxiosError | undefined
+      toast({
+        title: '계정 생성 실패',
+        description: (ax?.response?.data as any)?.message || '관리자 계정 생성에 실패했습니다.',
+        variant: 'destructive',
+      })
+    } finally {
+      setCreatingAdmin(false)
+    }
+  }
+
+  // Handle Password Change
+  const handleSavePassword = async () => {
+    if (!passwordModalTarget) return
+    const nextPassword = newPasswordDraft.trim()
+    if (nextPassword.length < 8) {
+      toast({ title: '비밀번호 확인', description: '새 비밀번호는 최소 8자 이상이어야 합니다.', variant: 'destructive' })
+      return
+    }
+    setSavingPassword(true)
+    try {
+      await updateAdminTeamMemberPassword(passwordModalTarget.userId, { password: nextPassword })
+      toast({
+        title: '비밀번호 변경 완료',
+        description: `${passwordModalTarget.username || passwordModalTarget.displayName || '관리자'} 계정의 비밀번호가 변경되었습니다.`,
+      })
+      setPasswordModalTarget(null)
+      setNewPasswordDraft('')
+    } catch (error) {
+      const ax = error as AxiosError | undefined
+      toast({
+        title: '비밀번호 변경 실패',
+        description: (ax?.response?.data as any)?.message || '비밀번호 변경에 실패했습니다.',
+        variant: 'destructive',
+      })
+    } finally {
+      setSavingPassword(false)
+    }
+  }
+
+  // Handle Delete Admin Account
+  const handleDeleteAdmin = async (profile: AdminProfileItem) => {
+    if (profile.role === 'SUPER_ADMIN') return
+    const label = profile.username || profile.displayName || profile.user?.email || profile.userId
+    if (!window.confirm(`${label} 관리자 계정을 삭제하시겠습니까?`)) return
+    try {
+      await deleteAdminTeamMember(profile.userId)
+      setProfiles((prev) => prev.filter((p) => p.userId !== profile.userId))
+      toast({ title: '계정 삭제 완료', description: `${label} 계정이 삭제되었습니다.` })
+    } catch (error) {
+      const ax = error as AxiosError | undefined
+      toast({
+        title: '삭제 실패',
+        description: (ax?.response?.data as any)?.message || '관리자 삭제에 실패했습니다.',
+        variant: 'destructive',
+      })
+    }
   }
 
   // Filtered Approvals
@@ -302,7 +374,7 @@ export default function AdminPermissionsPage() {
             onClick={() => setIsInviteModalOpen(true)}
           >
             <UserPlus className="w-4 h-4 mr-1.5 text-purple-600" />
-            관리자 초대
+            관리자 추가
           </Button>
 
           <Button
@@ -658,7 +730,7 @@ export default function AdminPermissionsPage() {
                 className="bg-purple-600 hover:bg-purple-700 text-white text-xs h-8"
               >
                 <UserPlus className="w-3.5 h-3.5 mr-1.5" />
-                신규 관리자 초대
+                신규 관리자 추가
               </Button>
             </div>
           </CardHeader>
@@ -685,8 +757,8 @@ export default function AdminPermissionsPage() {
                   return (
                     <tr key={p.userId} className="hover:bg-muted/30 transition-colors">
                       <td className="py-3 px-3">
-                        <div className="font-semibold text-foreground">{p.user?.displayName || '관리자'}</div>
-                        <div className="text-muted-foreground font-mono text-[11px]">{p.user?.email || p.userId}</div>
+                        <div className="font-semibold text-foreground">{p.displayName || p.user?.displayName || '관리자'}</div>
+                        <div className="text-muted-foreground font-mono text-[11px]">{p.username || p.email || p.user?.email || p.userId}</div>
                       </td>
                       <td className="py-3 px-3">
                         <Badge className={`text-[11px] font-semibold border ${roleBadge.bg} ${roleBadge.text} ${roleBadge.border}`}>
@@ -705,9 +777,16 @@ export default function AdminPermissionsPage() {
                         </Badge>
                       </td>
                       <td className="py-3 px-3 text-center">
-                        <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px]">
+                        <Badge
+                          variant="outline"
+                          className={`text-[10px] ${
+                            p.twoFactorEnabled
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-slate-50 text-slate-500 border-slate-200'
+                          }`}
+                        >
                           <Lock className="w-2.5 h-2.5 mr-1 inline" />
-                          2FA 필수
+                          {p.twoFactorEnabled ? '2FA 활성' : '미설정'}
                         </Badge>
                       </td>
                       <td className="py-3 px-3 max-w-xs">
@@ -723,19 +802,42 @@ export default function AdminPermissionsPage() {
                         </div>
                       </td>
                       <td className="py-3 px-3 text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setEditingProfile(p)
-                            setEditRole(p.role)
-                            setEditStatus(p.status)
-                            setEditPermissions(p.permissions)
-                          }}
-                          className="h-7 text-xs border-purple-200 text-purple-700 bg-purple-50/50 hover:bg-purple-100/60"
-                        >
-                          권한 설정
-                        </Button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setEditingProfile(p)
+                              setEditRole(p.role)
+                              setEditStatus(p.status)
+                              setEditPermissions(p.permissions)
+                            }}
+                            className="h-7 text-xs border-purple-200 text-purple-700 bg-purple-50/50 hover:bg-purple-100/60"
+                          >
+                            권한 설정
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setPasswordModalTarget(p)
+                              setNewPasswordDraft('')
+                            }}
+                            className="h-7 text-xs"
+                          >
+                            비밀번호
+                          </Button>
+                          {p.role !== 'SUPER_ADMIN' && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => void handleDeleteAdmin(p)}
+                              className="h-7 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                            >
+                              삭제
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   )
@@ -970,7 +1072,7 @@ export default function AdminPermissionsPage() {
               관리자 역할 & 권한 매트릭스 설정
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              {editingProfile?.user?.displayName || editingProfile?.user?.email} 계정의 권한을 조정합니다.
+              {editingProfile?.displayName || editingProfile?.user?.displayName || editingProfile?.username || editingProfile?.email || editingProfile?.user?.email} 계정의 권한을 조정합니다.
             </DialogDescription>
           </DialogHeader>
 
@@ -1067,36 +1169,49 @@ export default function AdminPermissionsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* 11. Modal: 관리자 초대 */}
+      {/* 11. Modal: 신규 관리자 계정 생성 */}
       <Dialog open={isInviteModalOpen} onOpenChange={setIsInviteModalOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-purple-700">
               <UserPlus className="w-5 h-5" />
-              신규 운영 관리자 초대
+              신규 운영 관리자 계정 생성
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              2단계 인증(2FA) 등록 링크가 포함된 보안 초대장을 전송합니다.
+              관리자 콘솔 전용 로그인 아이디와 초기 비밀번호를 발급합니다.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
             <div>
-              <Label className="text-xs font-semibold">초대 이메일 주소</Label>
+              <Label className="text-xs font-semibold">관리자 아이디</Label>
               <Input
-                placeholder="예: operator@mocco.app"
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
+                placeholder="예: cs01, ops_manager"
+                value={inviteUsername}
+                onChange={(e) => setInviteUsername(e.target.value)}
+                autoComplete="off"
+                className="mt-1 text-sm font-mono"
+              />
+            </div>
+
+            <div>
+              <Label className="text-xs font-semibold">담당자 성명 / 직책</Label>
+              <Input
+                placeholder="예: 김운영"
+                value={inviteName}
+                onChange={(e) => setInviteName(e.target.value)}
                 className="mt-1 text-sm"
               />
             </div>
 
             <div>
-              <Label className="text-xs font-semibold">관리자 성명 / 닉네임</Label>
+              <Label className="text-xs font-semibold">초기 비밀번호 (최소 8자)</Label>
               <Input
-                placeholder="예: 김운영"
-                value={inviteName}
-                onChange={(e) => setInviteName(e.target.value)}
+                type="password"
+                placeholder="초기 비밀번호 입력"
+                value={invitePassword}
+                onChange={(e) => setInvitePassword(e.target.value)}
+                autoComplete="new-password"
                 className="mt-1 text-sm"
               />
             </div>
@@ -1127,10 +1242,56 @@ export default function AdminPermissionsPage() {
             </Button>
             <Button
               size="sm"
-              onClick={handleInviteAdmin}
+              disabled={creatingAdmin}
+              onClick={() => void handleInviteAdmin()}
               className="bg-purple-600 hover:bg-purple-700 text-white"
             >
-              보안 초대장 발송
+              {creatingAdmin ? '생성 중...' : '관리자 계정 생성'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 12. Modal: 관리자 비밀번호 변경 */}
+      <Dialog open={!!passwordModalTarget} onOpenChange={(open) => !open && setPasswordModalTarget(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-slate-900">
+              <Key className="w-4 h-4" />
+              관리자 비밀번호 변경
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              {passwordModalTarget?.displayName || passwordModalTarget?.username || passwordModalTarget?.email} 계정의 새 비밀번호를 입력합니다.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-2 py-2">
+            <Label className="text-xs font-semibold">새 비밀번호 (최소 8자)</Label>
+            <Input
+              type="password"
+              value={newPasswordDraft}
+              onChange={(e) => setNewPasswordDraft(e.target.value)}
+              placeholder="새 비밀번호 입력"
+              autoComplete="new-password"
+              className="text-sm"
+            />
+          </div>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPasswordModalTarget(null)}
+            >
+              취소
+            </Button>
+            <Button
+              size="sm"
+              disabled={savingPassword}
+              onClick={() => void handleSavePassword()}
+              className="bg-slate-900 hover:bg-slate-800 text-white"
+            >
+              {savingPassword ? '변경 중...' : '비밀번호 저장'}
             </Button>
           </DialogFooter>
         </DialogContent>

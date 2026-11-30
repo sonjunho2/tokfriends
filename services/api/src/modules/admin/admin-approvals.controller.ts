@@ -177,13 +177,22 @@ export class AdminApprovalsController {
 
     return profiles.map((p) => ({
       userId: p.userId,
+      username: p.username ?? null,
       email: p.user.email ?? null,
-      displayName: p.user.displayName ?? p.user.nickname ?? null,
+      displayName: p.user.displayName ?? p.user.nickname ?? p.username ?? null,
       role: p.role,
       status: p.status,
       twoFactorEnabled: p.twoFactorEnabled,
       permissions: p.permissions,
+      lastLoginAt: p.lastLoginAt?.toISOString() ?? null,
       createdAt: p.createdAt.toISOString(),
+      user: {
+        id: p.user.id,
+        email: p.user.email ?? undefined,
+        displayName: p.user.displayName ?? p.user.nickname ?? undefined,
+        status: p.status,
+        role: p.role,
+      },
     }));
   }
 

@@ -166,7 +166,8 @@ export class AdminSettingsService implements OnModuleInit {
         where: {
           OR: [
             ...(actorId ? [{ email: actorId }, { id: actorId }] : []),
-            { email: 'admin@admin.admin' },
+            { email: 'admin@mocco.local' },
+            { adminProfile: { username: 'admin' } },
             { role: 'admin' },
             { role: 'ADMIN' },
             { role: 'super_admin' },
@@ -190,17 +191,19 @@ export class AdminSettingsService implements OnModuleInit {
     }
 
     if (!actor) {
-      const passwordHash = await argon2.hash('admin1234!');
+      const passwordHash = await argon2.hash('admin123!!');
       actor = await this.prisma.user.upsert({
-        where: { email: 'admin@admin.admin' },
+        where: { email: 'admin@mocco.local' },
         update: {
           role: 'admin',
           status: 'active',
         },
         create: {
-          email: 'admin@admin.admin',
-          nickname: '최고관리자',
+          email: 'admin@mocco.local',
+          nickname: 'admin',
+          displayName: '최고관리자',
           passwordHash,
+          provider: 'admin',
           role: 'admin',
           status: 'active',
         },
@@ -224,11 +227,13 @@ export class AdminSettingsService implements OnModuleInit {
       const created = await this.prisma.adminProfile.upsert({
         where: { userId: actor.id },
         update: {
+          username: 'admin',
           role: 'SUPER_ADMIN',
           status: 'ACTIVE',
         },
         create: {
           userId: actor.id,
+          username: 'admin',
           role: 'SUPER_ADMIN',
           status: 'ACTIVE',
           permissions: [
