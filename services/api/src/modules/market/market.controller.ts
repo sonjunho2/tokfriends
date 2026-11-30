@@ -200,12 +200,36 @@ export class MarketController {
   @ApiQuery({ name: 'category', required: false })
   @ApiQuery({ name: 'status', required: false })
   @ApiQuery({ name: 'search', required: false })
+  @ApiQuery({ name: 'merchantId', required: false })
+  @ApiQuery({ name: 'sort', required: false })
   async getAdminNormalProducts(
     @Query('category') category?: string,
     @Query('status') status?: string,
     @Query('search') search?: string,
+    @Query('merchantId') merchantId?: string,
+    @Query('sort') sort?: string,
   ) {
-    return this.merchantsService.getAllNormalProductsForAdmin({ category, status, search });
+    return this.merchantsService.getAllNormalProductsForAdmin({ category, status, search, merchantId, sort });
+  }
+
+  @Public()
+  @Post('admin/normal-products')
+  @ApiOperation({ summary: '관리자용 본사 직영/입점사 일반 상품 등록' })
+  async createAdminNormalProduct(@Body() body: any) {
+    return this.merchantsService.createNormalProduct(body?.merchantId || 'mer-hq', {
+      name: body?.name,
+      description: body?.description || body?.name || '',
+      priceKrw: Number(body?.priceKrw || 0),
+      salePriceKrw: body?.salePriceKrw !== undefined ? Number(body.salePriceKrw) : undefined,
+      stock: Number(body?.stock ?? 100),
+      shippingFee: Number(body?.shippingFee ?? 0),
+      category: body?.category || 'FOOD',
+      images: Array.isArray(body?.images) ? body.images : body?.imageUrl ? [body.imageUrl] : [],
+      isHqDirect: body?.isHqDirect ?? true,
+      ownerType: body?.ownerType || 'HEADQUARTERS',
+      allowAffiliate: body?.allowAffiliate ?? true,
+      affiliateCommissionRate: Number(body?.affiliateCommissionRate ?? 10),
+    });
   }
 
   @Public()

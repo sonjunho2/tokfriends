@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import {
   ShieldCheck,
   Store,
@@ -68,6 +68,7 @@ interface NormalProductItem {
   merchantId: string
   merchantName: string
   name: string
+  description?: string
   priceKrw: number
   salePriceKrw?: number
   stock: number
@@ -75,6 +76,8 @@ interface NormalProductItem {
   category: string
   status: 'ACTIVE' | 'HIDDEN' | 'OUT_OF_STOCK'
   createdAt: string
+  images?: string[]
+  imageUrl?: string
   isHqDirect?: boolean
   ownerType?: 'HEADQUARTERS' | 'MERCHANT' | 'USER_C2C'
   allowAffiliate?: boolean
@@ -89,6 +92,8 @@ interface GroupBuyProductItem {
   originalPrice: number
   targetQuantity: number
   currentQuantity: number
+  category?: string
+  imageUrl?: string
   status: 'ACTIVE' | 'COMPLETED' | 'CANCELLED'
   createdAt: string
 }
@@ -174,6 +179,7 @@ const INITIAL_C2C_PRODUCTS: C2CProductItem[] = [
     locationName: '역삼역 3번출구',
     status: 'ACTIVE',
     createdAt: '2026-10-22 08:30',
+    imageUrl: 'https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=300&auto=format&fit=crop&q=80',
   },
   {
     id: 'c2c-2',
@@ -184,6 +190,7 @@ const INITIAL_C2C_PRODUCTS: C2CProductItem[] = [
     locationName: '잠실새내역 직거래',
     status: 'ACTIVE',
     createdAt: '2026-10-21 14:10',
+    imageUrl: 'https://images.unsplash.com/photo-1618366712010-f4ae9c647dcb?w=300&auto=format&fit=crop&q=80',
   },
   {
     id: 'c2c-3',
@@ -194,6 +201,7 @@ const INITIAL_C2C_PRODUCTS: C2CProductItem[] = [
     locationName: '판교역 1번출구',
     status: 'RESERVED',
     createdAt: '2026-10-20 18:25',
+    imageUrl: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=300&auto=format&fit=crop&q=80',
   },
   {
     id: 'c2c-4',
@@ -204,6 +212,7 @@ const INITIAL_C2C_PRODUCTS: C2CProductItem[] = [
     locationName: '남양주 다산동',
     status: 'ACTIVE',
     createdAt: '2026-10-19 10:05',
+    imageUrl: 'https://images.unsplash.com/photo-1504280390367-361c6d9f38f4?w=300&auto=format&fit=crop&q=80',
   },
 ]
 
@@ -220,6 +229,7 @@ const INITIAL_NORMAL_PRODUCTS: NormalProductItem[] = [
     category: 'FOOD',
     status: 'ACTIVE',
     createdAt: '2026-10-22 10:00',
+    images: ['https://images.unsplash.com/photo-1514756331096-242fdeb7004a?w=300&auto=format&fit=crop&q=80'],
     isHqDirect: true,
     ownerType: 'HEADQUARTERS',
     allowAffiliate: true,
@@ -237,6 +247,7 @@ const INITIAL_NORMAL_PRODUCTS: NormalProductItem[] = [
     category: 'FOOD',
     status: 'ACTIVE',
     createdAt: '2026-10-21 15:00',
+    images: ['https://images.unsplash.com/photo-1544025162-d76694265947?w=300&auto=format&fit=crop&q=80'],
     isHqDirect: false,
     ownerType: 'MERCHANT',
     allowAffiliate: true,
@@ -254,6 +265,7 @@ const INITIAL_NORMAL_PRODUCTS: NormalProductItem[] = [
     category: 'FOOD',
     status: 'ACTIVE',
     createdAt: '2026-10-20 12:30',
+    images: ['https://images.unsplash.com/photo-1613478223719-2ab802602423?w=300&auto=format&fit=crop&q=80'],
   },
   {
     id: 'np-003',
@@ -267,6 +279,7 @@ const INITIAL_NORMAL_PRODUCTS: NormalProductItem[] = [
     category: 'LIVING',
     status: 'ACTIVE',
     createdAt: '2026-10-19 16:20',
+    images: ['https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=300&auto=format&fit=crop&q=80'],
   },
   {
     id: 'np-004',
@@ -280,6 +293,7 @@ const INITIAL_NORMAL_PRODUCTS: NormalProductItem[] = [
     category: 'LIVING',
     status: 'ACTIVE',
     createdAt: '2026-10-18 11:45',
+    images: ['https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=300&auto=format&fit=crop&q=80'],
   },
 ]
 
@@ -292,6 +306,8 @@ const INITIAL_GROUP_PRODUCTS: GroupBuyProductItem[] = [
     originalPrice: 35000,
     targetQuantity: 20,
     currentQuantity: 17,
+    category: 'FOOD',
+    imageUrl: 'https://images.unsplash.com/photo-1514756331096-242fdeb7004a?w=300&auto=format&fit=crop&q=80',
     status: 'ACTIVE',
     createdAt: '2026-10-22 10:00',
   },
@@ -303,6 +319,8 @@ const INITIAL_GROUP_PRODUCTS: GroupBuyProductItem[] = [
     originalPrice: 42000,
     targetQuantity: 50,
     currentQuantity: 50,
+    category: 'LIVING',
+    imageUrl: 'https://images.unsplash.com/photo-1583847268964-b28dc8f51f92?w=300&auto=format&fit=crop&q=80',
     status: 'COMPLETED',
     createdAt: '2026-10-21 20:00',
   },
@@ -310,11 +328,14 @@ const INITIAL_GROUP_PRODUCTS: GroupBuyProductItem[] = [
 
 export default function MarketEscrowAdminPage() {
   const { toast } = useToast()
-  const [activeMainTab, setActiveMainTab] = useState<'c2c' | 'b2c_normal' | 'b2c_group' | 'escrow'>('c2c')
+  const [activeMainTab, setActiveMainTab] = useState<'c2c' | 'b2c_normal' | 'b2c_group' | 'escrow'>('b2c_normal')
 
-  // Search & Filter
+  // Search, Filter & Sort
   const [searchQuery, setSearchQuery] = useState('')
+  const [merchantFilter, setMerchantFilter] = useState('ALL')
+  const [categoryFilter, setCategoryFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState('ALL')
+  const [sortBy, setSortBy] = useState<'latest' | 'oldest' | 'price_desc' | 'price_asc' | 'stock_asc'>('latest')
 
   // Data states
   const [c2cProducts, setC2cProducts] = useState<C2CProductItem[]>(INITIAL_C2C_PRODUCTS)
@@ -427,6 +448,7 @@ export default function MarketEscrowAdminPage() {
     stock: 100,
     shippingFee: 0,
     category: 'FOOD',
+    imageUrl: '',
     isHqDirect: true,
     ownerType: 'HEADQUARTERS' as const,
     allowAffiliate: true,
@@ -444,6 +466,7 @@ export default function MarketEscrowAdminPage() {
     }
 
     try {
+      const imgUrl = hqForm.imageUrl.trim() || 'https://images.unsplash.com/photo-1514756331096-242fdeb7004a?w=300&auto=format&fit=crop&q=80'
       const payload = {
         name: hqForm.name.trim(),
         priceKrw: Number(hqForm.priceKrw),
@@ -451,6 +474,8 @@ export default function MarketEscrowAdminPage() {
         stock: Number(hqForm.stock),
         shippingFee: Number(hqForm.shippingFee),
         category: hqForm.category,
+        images: [imgUrl],
+        imageUrl: imgUrl,
         isHqDirect: hqForm.isHqDirect,
         ownerType: hqForm.ownerType,
         allowAffiliate: hqForm.allowAffiliate,
@@ -458,18 +483,21 @@ export default function MarketEscrowAdminPage() {
         status: 'ACTIVE',
       }
 
-      await api.post('/market/admin/normal-products', payload).catch(() => null)
+      const apiRes = await api.post('/market/admin/normal-products', payload).catch(() => null)
+      const createdFromApi = (apiRes?.data as any)?.id ? (apiRes?.data as any) : null
 
       const newProduct: NormalProductItem = {
-        id: `np-hq-${Date.now().toString().slice(-6)}`,
-        merchantId: 'mer-hq',
-        merchantName: '모꼬(MOCCO) 본사 공식 직영관',
+        id: createdFromApi?.id || `np-hq-${Date.now().toString().slice(-6)}`,
+        merchantId: createdFromApi?.merchantId || 'mer-hq',
+        merchantName: createdFromApi?.merchantName || '모꼬(MOCCO) 본사 공식 직영관',
         name: payload.name,
         priceKrw: payload.priceKrw,
         salePriceKrw: payload.salePriceKrw,
         stock: payload.stock,
         shippingFee: payload.shippingFee,
         category: payload.category,
+        images: createdFromApi?.images || [imgUrl],
+        imageUrl: imgUrl,
         status: 'ACTIVE',
         createdAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
         isHqDirect: payload.isHqDirect,
@@ -494,6 +522,7 @@ export default function MarketEscrowAdminPage() {
         stock: 100,
         shippingFee: 0,
         category: 'FOOD',
+        imageUrl: '',
         isHqDirect: true,
         ownerType: 'HEADQUARTERS',
         allowAffiliate: true,
@@ -537,6 +566,7 @@ export default function MarketEscrowAdminPage() {
               category: p.category,
               locationName: p.locationName || '전국 배송',
               status: p.status,
+              imageUrl: Array.isArray(p.images) ? p.images[0] : p.imageUrl,
               createdAt: p.createdAt?.slice(0, 16) || '',
             }))
           )
@@ -551,6 +581,8 @@ export default function MarketEscrowAdminPage() {
               originalPrice: p.originalPrice || p.price * 1.3,
               targetQuantity: p.targetQuantity || 20,
               currentQuantity: p.currentQuantity || 10,
+              category: p.category || 'GENERAL',
+              imageUrl: Array.isArray(p.images) ? p.images[0] : p.imageUrl,
               status: p.status,
               createdAt: p.createdAt?.slice(0, 16) || '',
             }))
@@ -686,6 +718,98 @@ export default function MarketEscrowAdminPage() {
       description: `입점사 상품 상태가 [${nextStatus === 'ACTIVE' ? '판매중(승인)' : '숨김'}] 처리되었습니다.`,
     })
   }
+
+  // Derived filter options & filtered/sorted product lists
+  const merchantOptions = useMemo(() => {
+    const map = new Map<string, string>()
+    normalProducts.forEach((p) => {
+      if (p.merchantId && p.merchantName) {
+        map.set(p.merchantId, p.merchantName)
+      } else if (p.merchantName) {
+        map.set(p.merchantName, p.merchantName)
+      }
+    })
+    groupProducts.forEach((p) => {
+      if (p.merchantName && !Array.from(map.values()).includes(p.merchantName)) {
+        map.set(p.merchantName, p.merchantName)
+      }
+    })
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name }))
+  }, [normalProducts, groupProducts])
+
+  const categoryOptions = useMemo(() => {
+    const set = new Set<string>(['FOOD', 'LIVING', 'DIGITAL', 'BEAUTY', 'FASHION', 'GENERAL'])
+    normalProducts.forEach((p) => p.category && set.add(p.category.toUpperCase()))
+    c2cProducts.forEach((p) => p.category && set.add(p.category.toUpperCase()))
+    groupProducts.forEach((p) => p.category && set.add(p.category.toUpperCase()))
+    return Array.from(set)
+  }, [normalProducts, c2cProducts, groupProducts])
+
+  const filteredNormalProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    const list = normalProducts.filter((p) => {
+      if (merchantFilter !== 'ALL') {
+        if (merchantFilter === 'HQ') {
+          if (!p.isHqDirect && p.ownerType !== 'HEADQUARTERS' && p.merchantId !== 'mer-hq') return false
+        } else if (p.merchantId !== merchantFilter && p.merchantName !== merchantFilter) {
+          return false
+        }
+      }
+      if (categoryFilter !== 'ALL' && (p.category || '').toUpperCase() !== categoryFilter) return false
+      if (statusFilter !== 'ALL' && p.status !== statusFilter) return false
+      if (q) {
+        const hay = `${p.name} ${p.merchantName} ${p.category} ${p.description || ''}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+    return [...list].sort((a, b) => {
+      if (sortBy === 'oldest') return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
+      if (sortBy === 'price_asc') return (a.salePriceKrw ?? a.priceKrw) - (b.salePriceKrw ?? b.priceKrw)
+      if (sortBy === 'price_desc') return (b.salePriceKrw ?? b.priceKrw) - (a.salePriceKrw ?? a.priceKrw)
+      if (sortBy === 'stock_asc') return (a.stock ?? 0) - (b.stock ?? 0)
+      return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    })
+  }, [normalProducts, searchQuery, merchantFilter, categoryFilter, statusFilter, sortBy])
+
+  const filteredC2cProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    const list = c2cProducts.filter((p) => {
+      if (categoryFilter !== 'ALL' && (p.category || '').toUpperCase() !== categoryFilter) return false
+      if (statusFilter !== 'ALL' && p.status !== statusFilter) return false
+      if (q) {
+        const hay = `${p.title} ${p.sellerName} ${p.locationName} ${p.category}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+    return [...list].sort((a, b) => {
+      if (sortBy === 'oldest') return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
+      if (sortBy === 'price_asc') return a.price - b.price
+      if (sortBy === 'price_desc') return b.price - a.price
+      return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    })
+  }, [c2cProducts, searchQuery, categoryFilter, statusFilter, sortBy])
+
+  const filteredGroupProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    const list = groupProducts.filter((p) => {
+      if (merchantFilter !== 'ALL' && merchantFilter !== 'HQ' && p.merchantName !== merchantFilter) return false
+      if (categoryFilter !== 'ALL' && (p.category || 'GENERAL').toUpperCase() !== categoryFilter) return false
+      if (statusFilter !== 'ALL' && p.status !== statusFilter) return false
+      if (q) {
+        const hay = `${p.title} ${p.merchantName}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+    return [...list].sort((a, b) => {
+      if (sortBy === 'oldest') return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
+      if (sortBy === 'price_asc') return a.price - b.price
+      if (sortBy === 'price_desc') return b.price - a.price
+      return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    })
+  }, [groupProducts, searchQuery, merchantFilter, categoryFilter, statusFilter, sortBy])
 
   // Actions for Escrow Orders
   const handleForceConfirm = (orderId: string) => {
@@ -823,13 +947,13 @@ export default function MarketEscrowAdminPage() {
       {/* Main 4-Tab Navigation */}
       <Tabs value={activeMainTab} onValueChange={(v) => setActiveMainTab(v as any)} className="space-y-4">
         <TabsList className="grid grid-cols-4 w-full max-w-2xl bg-muted/60">
-          <TabsTrigger value="c2c" className="gap-2">
-            <ShoppingBag className="w-4 h-4" />
-            1. C2C 중고 물품 ({c2cProducts.length})
-          </TabsTrigger>
           <TabsTrigger value="b2c_normal" className="gap-2">
             <Store className="w-4 h-4" />
-            2. B2C 일반 상품 ({normalProducts.length})
+            1. 전체/입점사 상품 ({normalProducts.length})
+          </TabsTrigger>
+          <TabsTrigger value="c2c" className="gap-2">
+            <ShoppingBag className="w-4 h-4" />
+            2. C2C 중고 물품 ({c2cProducts.length})
           </TabsTrigger>
           <TabsTrigger value="b2c_group" className="gap-2">
             <Users2 className="w-4 h-4" />
@@ -840,6 +964,97 @@ export default function MarketEscrowAdminPage() {
             4. 에스크로 주문 & 분쟁 ({orders.length})
           </TabsTrigger>
         </TabsList>
+
+        {activeMainTab !== 'escrow' && (
+          <Card className="border-border bg-card/60">
+            <CardContent className="pt-4 pb-4">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="relative flex-1 min-w-[220px]">
+                  <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Input
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="상품명, 입점사명, 판매자 검색..."
+                    className="pl-9 h-9 text-xs"
+                  />
+                </div>
+
+                {activeMainTab !== 'c2c' && (
+                  <select
+                    value={merchantFilter}
+                    onChange={(e) => setMerchantFilter(e.target.value)}
+                    className="h-9 rounded-md border border-input bg-background px-3 text-xs font-medium"
+                  >
+                    <option value="ALL">전체 입점사 / 본사</option>
+                    <option value="HQ">본사 공식 직영관</option>
+                    {merchantOptions
+                      .filter((m) => m.id !== 'mer-hq')
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
+                  </select>
+                )}
+
+                <select
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  className="h-9 rounded-md border border-input bg-background px-3 text-xs font-medium"
+                >
+                  <option value="ALL">전체 분류</option>
+                  {categoryOptions.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="h-9 rounded-md border border-input bg-background px-3 text-xs font-medium"
+                >
+                  <option value="ALL">전체 상태</option>
+                  <option value="ACTIVE">판매중 (승인)</option>
+                  <option value="HIDDEN">숨김 (비노출)</option>
+                  <option value="OUT_OF_STOCK">품절</option>
+                  <option value="RESERVED">예약중</option>
+                  <option value="COMPLETED">완료/마감</option>
+                </select>
+
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as any)}
+                  className="h-9 rounded-md border border-input bg-background px-3 text-xs font-medium"
+                >
+                  <option value="latest">최신등록순</option>
+                  <option value="oldest">오래된순</option>
+                  <option value="price_desc">높은 가격순</option>
+                  <option value="price_asc">낮은 가격순</option>
+                  {activeMainTab === 'b2c_normal' && <option value="stock_asc">재고 적은순</option>}
+                </select>
+
+                {(searchQuery || merchantFilter !== 'ALL' || categoryFilter !== 'ALL' || statusFilter !== 'ALL' || sortBy !== 'latest') && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setSearchQuery('')
+                      setMerchantFilter('ALL')
+                      setCategoryFilter('ALL')
+                      setStatusFilter('ALL')
+                      setSortBy('latest')
+                    }}
+                    className="h-9 text-xs text-muted-foreground"
+                  >
+                    초기화
+                  </Button>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* ======================================================== */}
         {/* TAB 1: C2C 중고 물품 검수 */}
@@ -866,12 +1081,34 @@ export default function MarketEscrowAdminPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {c2cProducts.map((p) => (
+                    {filteredC2cProducts.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="px-5 py-8 text-center text-xs text-muted-foreground">
+                          조건에 맞는 중고 물품이 없습니다.
+                        </td>
+                      </tr>
+                    )}
+                    {filteredC2cProducts.map((p) => (
                       <tr key={p.id} className="hover:bg-muted/20">
                         <td className="px-5 py-3.5 font-medium">
-                          {p.title}
-                          <div className="text-xs text-muted-foreground mt-0.5">
-                            카테고리: {p.category} | 등록: {p.createdAt}
+                          <div className="flex items-center gap-3">
+                            {p.imageUrl ? (
+                              <img
+                                src={p.imageUrl}
+                                alt={p.title}
+                                className="w-12 h-12 rounded-lg object-cover border border-border shrink-0 bg-muted"
+                              />
+                            ) : (
+                              <div className="w-12 h-12 rounded-lg border border-border bg-muted/60 flex items-center justify-center shrink-0">
+                                <Package className="w-5 h-5 text-muted-foreground" />
+                              </div>
+                            )}
+                            <div>
+                              <div>{p.title}</div>
+                              <div className="text-xs text-muted-foreground mt-0.5">
+                                분류: {p.category} | 등록: {p.createdAt}
+                              </div>
+                            </div>
                           </div>
                         </td>
                         <td className="px-5 py-3.5 text-muted-foreground">{p.sellerName}</td>
@@ -963,25 +1200,53 @@ export default function MarketEscrowAdminPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {normalProducts.map((p) => (
+                    {filteredNormalProducts.length === 0 && (
+                      <tr>
+                        <td colSpan={7} className="px-5 py-8 text-center text-xs text-muted-foreground">
+                          검색 조건에 해당하는 상품이 없습니다.
+                        </td>
+                      </tr>
+                    )}
+                    {filteredNormalProducts.map((p) => {
+                      const thumbUrl = p.images?.[0] || p.imageUrl
+                      return (
                       <tr key={p.id} className="hover:bg-muted/20">
                         <td className="px-5 py-3.5">
-                          <div className="flex items-center gap-2">
-                            {p.isHqDirect && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs">
-                                본사직영
-                              </span>
+                          <div className="flex items-center gap-3">
+                            {thumbUrl ? (
+                              <img
+                                src={thumbUrl}
+                                alt={p.name}
+                                className="w-12 h-12 rounded-lg object-cover border border-border shrink-0 bg-muted"
+                              />
+                            ) : (
+                              <div className="w-12 h-12 rounded-lg border border-border bg-muted/60 flex items-center justify-center shrink-0">
+                                <Package className="w-5 h-5 text-muted-foreground" />
+                              </div>
                             )}
-                            {p.allowAffiliate && (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/10 text-rose-500 border border-rose-500/30">
-                                제휴위탁 ({p.affiliateCommissionRate || 10}%)
-                              </span>
-                            )}
-                            <div className="font-semibold text-foreground">{p.name}</div>
-                          </div>
-                          <div className="text-xs text-muted-foreground flex items-center gap-1.5 mt-0.5">
-                            <Store className="w-3.5 h-3.5 text-primary" />
-                            {p.merchantName} | 카테고리: {p.category}
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {p.isHqDirect && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs">
+                                    본사직영
+                                  </span>
+                                )}
+                                {p.allowAffiliate && (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/10 text-rose-500 border border-rose-500/30">
+                                    제휴위탁 ({p.affiliateCommissionRate || 10}%)
+                                  </span>
+                                )}
+                                <div className="font-semibold text-foreground">{p.name}</div>
+                              </div>
+                              <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-1.5 mt-0.5">
+                                <Store className="w-3.5 h-3.5 text-primary shrink-0" />
+                                <span>{p.merchantName}</span>
+                                <span>|</span>
+                                <span>분류: {p.category}</span>
+                                <span>|</span>
+                                <span>등록: {p.createdAt?.slice(0, 16).replace('T', ' ')}</span>
+                              </div>
+                            </div>
                           </div>
                         </td>
                         <td className="px-5 py-3.5 text-right font-mono text-muted-foreground line-through text-xs">
@@ -1042,7 +1307,8 @@ export default function MarketEscrowAdminPage() {
                           </Button>
                         </td>
                       </tr>
-                    ))}
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1075,11 +1341,38 @@ export default function MarketEscrowAdminPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {groupProducts.map((p) => {
+                    {filteredGroupProducts.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="px-5 py-8 text-center text-xs text-muted-foreground">
+                          조건에 맞는 공동구매 상품이 없습니다.
+                        </td>
+                      </tr>
+                    )}
+                    {filteredGroupProducts.map((p) => {
                       const rate = Math.round((p.currentQuantity / p.targetQuantity) * 100)
                       return (
                         <tr key={p.id} className="hover:bg-muted/20">
-                          <td className="px-5 py-3.5 font-medium">{p.title}</td>
+                          <td className="px-5 py-3.5 font-medium">
+                            <div className="flex items-center gap-3">
+                              {p.imageUrl ? (
+                                <img
+                                  src={p.imageUrl}
+                                  alt={p.title}
+                                  className="w-12 h-12 rounded-lg object-cover border border-border shrink-0 bg-muted"
+                                />
+                              ) : (
+                                <div className="w-12 h-12 rounded-lg border border-border bg-muted/60 flex items-center justify-center shrink-0">
+                                  <Package className="w-5 h-5 text-muted-foreground" />
+                                </div>
+                              )}
+                              <div>
+                                <div>{p.title}</div>
+                                <div className="text-xs text-muted-foreground mt-0.5">
+                                  분류: {p.category || 'GENERAL'} | 등록: {p.createdAt}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
                           <td className="px-5 py-3.5 text-muted-foreground">{p.merchantName}</td>
                           <td className="px-5 py-3.5 text-right font-mono font-bold text-primary">
                             {p.price.toLocaleString()}원
@@ -1273,13 +1566,49 @@ export default function MarketEscrowAdminPage() {
             </div>
 
             <div className="space-y-4 text-sm">
+              <div className="grid grid-cols-3 gap-3">
+                <div className="col-span-2">
+                  <label className="text-xs font-semibold block mb-1">상품명 *</label>
+                  <Input
+                    placeholder="예: [본사직영] 프리미엄 나주 특등급 햇배 5kg 세트"
+                    value={hqForm.name}
+                    onChange={(e) => setHqForm({ ...hqForm, name: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold block mb-1">분류 *</label>
+                  <select
+                    value={hqForm.category}
+                    onChange={(e) => setHqForm({ ...hqForm, category: e.target.value })}
+                    className="w-full h-10 rounded-md border border-input bg-background px-3 text-xs font-medium"
+                  >
+                    <option value="FOOD">식품 (FOOD)</option>
+                    <option value="LIVING">리빙/생활 (LIVING)</option>
+                    <option value="DIGITAL">디지털/가전 (DIGITAL)</option>
+                    <option value="BEAUTY">뷰티 (BEAUTY)</option>
+                    <option value="FASHION">패션 (FASHION)</option>
+                    <option value="GENERAL">기타 (GENERAL)</option>
+                  </select>
+                </div>
+              </div>
+
               <div>
-                <label className="text-xs font-semibold block mb-1">상품명 *</label>
-                <Input
-                  placeholder="예: [본사직영] 프리미엄 나주 특등급 햇배 5kg 세트"
-                  value={hqForm.name}
-                  onChange={(e) => setHqForm({ ...hqForm, name: e.target.value })}
-                />
+                <label className="text-xs font-semibold block mb-1">대표 이미지 URL (미입력 시 기본 이미지 적용)</label>
+                <div className="flex items-center gap-3">
+                  <Input
+                    placeholder="https://..."
+                    value={hqForm.imageUrl}
+                    onChange={(e) => setHqForm({ ...hqForm, imageUrl: e.target.value })}
+                    className="flex-1 text-xs"
+                  />
+                  {hqForm.imageUrl.trim() && (
+                    <img
+                      src={hqForm.imageUrl.trim()}
+                      alt="미리보기"
+                      className="w-10 h-10 rounded-md object-cover border border-border shrink-0"
+                    />
+                  )}
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

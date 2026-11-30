@@ -56,6 +56,10 @@ export interface NormalProductItem {
   category: string;
   status: NormalProductStatus;
   shippingFee: number;
+  isHqDirect?: boolean;
+  ownerType?: string;
+  allowAffiliate?: boolean;
+  affiliateCommissionRate?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -553,19 +557,30 @@ export class MerchantsService implements OnModuleInit {
   // 2. 일반 상품 등록 & 수정
   // ==========================================
 
-  async createNormalProduct(merchantId: string, dto: CreateNormalProductDto) {
+  async createNormalProduct(merchantId: string, dto: CreateNormalProductDto & {
+    isHqDirect?: boolean;
+    ownerType?: string;
+    allowAffiliate?: boolean;
+    affiliateCommissionRate?: number;
+  }) {
     const merchant = this.merchants.find((m) => m.id === merchantId);
-    if (!merchant) {
+    const isHq = merchantId === 'mer-hq' || dto.isHqDirect || dto.ownerType === 'HEADQUARTERS';
+    if (!merchant && !isHq) {
       throw new NotFoundException('등록된 입점사 정보를 찾을 수 없습니다.');
     }
 
     const productId = `np-${Date.now()}`;
-    const newProduct: NormalProductItem = {
+    const newProduct: NormalProductItem & {
+      isHqDirect?: boolean;
+      ownerType?: string;
+      allowAffiliate?: boolean;
+      affiliateCommissionRate?: number;
+    } = {
       id: productId,
-      merchantId,
-      merchantName: merchant.businessName,
+      merchantId: merchant?.id || 'mer-hq',
+      merchantName: merchant?.businessName || '모꼬(MOCCO) 본사 공식 직영관',
       name: dto.name,
-      description: dto.description,
+      description: dto.description || dto.name,
       priceKrw: dto.priceKrw,
       salePriceKrw: dto.salePriceKrw ?? dto.priceKrw,
       stock: dto.stock,
@@ -573,6 +588,10 @@ export class MerchantsService implements OnModuleInit {
       category: dto.category || 'FOOD',
       status: NormalProductStatus.ACTIVE,
       shippingFee: dto.shippingFee ?? 0,
+      isHqDirect: Boolean(dto.isHqDirect ?? isHq),
+      ownerType: dto.ownerType || (isHq ? 'HEADQUARTERS' : 'MERCHANT'),
+      allowAffiliate: dto.allowAffiliate ?? true,
+      affiliateCommissionRate: dto.affiliateCommissionRate ?? 10,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -840,8 +859,22 @@ export class MerchantsService implements OnModuleInit {
     };
   }
 
-  async getAllNormalProductsForAdmin(params?: { category?: string; status?: string; search?: string }) {
+  async getAllNormalProductsForAdmin(params?: {
+    category?: string;
+    status?: string;
+    search?: string;
+    merchantId?: string;
+    sort?: string;
+  }) {
     let list = [...this.normalProducts];
+
+    if (params?.merchantId && params.merchantId !== 'ALL') {
+      if (params.merchantId === 'HQ') {
+        list = list.filter((p) => p.isHqDirect || p.ownerType === 'HEADQUARTERS' || p.merchantId === 'mer-hq');
+      } else {
+        list = list.filter((p) => p.merchantId === params.merchantId || p.merchantName === params.merchantId);
+      }
+    }
 
     if (params?.category && params.category !== 'ALL') {
       list = list.filter((p) => p.category.toUpperCase() === params.category?.toUpperCase());
@@ -857,9 +890,26 @@ export class MerchantsService implements OnModuleInit {
         (p) =>
           p.name.toLowerCase().includes(q) ||
           p.description.toLowerCase().includes(q) ||
-          (p.merchantName && p.merchantName.toLowerCase().includes(q))
+          (p.merchantName && p.merchantName.toLowerCase().includes(q)),
       );
     }
+
+    const sort = params?.sort || 'latest';
+    list.sort((a, b) => {
+      if (sort === 'oldest') {
+        return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime();
+      }
+      if (sort === 'price_asc') {
+        return (a.salePriceKrw ?? a.priceKrw) - (b.salePriceKrw ?? b.priceKrw);
+      }
+      if (sort === 'price_desc') {
+        return (b.salePriceKrw ?? b.priceKrw) - (a.salePriceKrw ?? a.priceKrw);
+      }
+      if (sort === 'stock_asc') {
+        return (a.stock ?? 0) - (b.stock ?? 0);
+      }
+      return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+    });
 
     return {
       ok: true,
