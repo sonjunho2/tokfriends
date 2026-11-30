@@ -35,7 +35,66 @@ export class WholesaleService implements OnModuleInit {
   }
 
   async onModuleInit() {
+    await this.ensureWholesaleSchema();
     await this.ensureDefaultConfigs();
+  }
+
+  private async ensureWholesaleSchema() {
+    const statements = [
+      `DO $$ BEGIN CREATE TYPE "WholesaleMode" AS ENUM ('MOCK', 'LIVE'); EXCEPTION WHEN duplicate_object THEN null; END $$;`,
+      `DO $$ BEGIN CREATE TYPE "WholesaleSalesType" AS ENUM ('GENERAL', 'GROUP_BUY'); EXCEPTION WHEN duplicate_object THEN null; END $$;`,
+      `DO $$ BEGIN CREATE TYPE "VendorOrderStatus" AS ENUM ('NONE', 'PENDING_VENDOR_ORDER', 'ORDERED', 'SHIPPED', 'FAILED'); EXCEPTION WHEN duplicate_object THEN null; END $$;`,
+      `CREATE TABLE IF NOT EXISTS "WholesaleConfig" (
+        "id" TEXT NOT NULL,
+        "vendorCode" TEXT NOT NULL,
+        "apiKey" TEXT,
+        "apiSecret" TEXT,
+        "vendorUserId" TEXT,
+        "mode" "WholesaleMode" NOT NULL DEFAULT 'MOCK',
+        "isActive" BOOLEAN NOT NULL DEFAULT true,
+        "depositBalance" INTEGER NOT NULL DEFAULT 0,
+        "lastCheckedAt" TIMESTAMP(3),
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "WholesaleConfig_pkey" PRIMARY KEY ("id")
+      );`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS "WholesaleConfig_vendorCode_key" ON "WholesaleConfig"("vendorCode");`,
+      `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "courierCode" TEXT;`,
+      `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "trackingNumber" TEXT;`,
+      `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "vendorCode" TEXT;`,
+      `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "vendorOrderStatus" "VendorOrderStatus" NOT NULL DEFAULT 'NONE';`,
+      `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "vendorOrderId" TEXT;`,
+      `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "vendorOptionId" TEXT;`,
+      `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "selectedOptionName" TEXT;`,
+      `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "vendorErrorMessage" TEXT;`,
+      `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "recipientName" TEXT;`,
+      `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "recipientPhone" TEXT;`,
+      `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "shippingAddress" TEXT;`,
+      `ALTER TABLE "NormalProduct" ADD COLUMN IF NOT EXISTS "detailHtml" TEXT;`,
+      `ALTER TABLE "NormalProduct" ADD COLUMN IF NOT EXISTS "options" JSONB;`,
+      `ALTER TABLE "NormalProduct" ADD COLUMN IF NOT EXISTS "vendorCode" TEXT;`,
+      `ALTER TABLE "NormalProduct" ADD COLUMN IF NOT EXISTS "vendorProductId" TEXT;`,
+      `ALTER TABLE "NormalProduct" ADD COLUMN IF NOT EXISTS "vendorOptionId" TEXT;`,
+      `ALTER TABLE "NormalProduct" ADD COLUMN IF NOT EXISTS "supplyPrice" INTEGER;`,
+      `ALTER TABLE "NormalProduct" ADD COLUMN IF NOT EXISTS "salesType" "WholesaleSalesType" NOT NULL DEFAULT 'GENERAL';`,
+      `ALTER TABLE "NormalProduct" ADD COLUMN IF NOT EXISTS "isAutoSync" BOOLEAN NOT NULL DEFAULT true;`,
+      `ALTER TABLE "MarketProduct" ADD COLUMN IF NOT EXISTS "supplyPrice" INTEGER;`,
+      `ALTER TABLE "MarketProduct" ADD COLUMN IF NOT EXISTS "salesType" "WholesaleSalesType" NOT NULL DEFAULT 'GENERAL';`,
+      `ALTER TABLE "MarketProduct" ADD COLUMN IF NOT EXISTS "vendorCode" TEXT;`,
+      `ALTER TABLE "MarketProduct" ADD COLUMN IF NOT EXISTS "vendorProductId" TEXT;`,
+      `ALTER TABLE "MarketProduct" ADD COLUMN IF NOT EXISTS "vendorOptionId" TEXT;`,
+      `ALTER TABLE "MarketProduct" ADD COLUMN IF NOT EXISTS "thumbnailUrl" TEXT;`,
+      `ALTER TABLE "MarketProduct" ADD COLUMN IF NOT EXISTS "detailHtml" TEXT;`,
+      `ALTER TABLE "MarketProduct" ADD COLUMN IF NOT EXISTS "options" JSONB;`,
+    ];
+
+    for (const sql of statements) {
+      try {
+        await this.prisma.$executeRawUnsafe(sql);
+      } catch (err: any) {
+        this.logger.warn(`ensureWholesaleSchema notice: ${err?.message || err}`);
+      }
+    }
   }
 
   private assertVendorCode(raw: string): WholesaleVendorCode {
@@ -408,6 +467,7 @@ export class WholesaleService implements OnModuleInit {
   }
 
   async getOrders(statusFilter?: string) {
+    await this.ensureDefaultConfigs();
     const where: any = {
       vendorCode: { in: VENDOR_CODES },
     };
