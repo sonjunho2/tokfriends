@@ -1508,6 +1508,16 @@ endpoints = [
             "200": {"description": "Wholesale and consolidated company analytics"},
         },
     },
+    {
+        "path": "/admin/wholesale/products/sync",
+        "method": "post",
+        "summary": "소싱 상품 품절·재고·공급가 즉시 동기화",
+        "tags": ["admin-wholesale"],
+        "public": False,
+        "responses": {
+            "200": {"description": "Catalog sync result"},
+        },
+    },
 ]
 
 security_schemes = {

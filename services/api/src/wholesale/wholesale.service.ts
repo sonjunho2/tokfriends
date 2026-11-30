@@ -685,6 +685,86 @@ export class WholesaleService implements OnModuleInit {
     }
   }
 
+  @Cron(CronExpression.EVERY_HOUR)
+  async scheduledSyncCatalog() {
+    try {
+      const res = await this.syncCatalog();
+      if (res.updatedCount > 0) {
+        this.logger.log(`scheduledSyncCatalog updated ${res.updatedCount} products`);
+      }
+    } catch (err: any) {
+      this.logger.warn(`scheduledSyncCatalog notice: ${err?.message || err}`);
+    }
+  }
+
+  async syncCatalog() {
+    const autoSyncProducts = await this.prisma.normalProduct.findMany({
+      where: {
+        vendorCode: { in: ['DOMAEMAE', 'ONCHANNEL'] },
+        isAutoSync: true,
+        vendorProductId: { not: null },
+      },
+      select: {
+        id: true,
+        vendorCode: true,
+        vendorProductId: true,
+        supplyPrice: true,
+        stock: true,
+        status: true,
+      },
+    });
+
+    if (autoSyncProducts.length === 0) {
+      return { ok: true, checkedCount: 0, updatedCount: 0, message: '자동 동기화 대상 소싱 상품이 없습니다.' };
+    }
+
+    const grouped = new Map<WholesaleVendorCode, typeof autoSyncProducts>();
+    for (const p of autoSyncProducts) {
+      const vc = this.assertVendorCode(p.vendorCode || 'DOMAEMAE');
+      grouped.set(vc, [...(grouped.get(vc) ?? []), p]);
+    }
+
+    let updatedCount = 0;
+    for (const [vendorCode, products] of grouped.entries()) {
+      const runtimeConfig = await this.getRuntimeConfig(vendorCode);
+
+      const catalog = await this.getAdapter(vendorCode).searchProducts(runtimeConfig, { page: 1 });
+      const itemMap = new Map(catalog.items.map((item) => [item.vendorProductId, item]));
+
+      for (const prod of products) {
+        const remote = prod.vendorProductId ? itemMap.get(prod.vendorProductId) : undefined;
+        if (!remote) continue;
+
+        const nextStock = Math.max(0, remote.stock ?? 0);
+        const nextStatus = nextStock <= 0 ? 'OUT_OF_STOCK' : prod.status === 'OUT_OF_STOCK' ? 'ACTIVE' : prod.status;
+        const nextSupply = remote.supplyPrice > 0 ? remote.supplyPrice : prod.supplyPrice;
+
+        if (
+          nextStock !== prod.stock ||
+          nextStatus !== prod.status ||
+          nextSupply !== prod.supplyPrice
+        ) {
+          await this.prisma.normalProduct.update({
+            where: { id: prod.id },
+            data: {
+              stock: nextStock,
+              status: nextStatus,
+              ...(nextSupply != null ? { supplyPrice: nextSupply } : {}),
+            },
+          });
+          updatedCount += 1;
+        }
+      }
+    }
+
+    return {
+      ok: true,
+      checkedCount: autoSyncProducts.length,
+      updatedCount,
+      message: `${autoSyncProducts.length}개 소싱 상품 점검 완료 (${updatedCount}개 품절/재고/공급가 갱신)`,
+    };
+  }
+
   async syncTracking(orderIds?: string[]) {
     const where: any = {
       vendorOrderStatus: 'ORDERED',

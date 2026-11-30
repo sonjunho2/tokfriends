@@ -2474,3 +2474,15 @@ paths:
       security:
         -
           bearerAuth:
+
+  /admin/wholesale/products/sync:
+    post:
+      summary: "소싱 상품 품절·재고·공급가 즉시 동기화"
+      tags:
+        - "admin-wholesale"
+      responses:
+        200:
+          description: "Catalog sync result"
+      security:
+        -
+          bearerAuth:

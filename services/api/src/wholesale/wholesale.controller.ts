@@ -115,6 +115,12 @@ export class WholesaleController {
     return this.wholesaleService.syncTracking(body?.orderIds);
   }
 
+  @Post('products/sync')
+  @ApiOperation({ summary: '소싱 상품 품절·재고·공급가 즉시 동기화' })
+  syncProductsCatalog() {
+    return this.wholesaleService.syncCatalog();
+  }
+
   @Get('analytics')
   @ApiOperation({ summary: '도매 소싱 및 회사 통합 커머스 수익·정산 요약 조회' })
   getAnalytics() {
