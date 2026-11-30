@@ -39,7 +39,7 @@ export default function HostLiveControlSheet({
   pinnedProduct,
   onTogglePin,
 }: HostLiveControlSheetProps) {
-  const { user } = useAuth();
+  const { user } = useAuth() as any;
   const isMerchant = Boolean(user?.merchant || (user as any)?.isMerchant || user?.role === 'merchant' || user?.role === 'seller');
   const isStreamer = Boolean((user as any)?.isStreamer || user?.role === 'streamer' || user?.displayName?.includes('스트리머') || user?.bio?.includes('스트리머'));
   const isRegularUser = !isMerchant && !isStreamer;

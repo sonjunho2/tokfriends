@@ -113,7 +113,7 @@ export default function MarketCreateScreen({ navigation }: any) {
       for (const imgUri of images) {
         if (imgUri && (imgUri.startsWith('file:') || imgUri.startsWith('content:'))) {
           try {
-            const upRes = await apiClient.uploadChatMedia({ uri: imgUri });
+            const upRes = await (apiClient as any).uploadChatMedia({ uri: imgUri });
             if (upRes?.url) {
               uploadedImages.push(upRes.url);
             } else {

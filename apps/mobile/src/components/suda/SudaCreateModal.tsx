@@ -29,7 +29,7 @@ export default function SudaCreateModal({
   onClose,
   onCreated,
 }: SudaCreateModalProps) {
-  const { user } = useAuth();
+  const { user } = useAuth() as any;
   const [title, setTitle] = useState('');
   const [entryFee, setEntryFee] = useState<number>(300);
   const [submitting, setSubmitting] = useState(false);

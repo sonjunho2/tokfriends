@@ -231,8 +231,8 @@ export async function fetchSudaPosts(neighborhood?: string): Promise<SudaPostIte
       ? raw.items
       : Array.isArray(raw)
       ? raw
-      : Array.isArray(res?.items)
-      ? res.items
+      : Array.isArray((res as any)?.items)
+      ? (res as any).items
       : [];
 
     if (items.length > 0) {

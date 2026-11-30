@@ -396,7 +396,7 @@ export async function createMarketProduct(
       latitude: 37.4979,
       longitude: 127.0276,
     });
-    const createdItem = res?.data?.data?.id ? res.data.data : (res?.data?.id ? res.data : (res?.id ? res : null));
+    const createdItem = res?.data?.data?.id ? res.data.data : (res?.data?.id ? res.data : ((res as any)?.id ? res : null));
     if (createdItem) {
       const normalized = normalizeMarketProductItem(createdItem);
       inMemoryProducts = [normalized, ...inMemoryProducts];

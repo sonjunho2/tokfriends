@@ -308,8 +308,8 @@ export default function MarketScreen({ navigation }: any) {
 
     const rawImg = Array.isArray(item.images) && item.images.length > 0
       ? item.images[0]
-      : typeof item.images === 'string'
-      ? (item.images.startsWith('[') ? (JSON.parse(item.images)?.[0] || item.images) : item.images)
+      : typeof (item.images as any) === 'string'
+      ? ((item.images as any).startsWith('[') ? (JSON.parse(item.images as any)?.[0] || item.images) : item.images)
       : (item as any).image;
     const thumbUri = resolveMobileImageUrl(rawImg);
 

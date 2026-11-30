@@ -111,7 +111,7 @@ const AUDIO_HTML = `
 
 export function InAppNotificationProvider({ children }: { children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
-  const { user, token } = useAuth();
+  const { user, token } = useAuth() as any;
   const [notification, setNotification] = useState<NotificationPayload | null>(null);
   const slideAnim = useRef(new Animated.Value(-120)).current;
   const timerRef = useRef<any>(null);
@@ -189,7 +189,7 @@ export function InAppNotificationProvider({ children }: { children: React.ReactN
       }
       try {
         if (navigationRef.isReady()) {
-          const currentRoute = navigationRef.getCurrentRoute();
+          const currentRoute = navigationRef.getCurrentRoute() as any;
           if (currentRoute?.name === 'ChatRoom') {
             const activeId = (currentRoute.params as any)?.id || (currentRoute.params as any)?.chatId;
             if (activeId && String(activeId) === String(payload.chatId)) {
@@ -236,7 +236,7 @@ export function InAppNotificationProvider({ children }: { children: React.ReactN
     dismissNotification();
 
     if (navigationRef.isReady()) {
-      navigationRef.navigate('ChatRoom', {
+      (navigationRef as any).navigate('ChatRoom', {
         id: targetChatId,
         chatId: targetChatId,
         peerId: peer.id,
