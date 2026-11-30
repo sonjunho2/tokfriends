@@ -1498,6 +1498,16 @@ endpoints = [
             "200": {"description": "Tracking sync result"},
         },
     },
+    {
+        "path": "/admin/wholesale/analytics",
+        "method": "get",
+        "summary": "도매 위탁 소싱 수익 및 회사 통합 정산·손익 요약 조회",
+        "tags": ["admin-wholesale"],
+        "public": False,
+        "responses": {
+            "200": {"description": "Wholesale and consolidated company analytics"},
+        },
+    },
 ]
 
 security_schemes = {

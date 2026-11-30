@@ -114,4 +114,10 @@ export class WholesaleController {
   syncTracking(@Body() body?: { orderIds?: string[] }) {
     return this.wholesaleService.syncTracking(body?.orderIds);
   }
+
+  @Get('analytics')
+  @ApiOperation({ summary: '도매 소싱 및 회사 통합 커머스 수익·정산 요약 조회' })
+  getAnalytics() {
+    return this.wholesaleService.getAnalyticsSummary();
+  }
 }

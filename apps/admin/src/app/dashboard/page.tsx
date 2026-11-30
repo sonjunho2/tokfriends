@@ -19,7 +19,7 @@ import {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { getDashboardMetrics } from '@/lib/api'
+import { getDashboardMetrics, getWholesaleAnalytics, type WholesaleAnalyticsResponse } from '@/lib/api'
 import {
   Smartphone,
   Download,
@@ -122,13 +122,20 @@ const AI_STAFF_STATUS = [
 
 export default function DashboardPage() {
   const [kpis, setKpis] = useState<KpiMetric[]>(DEFAULT_KPIS)
+  const [wholesaleAnalytics, setWholesaleAnalytics] = useState<WholesaleAnalyticsResponse | null>(null)
   const [isLoading, setIsLoading] = useState(false)
 
   useEffect(() => {
     async function loadMetrics() {
       setIsLoading(true)
       try {
-        const metrics = await getDashboardMetrics()
+        const [metrics, analytics] = await Promise.all([
+          getDashboardMetrics(),
+          getWholesaleAnalytics().catch(() => null),
+        ])
+        if (analytics) {
+          setWholesaleAnalytics(analytics)
+        }
         if (metrics) {
           setKpis([
             {
@@ -265,16 +272,139 @@ export default function DashboardPage() {
         </CardContent>
       </Card>
 
-      {/* 전국 통합 커머스 손익 분석 & 4대 참여자 정산 관제 (Consolidated Commerce P&L) */}
+      {/* B2B 도매 소싱 & 위탁 판매 수익 현황 */}
+      <Card className="border border-slate-200 bg-white shadow-xs">
+        <CardHeader className="pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Package className="w-4 h-4 text-slate-700" />
+            <div>
+              <CardTitle className="text-base font-bold text-slate-900">
+                B2B 도매 소싱 &amp; 위탁 판매 수익 현황
+              </CardTitle>
+              <CardDescription className="text-xs text-slate-500 mt-0.5">
+                도매매·온채널 소싱 상품 수, 위탁 주문 진행 상태, 공급원가 대비 순이익 실시간 집계
+              </CardDescription>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="text-xs font-semibold text-slate-700 border-slate-200 bg-white hover:bg-slate-50 gap-1 h-8"
+            >
+              <Link href="/wholesale/sourcing">
+                <span>도매 소싱 관리</span>
+                <ArrowRight className="w-3 h-3" />
+              </Link>
+            </Button>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="text-xs font-semibold text-indigo-700 border-indigo-200 bg-indigo-50/50 hover:bg-indigo-100 gap-1 h-8"
+            >
+              <Link href="/wholesale/orders">
+                <Truck className="w-3.5 h-3.5 text-indigo-600" />
+                <span>도매 자동 발주</span>
+                <ArrowRight className="w-3 h-3" />
+              </Link>
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="pt-4 space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div className="p-3 bg-slate-50/70 rounded-xl border border-slate-200">
+              <div className="text-slate-600 text-[11px] font-semibold mb-1">
+                소싱 등록 상품
+              </div>
+              <div className="text-lg font-black text-slate-900 font-mono">
+                {(wholesaleAnalytics?.wholesale.sourcedProductCount ?? 0).toLocaleString()}개
+              </div>
+              <p className="text-[10px] text-slate-500 font-medium mt-0.5">
+                도매매 {(wholesaleAnalytics?.wholesale.domaemaeCount ?? 0).toLocaleString()} · 온채널 {(wholesaleAnalytics?.wholesale.onchannelCount ?? 0).toLocaleString()}
+              </p>
+            </div>
+
+            <div className="p-3 bg-slate-50/70 rounded-xl border border-slate-200">
+              <div className="text-slate-600 text-[11px] font-semibold mb-1">
+                위탁 주문 처리 현황
+              </div>
+              <div className="text-lg font-black text-slate-900 font-mono">
+                {(wholesaleAnalytics?.wholesale.totalOrderCount ?? 0).toLocaleString()}건
+              </div>
+              <p className="text-[10px] text-slate-500 font-medium mt-0.5">
+                대기 {wholesaleAnalytics?.wholesale.pendingOrderCount ?? 0} · 발주 {wholesaleAnalytics?.wholesale.orderedCount ?? 0} · 배송 {wholesaleAnalytics?.wholesale.shippedCount ?? 0}
+                {(wholesaleAnalytics?.wholesale.failedCount ?? 0) > 0 && (
+                  <span className="text-rose-600 font-semibold"> · 실패 {wholesaleAnalytics?.wholesale.failedCount}</span>
+                )}
+              </p>
+            </div>
+
+            <div className="p-3 bg-slate-50/70 rounded-xl border border-slate-200">
+              <div className="text-slate-600 text-[11px] font-semibold mb-1">
+                위탁 판매 매출 / 공급원가
+              </div>
+              <div className="text-lg font-black text-slate-900 font-mono">
+                ₩{(wholesaleAnalytics?.wholesale.totalSalesAmount ?? 0).toLocaleString()}
+              </div>
+              <p className="text-[10px] text-slate-500 font-medium mt-0.5">
+                공급원가 ₩{(wholesaleAnalytics?.wholesale.totalSupplyCost ?? 0).toLocaleString()}
+              </p>
+            </div>
+
+            <div className="p-3 bg-emerald-50/60 rounded-xl border border-emerald-200">
+              <div className="text-emerald-800 text-[11px] font-semibold mb-1 flex items-center justify-between">
+                <span>도매 위탁 순이익</span>
+                <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-emerald-300 text-emerald-700 bg-white">
+                  마진 {(wholesaleAnalytics?.wholesale.marginRate ?? 0).toFixed(1)}%
+                </Badge>
+              </div>
+              <div className="text-lg font-black text-emerald-700 font-mono">
+                +₩{(wholesaleAnalytics?.wholesale.totalProfit ?? 0).toLocaleString()}
+              </div>
+              <p className="text-[10px] text-emerald-700/80 font-medium mt-0.5">
+                {wholesaleAnalytics?.wholesale.configs.length
+                  ? wholesaleAnalytics.wholesale.configs
+                      .map(
+                        (c) =>
+                          `${c.vendorCode === 'DOMAEMAE' ? '도매매' : '온채널'} 예치금 ₩${c.depositBalance.toLocaleString()} (${c.mode})`,
+                      )
+                      .join(' · ')
+                  : '도매처 예치금 정보 연동 대기'}
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* 전국 통합 커머스 손익 분석 & 회사 통합 정산 관제 (Consolidated Commerce P&L) */}
       <Card className="border border-slate-200 bg-white shadow-xs">
         <CardHeader className="pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <TrendingUp className="w-4 h-4 text-indigo-600" />
-            <CardTitle className="text-base font-bold text-foreground">
-              커머스 손익 및 정산 요약
-            </CardTitle>
+            <div>
+              <CardTitle className="text-base font-bold text-slate-900">
+                회사 통합 수익 및 정산 요약
+              </CardTitle>
+              <CardDescription className="text-xs text-slate-500 mt-0.5">
+                실시간 DB 기반 총 거래액(GMV), 위탁·수수료 수익, 입점사·크리에이터 정산금 및 통합 순영업익
+              </CardDescription>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="text-xs font-semibold text-slate-700 border-slate-200 bg-white hover:bg-slate-50 gap-1 h-8"
+            >
+              <Link href="/settlement">
+                <Coins className="w-3.5 h-3.5 text-slate-600" />
+                <span>통합 정산 관리</span>
+                <ArrowRight className="w-3 h-3 ml-0.5" />
+              </Link>
+            </Button>
             <Button
               asChild
               variant="outline"
@@ -283,7 +413,7 @@ export default function DashboardPage() {
             >
               <Link href="/market-escrow">
                 <ShieldCheck className="w-3.5 h-3.5 text-slate-500" />
-                <span>에스크로 금고 & 분쟁 심사</span>
+                <span>에스크로 금고</span>
                 <ArrowRight className="w-3 h-3 ml-0.5" />
               </Link>
             </Button>
@@ -295,7 +425,7 @@ export default function DashboardPage() {
             >
               <Link href="/merchants">
                 <Store className="w-3.5 h-3.5 text-emerald-600" />
-                <span>입점사·크리에이터 심사</span>
+                <span>입점사·크리에이터</span>
                 <ArrowRight className="w-3 h-3" />
               </Link>
             </Button>
@@ -305,61 +435,74 @@ export default function DashboardPage() {
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
             {/* 1. GMV */}
             <div className="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs">
-              <div className="text-muted-foreground text-[11px] font-semibold mb-1">
+              <div className="text-slate-600 text-[11px] font-semibold mb-1">
                 플랫폼 총 거래액 (GMV)
               </div>
               <div className="text-lg font-black text-slate-900 font-mono">
-                ₩148,250,000
+                ₩{(wholesaleAnalytics?.company.totalGmv ?? 0).toLocaleString()}
               </div>
-              <p className="text-[10px] text-slate-500 font-medium">전국 B2C/공구/C2C 합산</p>
+              <p className="text-[10px] text-slate-500 font-medium mt-0.5">
+                총 주문 {(wholesaleAnalytics?.company.totalOrdersCount ?? 0).toLocaleString()}건 · 에스크로 보관 ₩{(wholesaleAnalytics?.company.escrowHoldAmount ?? 0).toLocaleString()}
+              </p>
             </div>
 
-            {/* 2. 본사 PB 순이익 */}
+            {/* 2. 도매 위탁 순이익 */}
             <div className="p-3 bg-white rounded-xl border border-amber-200/80 shadow-2xs">
               <div className="text-amber-800 text-[11px] font-semibold mb-1 flex items-center justify-between">
-                <span>본사 직영 PB 순이익</span>
+                <span>도매 위탁 순이익</span>
                 <Crown className="w-3 h-3 text-amber-600" />
               </div>
               <div className="text-lg font-black text-amber-600 font-mono">
-                +₩24,760,000
+                +₩{(wholesaleAnalytics?.company.wholesaleProfit ?? 0).toLocaleString()}
               </div>
-              <p className="text-[10px] text-amber-700 font-medium">매출 58.4M (마진율 42.4%)</p>
+              <p className="text-[10px] text-amber-700 font-medium mt-0.5">
+                본사 직영 {(wholesaleAnalytics?.company.hqDirectCount ?? 0).toLocaleString()} · 위탁 {(wholesaleAnalytics?.wholesale.sourcedProductCount ?? 0).toLocaleString()}개
+              </p>
             </div>
 
-            {/* 3. 입점사 중개 수수료 */}
+            {/* 3. 플랫폼 수수료 수익 */}
             <div className="p-3 bg-white rounded-xl border border-emerald-200/80 shadow-2xs">
               <div className="text-emerald-800 text-[11px] font-semibold mb-1 flex items-center justify-between">
-                <span>입점사 수수료 매출</span>
+                <span>플랫폼 중개 수수료</span>
                 <Store className="w-3 h-3 text-emerald-600" />
               </div>
               <div className="text-lg font-black text-emerald-600 font-mono">
-                +₩6,820,000
+                +₩{(wholesaleAnalytics?.company.platformFeeRevenue ?? 0).toLocaleString()}
               </div>
-              <p className="text-[10px] text-emerald-700 font-medium">입점사 매출 71.8M (평균 9.5%)</p>
+              <p className="text-[10px] text-emerald-700 font-medium mt-0.5">
+                입점사 상품 {(wholesaleAnalytics?.company.merchantProductCount ?? 0).toLocaleString()}개 정산 연동
+              </p>
             </div>
 
-            {/* 4. 크리에이터 지급 커미션 */}
+            {/* 4. 입점사·크리에이터 정산 지급액 */}
             <div className="p-3 bg-white rounded-xl border border-rose-200/80 shadow-2xs">
               <div className="text-rose-800 text-[11px] font-semibold mb-1 flex items-center justify-between">
-                <span>크리에이터 지급액</span>
+                <span>셀러·크리에이터 정산</span>
                 <Radio className="w-3 h-3 text-rose-600" />
               </div>
               <div className="text-lg font-black text-rose-600 font-mono">
-                -₩2,450,000
+                -₩{(
+                  (wholesaleAnalytics?.company.sellerPayoutTotal ?? 0) +
+                  (wholesaleAnalytics?.company.creatorCommissionTotal ?? 0)
+                ).toLocaleString()}
               </div>
-              <p className="text-[10px] text-rose-700 font-medium">라이브 판매 파트너십 정산</p>
+              <p className="text-[10px] text-rose-700 font-medium mt-0.5">
+                셀러 ₩{(wholesaleAnalytics?.company.sellerPayoutTotal ?? 0).toLocaleString()} · 크리에이터 ₩{(wholesaleAnalytics?.company.creatorCommissionTotal ?? 0).toLocaleString()}
+              </p>
             </div>
 
-            {/* 5. 본사 커머스 총 영업이익 */}
-            <div className="p-3 bg-gradient-to-br from-indigo-600 to-purple-600 text-white rounded-xl shadow-2xs col-span-2 sm:col-span-1">
-              <div className="text-indigo-100 text-[11px] font-semibold mb-1 flex items-center justify-between">
-                <span>본사 커머스 순영업익</span>
+            {/* 5. 회사 통합 순영업이익 */}
+            <div className="p-3 bg-slate-900 text-white rounded-xl shadow-2xs col-span-2 sm:col-span-1 border border-slate-800">
+              <div className="text-slate-200 text-[11px] font-semibold mb-1 flex items-center justify-between">
+                <span>회사 통합 순영업익</span>
                 <Sparkles className="w-3 h-3 text-amber-300" />
               </div>
               <div className="text-lg font-black text-white font-mono">
-                ₩29,130,000
+                ₩{(wholesaleAnalytics?.company.consolidatedNetProfit ?? 0).toLocaleString()}
               </div>
-              <p className="text-[10px] text-indigo-200 font-medium">직영익 + 수수료 - 지급액</p>
+              <p className="text-[10px] text-slate-300 font-medium mt-0.5">
+                위탁 순이익 + 플랫폼 수수료
+              </p>
             </div>
           </div>
         </CardContent>

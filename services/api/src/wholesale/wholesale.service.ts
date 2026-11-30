@@ -737,4 +737,186 @@ export class WholesaleService implements OnModuleInit {
       message: `${updatedCount}건의 주문에 송장번호가 반영되어 배송중 상태로 전환되었습니다.`,
     };
   }
+
+  async getAnalyticsSummary() {
+    try {
+      const [
+        allWholesaleProducts,
+        hqDirectCount,
+        merchantProductCount,
+        wholesaleOrders,
+        allEscrowOrders,
+        configs,
+      ] = await Promise.all([
+        this.prisma.normalProduct.findMany({
+          where: { vendorCode: { in: ['DOMAEMAE', 'ONCHANNEL'] } },
+          select: {
+            id: true,
+            vendorCode: true,
+            priceKrw: true,
+            salePriceKrw: true,
+            supplyPrice: true,
+          },
+        }),
+        this.prisma.normalProduct.count({
+          where: { vendorCode: null, isHqDirect: true },
+        }),
+        this.prisma.normalProduct.count({
+          where: { vendorCode: null, isHqDirect: false },
+        }),
+        this.prisma.escrowOrder.findMany({
+          where: { vendorCode: { in: ['DOMAEMAE', 'ONCHANNEL'] } },
+          select: {
+            id: true,
+            vendorCode: true,
+            vendorOrderStatus: true,
+            amount: true,
+            status: true,
+            productId: true,
+          },
+        }),
+        this.prisma.escrowOrder.findMany({
+          where: { status: { not: 'CANCELLED' } },
+          select: {
+            amount: true,
+            platformFee: true,
+            sellerPayout: true,
+            streamerCommissionAmount: true,
+            status: true,
+          },
+        }),
+        this.prisma.wholesaleConfig.findMany({
+          select: {
+            vendorCode: true,
+            depositBalance: true,
+            mode: true,
+            isActive: true,
+          },
+        }),
+      ]);
+
+      const domaemaeCount = allWholesaleProducts.filter(
+        (p) => p.vendorCode === 'DOMAEMAE',
+      ).length;
+      const onchannelCount = allWholesaleProducts.filter(
+        (p) => p.vendorCode === 'ONCHANNEL',
+      ).length;
+
+      const productSupplyMap = new Map<string, number>();
+      for (const p of allWholesaleProducts) {
+        productSupplyMap.set(p.id, p.supplyPrice ?? 0);
+      }
+
+      const activeWholesaleOrders = wholesaleOrders.filter(
+        (o) => o.status !== 'CANCELLED',
+      );
+      const pendingOrderCount = activeWholesaleOrders.filter(
+        (o) => o.vendorOrderStatus === 'PENDING_VENDOR_ORDER',
+      ).length;
+      const orderedCount = activeWholesaleOrders.filter(
+        (o) => o.vendorOrderStatus === 'ORDERED',
+      ).length;
+      const shippedCount = activeWholesaleOrders.filter(
+        (o) => o.vendorOrderStatus === 'SHIPPED',
+      ).length;
+      const failedCount = activeWholesaleOrders.filter(
+        (o) => o.vendorOrderStatus === 'FAILED',
+      ).length;
+
+      let totalSalesAmount = 0;
+      let totalSupplyCost = 0;
+      for (const o of activeWholesaleOrders) {
+        totalSalesAmount += o.amount || 0;
+        const supply = o.productId ? (productSupplyMap.get(o.productId) ?? 0) : 0;
+        totalSupplyCost += supply > 0 ? supply : Math.round((o.amount || 0) * 0.72);
+      }
+      const totalProfit = Math.max(0, totalSalesAmount - totalSupplyCost);
+      const marginRate =
+        totalSalesAmount > 0
+          ? Math.round((totalProfit / totalSalesAmount) * 1000) / 10
+          : 0;
+
+      let totalGmv = 0;
+      let platformFeeRevenue = 0;
+      let creatorCommissionTotal = 0;
+      let sellerPayoutTotal = 0;
+      let escrowHoldAmount = 0;
+      for (const o of allEscrowOrders) {
+        totalGmv += o.amount || 0;
+        platformFeeRevenue += o.platformFee || 0;
+        creatorCommissionTotal += o.streamerCommissionAmount || 0;
+        sellerPayoutTotal += o.sellerPayout || 0;
+        if (o.status === 'PAID_ESCROW' || o.status === 'SHIPPED') {
+          escrowHoldAmount += o.amount || 0;
+        }
+      }
+
+      const consolidatedNetProfit = totalProfit + platformFeeRevenue;
+
+      return {
+        wholesale: {
+          sourcedProductCount: allWholesaleProducts.length,
+          domaemaeCount,
+          onchannelCount,
+          pendingOrderCount,
+          orderedCount,
+          shippedCount,
+          failedCount,
+          totalOrderCount: activeWholesaleOrders.length,
+          totalSalesAmount,
+          totalSupplyCost,
+          totalProfit,
+          marginRate,
+          configs: configs.map((c) => ({
+            vendorCode: c.vendorCode,
+            depositBalance: c.depositBalance ?? 0,
+            mode: c.mode ?? 'MOCK',
+            isActive: Boolean(c.isActive),
+          })),
+        },
+        company: {
+          totalGmv,
+          wholesaleProfit: totalProfit,
+          platformFeeRevenue,
+          creatorCommissionTotal,
+          sellerPayoutTotal,
+          consolidatedNetProfit,
+          hqDirectCount,
+          merchantProductCount,
+          totalOrdersCount: allEscrowOrders.length,
+          escrowHoldAmount,
+        },
+      };
+    } catch {
+      return {
+        wholesale: {
+          sourcedProductCount: 0,
+          domaemaeCount: 0,
+          onchannelCount: 0,
+          pendingOrderCount: 0,
+          orderedCount: 0,
+          shippedCount: 0,
+          failedCount: 0,
+          totalOrderCount: 0,
+          totalSalesAmount: 0,
+          totalSupplyCost: 0,
+          totalProfit: 0,
+          marginRate: 0,
+          configs: [],
+        },
+        company: {
+          totalGmv: 0,
+          wholesaleProfit: 0,
+          platformFeeRevenue: 0,
+          creatorCommissionTotal: 0,
+          sellerPayoutTotal: 0,
+          consolidatedNetProfit: 0,
+          hqDirectCount: 0,
+          merchantProductCount: 0,
+          totalOrdersCount: 0,
+          escrowHoldAmount: 0,
+        },
+      };
+    }
+  }
 }

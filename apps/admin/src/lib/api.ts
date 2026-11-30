@@ -3745,4 +3745,45 @@ export async function syncWholesaleTracking(orderIds?: string[]): Promise<{
   return res.data;
 }
 
+export interface WholesaleAnalyticsResponse {
+  wholesale: {
+    sourcedProductCount: number;
+    domaemaeCount: number;
+    onchannelCount: number;
+    pendingOrderCount: number;
+    orderedCount: number;
+    shippedCount: number;
+    failedCount: number;
+    totalOrderCount: number;
+    totalSalesAmount: number;
+    totalSupplyCost: number;
+    totalProfit: number;
+    marginRate: number;
+    configs: Array<{
+      vendorCode: string;
+      depositBalance: number;
+      mode: string;
+      isActive: boolean;
+    }>;
+  };
+  company: {
+    totalGmv: number;
+    wholesaleProfit: number;
+    platformFeeRevenue: number;
+    creatorCommissionTotal: number;
+    sellerPayoutTotal: number;
+    consolidatedNetProfit: number;
+    hqDirectCount: number;
+    merchantProductCount: number;
+    totalOrdersCount: number;
+    escrowHoldAmount: number;
+  };
+}
+
+export async function getWholesaleAnalytics(): Promise<WholesaleAnalyticsResponse> {
+  const res = await api.get('/admin/wholesale/analytics');
+  return res.data;
+}
+
+
 

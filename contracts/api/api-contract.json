@@ -1,7 +1,7 @@
 {
   "metadata": {
-    "generatedAt": "2026-11-30T05:00:26.093006Z",
-    "endpointCount": 84,
+    "generatedAt": "2026-11-30T06:17:22.866441Z",
+    "endpointCount": 85,
     "authentication": {
       "default": "bearer",
       "publicEndpoints": [
@@ -3504,6 +3504,22 @@
       "responses": {
         "200": {
           "description": "Tracking sync result"
+        }
+      }
+    },
+    {
+      "path": "/admin/wholesale/analytics",
+      "method": "GET",
+      "summary": "도매 위탁 소싱 수익 및 회사 통합 정산·손익 요약 조회",
+      "tags": [
+        "admin-wholesale"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Wholesale and consolidated company analytics"
         }
       }
     }

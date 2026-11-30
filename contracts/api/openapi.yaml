@@ -2462,3 +2462,15 @@ paths:
       security:
         -
           bearerAuth:
+
+  /admin/wholesale/analytics:
+    get:
+      summary: "도매 위탁 소싱 수익 및 회사 통합 정산·손익 요약 조회"
+      tags:
+        - "admin-wholesale"
+      responses:
+        200:
+          description: "Wholesale and consolidated company analytics"
+      security:
+        -
+          bearerAuth:
