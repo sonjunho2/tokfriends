@@ -441,6 +441,8 @@ export default function MarketEscrowAdminPage() {
 
   // HQ Direct Product Modal State
   const [isHqModalOpen, setIsHqModalOpen] = useState(false)
+  const [hqImageError, setHqImageError] = useState(false)
+  const [selectedGroupProduct, setSelectedGroupProduct] = useState<GroupBuyProductItem | null>(null)
   const [hqForm, setHqForm] = useState({
     name: '',
     priceKrw: 39000,
@@ -810,6 +812,16 @@ export default function MarketEscrowAdminPage() {
       return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
     })
   }, [groupProducts, searchQuery, merchantFilter, categoryFilter, statusFilter, sortBy])
+
+  const handleUpdateGroupStatus = async (id: string, nextStatus: 'ACTIVE' | 'COMPLETED' | 'CANCELLED') => {
+    setGroupProducts((prev) => prev.map((g) => (g.id === id ? { ...g, status: nextStatus } : g)))
+    setSelectedGroupProduct((prev) => (prev && prev.id === id ? { ...prev, status: nextStatus } : prev))
+    try {
+      await api.patch(`/market/admin/products/${id}/status`, { status: nextStatus })
+    } catch {}
+    const label = nextStatus === 'ACTIVE' ? '모집 진행중' : nextStatus === 'COMPLETED' ? '공구 마감(성공)' : '공구 중단/취소'
+    toast({ title: '공동구매 상태 변경', description: `공동구매 상태가 [${label}]으로 변경되었습니다.` })
+  }
 
   // Actions for Escrow Orders
   const handleForceConfirm = (orderId: string) => {
@@ -1402,9 +1414,19 @@ export default function MarketEscrowAdminPage() {
                                 공구 마감 (성공)
                               </Badge>
                             )}
+                            {p.status === 'CANCELLED' && (
+                              <Badge className="bg-rose-500/15 text-rose-500 border-rose-500/30">
+                                공구 중단/취소
+                              </Badge>
+                            )}
                           </td>
                           <td className="px-5 py-3.5 text-right">
-                            <Button size="sm" variant="outline" className="gap-1">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setSelectedGroupProduct(p)}
+                              className="gap-1"
+                            >
                               상세 모니터링
                             </Button>
                           </td>
@@ -1593,21 +1615,56 @@ export default function MarketEscrowAdminPage() {
               </div>
 
               <div>
-                <label className="text-xs font-semibold block mb-1">대표 이미지 URL (미입력 시 기본 이미지 적용)</label>
-                <div className="flex items-center gap-3">
-                  <Input
-                    placeholder="https://..."
-                    value={hqForm.imageUrl}
-                    onChange={(e) => setHqForm({ ...hqForm, imageUrl: e.target.value })}
-                    className="flex-1 text-xs"
-                  />
-                  {hqForm.imageUrl.trim() && (
-                    <img
-                      src={hqForm.imageUrl.trim()}
-                      alt="미리보기"
-                      className="w-10 h-10 rounded-md object-cover border border-border shrink-0"
+                <label className="text-xs font-semibold block mb-1">대표 이미지 (파일 선택 또는 URL 입력)</label>
+                <div className="flex items-start gap-3">
+                  <div className="w-16 h-16 rounded-lg border border-border bg-muted/60 flex items-center justify-center overflow-hidden shrink-0">
+                    {hqForm.imageUrl.trim() && !hqImageError ? (
+                      <img
+                        src={hqForm.imageUrl.trim()}
+                        alt="미리보기"
+                        onError={() => setHqImageError(true)}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <Package className="w-6 h-6 text-muted-foreground" />
+                    )}
+                  </div>
+                  <div className="flex-1 space-y-2">
+                    <Input
+                      placeholder="이미지 URL 입력 (https://...)"
+                      value={hqForm.imageUrl}
+                      onChange={(e) => {
+                        setHqImageError(false)
+                        setHqForm({ ...hqForm, imageUrl: e.target.value })
+                      }}
+                      className="text-xs"
                     />
-                  )}
+                    <div className="flex items-center gap-2">
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-input bg-background hover:bg-muted text-xs font-medium cursor-pointer">
+                        <span>내 PC에서 이미지 선택</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0]
+                            if (!file) return
+                            const reader = new FileReader()
+                            reader.onload = () => {
+                              if (typeof reader.result === 'string') {
+                                setHqImageError(false)
+                                setHqForm((prev) => ({ ...prev, imageUrl: reader.result as string }))
+                              }
+                            }
+                            reader.readAsDataURL(file)
+                          }}
+                        />
+                      </label>
+                      {hqImageError && (
+                        <span className="text-[11px] text-rose-500">이미지를 불러올 수 없는 URL입니다.</span>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -1708,6 +1765,134 @@ export default function MarketEscrowAdminPage() {
               >
                 <Crown className="w-4 h-4 text-amber-200" />
                 직영 상품 등록 승인
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 공동구매 상세 모니터링 모달 */}
+      {selectedGroupProduct && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-card border border-border rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-5 animate-in fade-in-50 zoom-in-95">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div className="flex items-center gap-2">
+                <Users2 className="w-5 h-5 text-indigo-500" />
+                <div>
+                  <h3 className="text-base font-bold">공동구매 상세 모니터링</h3>
+                  <p className="text-xs text-muted-foreground">모집 현황 및 공구 상태를 실시간으로 제어합니다.</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setSelectedGroupProduct(null)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-3.5 p-3 rounded-xl bg-muted/40 border border-border">
+              {selectedGroupProduct.imageUrl ? (
+                <img
+                  src={selectedGroupProduct.imageUrl}
+                  alt={selectedGroupProduct.title}
+                  className="w-16 h-16 rounded-lg object-cover border border-border shrink-0"
+                />
+              ) : (
+                <div className="w-16 h-16 rounded-lg border border-border bg-muted flex items-center justify-center shrink-0">
+                  <Package className="w-6 h-6 text-muted-foreground" />
+                </div>
+              )}
+              <div className="min-w-0">
+                <div className="font-semibold text-sm">{selectedGroupProduct.title}</div>
+                <div className="text-xs text-muted-foreground mt-1">
+                  제공사: {selectedGroupProduct.merchantName} · 분류: {selectedGroupProduct.category || 'GENERAL'}
+                </div>
+                <div className="text-xs text-muted-foreground">등록일: {selectedGroupProduct.createdAt}</div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="p-3 rounded-lg border border-border bg-background">
+                <div className="text-[11px] text-muted-foreground">공구 특가</div>
+                <div className="text-sm font-bold text-primary font-mono mt-0.5">
+                  {selectedGroupProduct.price.toLocaleString()}원
+                </div>
+                <div className="text-[11px] text-muted-foreground line-through">
+                  {selectedGroupProduct.originalPrice.toLocaleString()}원
+                </div>
+              </div>
+              <div className="p-3 rounded-lg border border-border bg-background">
+                <div className="text-[11px] text-muted-foreground">모집 달성률</div>
+                <div className="text-sm font-bold text-indigo-500 font-mono mt-0.5">
+                  {Math.round((selectedGroupProduct.currentQuantity / selectedGroupProduct.targetQuantity) * 100)}%
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  {selectedGroupProduct.currentQuantity} / {selectedGroupProduct.targetQuantity}명
+                </div>
+              </div>
+              <div className="p-3 rounded-lg border border-border bg-background">
+                <div className="text-[11px] text-muted-foreground">현재 모집 매출</div>
+                <div className="text-sm font-bold text-emerald-600 font-mono mt-0.5">
+                  {(selectedGroupProduct.currentQuantity * selectedGroupProduct.price).toLocaleString()}원
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  목표 {(selectedGroupProduct.targetQuantity * selectedGroupProduct.price).toLocaleString()}원
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex justify-between text-xs font-medium">
+                <span>달성 진행도</span>
+                <span>
+                  {selectedGroupProduct.currentQuantity}명 참여 (목표까지{' '}
+                  {Math.max(0, selectedGroupProduct.targetQuantity - selectedGroupProduct.currentQuantity)}명 남음)
+                </span>
+              </div>
+              <div className="w-full h-2.5 bg-muted rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-indigo-500 rounded-full transition-all"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.round((selectedGroupProduct.currentQuantity / selectedGroupProduct.targetQuantity) * 100)
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-border">
+              <div className="text-xs font-semibold text-muted-foreground">공구 상태 통제</div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant={selectedGroupProduct.status === 'ACTIVE' ? 'default' : 'outline'}
+                  onClick={() => void handleUpdateGroupStatus(selectedGroupProduct.id, 'ACTIVE')}
+                >
+                  모집 진행중
+                </Button>
+                <Button
+                  size="sm"
+                  variant={selectedGroupProduct.status === 'COMPLETED' ? 'default' : 'outline'}
+                  onClick={() => void handleUpdateGroupStatus(selectedGroupProduct.id, 'COMPLETED')}
+                >
+                  공구 마감 (성공)
+                </Button>
+                <Button
+                  size="sm"
+                  variant={selectedGroupProduct.status === 'CANCELLED' ? 'destructive' : 'outline'}
+                  onClick={() => void handleUpdateGroupStatus(selectedGroupProduct.id, 'CANCELLED')}
+                >
+                  공구 중단 / 취소
+                </Button>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-border">
+              <Button variant="outline" size="sm" onClick={() => setSelectedGroupProduct(null)}>
+                닫기
               </Button>
             </div>
           </div>
