@@ -44,6 +44,12 @@ export class WholesaleService implements OnModuleInit {
       `DO $$ BEGIN CREATE TYPE "WholesaleMode" AS ENUM ('MOCK', 'LIVE'); EXCEPTION WHEN duplicate_object THEN null; END $$;`,
       `DO $$ BEGIN CREATE TYPE "WholesaleSalesType" AS ENUM ('GENERAL', 'GROUP_BUY'); EXCEPTION WHEN duplicate_object THEN null; END $$;`,
       `DO $$ BEGIN CREATE TYPE "VendorOrderStatus" AS ENUM ('NONE', 'PENDING_VENDOR_ORDER', 'ORDERED', 'SHIPPED', 'FAILED'); EXCEPTION WHEN duplicate_object THEN null; END $$;`,
+      `DO $$ BEGIN CREATE TYPE "MarketProductType" AS ENUM ('C2C_USED', 'B2C_GROUP'); EXCEPTION WHEN duplicate_object THEN null; END $$;`,
+      `DO $$ BEGIN CREATE TYPE "ProductStatus" AS ENUM ('ACTIVE', 'RESERVED', 'COMPLETED', 'CANCELLED'); EXCEPTION WHEN duplicate_object THEN null; END $$;`,
+      `DO $$ BEGIN CREATE TYPE "EscrowStatus" AS ENUM ('PAYMENT_PENDING', 'PAID_ESCROW', 'ESCROW_HOLD', 'SHIPPED', 'COMPLETED', 'CONFIRMED', 'CANCELLED', 'DISPUTED', 'REFUNDED'); EXCEPTION WHEN duplicate_object THEN null; END $$;`,
+      `DO $$ BEGIN CREATE TYPE "MerchantStatus" AS ENUM ('PENDING_REVIEW', 'APPROVED', 'REJECTED', 'SUSPENDED'); EXCEPTION WHEN duplicate_object THEN null; END $$;`,
+      `DO $$ BEGIN CREATE TYPE "ProductOwnerType" AS ENUM ('HEADQUARTERS', 'MERCHANT', 'USER_C2C'); EXCEPTION WHEN duplicate_object THEN null; END $$;`,
+      `DO $$ BEGIN CREATE TYPE "NormalProductStatus" AS ENUM ('ACTIVE', 'OUT_OF_STOCK', 'HIDDEN', 'DELETED'); EXCEPTION WHEN duplicate_object THEN null; END $$;`,
       `CREATE TABLE IF NOT EXISTS "WholesaleConfig" (
         "id" TEXT NOT NULL,
         "vendorCode" TEXT NOT NULL,
@@ -59,6 +65,120 @@ export class WholesaleService implements OnModuleInit {
         CONSTRAINT "WholesaleConfig_pkey" PRIMARY KEY ("id")
       );`,
       `CREATE UNIQUE INDEX IF NOT EXISTS "WholesaleConfig_vendorCode_key" ON "WholesaleConfig"("vendorCode");`,
+      `CREATE TABLE IF NOT EXISTS "Merchant" (
+        "id" TEXT NOT NULL,
+        "userId" TEXT NOT NULL,
+        "businessName" TEXT NOT NULL,
+        "businessNumber" TEXT NOT NULL,
+        "representative" TEXT NOT NULL,
+        "onlineOrderNumber" TEXT,
+        "businessCertUrl" TEXT,
+        "onlineOrderUrl" TEXT,
+        "status" "MerchantStatus" NOT NULL DEFAULT 'PENDING_REVIEW',
+        "feeRate" DOUBLE PRECISION NOT NULL DEFAULT 10.0,
+        "bankName" TEXT,
+        "accountNumber" TEXT,
+        "accountHolder" TEXT,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "Merchant_pkey" PRIMARY KEY ("id")
+      );`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS "Merchant_userId_key" ON "Merchant"("userId");`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS "Merchant_businessNumber_key" ON "Merchant"("businessNumber");`,
+      `CREATE TABLE IF NOT EXISTS "NormalProduct" (
+        "id" TEXT NOT NULL,
+        "merchantId" TEXT NOT NULL,
+        "ownerType" "ProductOwnerType" NOT NULL DEFAULT 'MERCHANT',
+        "isHqDirect" BOOLEAN NOT NULL DEFAULT false,
+        "allowAffiliate" BOOLEAN NOT NULL DEFAULT true,
+        "affiliateCommissionRate" DECIMAL(5,2) NOT NULL DEFAULT 10.0,
+        "name" TEXT NOT NULL,
+        "description" TEXT NOT NULL,
+        "priceKrw" INTEGER NOT NULL,
+        "salePriceKrw" INTEGER,
+        "stock" INTEGER NOT NULL DEFAULT 0,
+        "thumbnailUrl" TEXT,
+        "images" TEXT[] DEFAULT ARRAY[]::TEXT[],
+        "detailHtml" TEXT,
+        "options" JSONB,
+        "category" TEXT NOT NULL,
+        "status" "NormalProductStatus" NOT NULL DEFAULT 'ACTIVE',
+        "shippingFee" INTEGER NOT NULL DEFAULT 0,
+        "vendorCode" TEXT,
+        "vendorProductId" TEXT,
+        "vendorOptionId" TEXT,
+        "supplyPrice" INTEGER,
+        "salesType" "WholesaleSalesType" NOT NULL DEFAULT 'GENERAL',
+        "isAutoSync" BOOLEAN NOT NULL DEFAULT true,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "NormalProduct_pkey" PRIMARY KEY ("id")
+      );`,
+      `CREATE TABLE IF NOT EXISTS "MarketProduct" (
+        "id" TEXT NOT NULL,
+        "sellerId" TEXT NOT NULL,
+        "type" "MarketProductType" NOT NULL DEFAULT 'C2C_USED',
+        "title" VARCHAR(100) NOT NULL,
+        "description" TEXT NOT NULL,
+        "category" TEXT NOT NULL,
+        "price" INTEGER NOT NULL,
+        "originalPrice" INTEGER,
+        "supplyPrice" INTEGER,
+        "salesType" "WholesaleSalesType" NOT NULL DEFAULT 'GENERAL',
+        "vendorCode" TEXT,
+        "vendorProductId" TEXT,
+        "vendorOptionId" TEXT,
+        "targetQuantity" INTEGER NOT NULL DEFAULT 1,
+        "currentQuantity" INTEGER NOT NULL DEFAULT 0,
+        "thumbnailUrl" TEXT,
+        "images" JSONB NOT NULL DEFAULT '[]'::jsonb,
+        "detailHtml" TEXT,
+        "options" JSONB,
+        "status" "ProductStatus" NOT NULL DEFAULT 'ACTIVE',
+        "locationName" TEXT,
+        "latitude" DOUBLE PRECISION,
+        "longitude" DOUBLE PRECISION,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "MarketProduct_pkey" PRIMARY KEY ("id")
+      );`,
+      `CREATE TABLE IF NOT EXISTS "EscrowOrder" (
+        "id" TEXT NOT NULL,
+        "orderNumber" TEXT NOT NULL,
+        "productId" TEXT NOT NULL,
+        "buyerId" TEXT NOT NULL,
+        "sellerId" TEXT NOT NULL,
+        "liveId" TEXT,
+        "amount" INTEGER NOT NULL,
+        "feeAmount" INTEGER,
+        "platformFeeRate" DOUBLE PRECISION NOT NULL DEFAULT 0.035,
+        "platformFee" INTEGER NOT NULL DEFAULT 0,
+        "sellerPayout" INTEGER NOT NULL DEFAULT 0,
+        "status" "EscrowStatus" NOT NULL DEFAULT 'PAYMENT_PENDING',
+        "pgProvider" TEXT DEFAULT 'TOSS_PAYMENTS',
+        "pgPaymentKey" TEXT,
+        "courierCode" TEXT,
+        "trackingNumber" TEXT,
+        "vendorCode" TEXT,
+        "vendorOrderStatus" "VendorOrderStatus" NOT NULL DEFAULT 'NONE',
+        "vendorOrderId" TEXT,
+        "vendorOptionId" TEXT,
+        "selectedOptionName" TEXT,
+        "vendorErrorMessage" TEXT,
+        "recipientName" TEXT,
+        "recipientPhone" TEXT,
+        "shippingAddress" TEXT,
+        "chatRoomId" TEXT,
+        "disputeReason" TEXT,
+        "streamerId" TEXT,
+        "streamerCommissionAmount" INTEGER NOT NULL DEFAULT 0,
+        "confirmedAt" TIMESTAMP(3),
+        "cancelledAt" TIMESTAMP(3),
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "EscrowOrder_pkey" PRIMARY KEY ("id")
+      );`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS "EscrowOrder_orderNumber_key" ON "EscrowOrder"("orderNumber");`,
       `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "courierCode" TEXT;`,
       `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "trackingNumber" TEXT;`,
       `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "vendorCode" TEXT;`,
@@ -467,6 +587,37 @@ export class WholesaleService implements OnModuleInit {
   }
 
   async getOrders(statusFilter?: string) {
+    try {
+      return await this.fetchOrdersInternal(statusFilter);
+    } catch (err: any) {
+      this.logger.warn(`getOrders first attempt failed (${err?.message || err}); running ensureWholesaleSchema and retrying...`);
+      await this.ensureWholesaleSchema();
+      await this.ensureDefaultConfigs();
+      try {
+        return await this.fetchOrdersInternal(statusFilter);
+      } catch (retryErr: any) {
+        this.logger.error(`getOrders retry failed: ${retryErr?.message || retryErr}`);
+        return {
+          ok: true,
+          items: [],
+          summary: {
+            pendingCount: 0,
+            totalSupplyCost: 0,
+            totalSaleAmount: 0,
+            totalExpectedProfit: 0,
+            byVendor: VENDOR_CODES.map((vc) => ({
+              vendorCode: vc,
+              count: 0,
+              requiredDeposit: 0,
+              currentBalance: 0,
+            })),
+          },
+        };
+      }
+    }
+  }
+
+  private async fetchOrdersInternal(statusFilter?: string) {
     await this.ensureDefaultConfigs();
     const where: any = {
       vendorCode: { in: VENDOR_CODES },
