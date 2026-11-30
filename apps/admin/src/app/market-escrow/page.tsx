@@ -33,6 +33,7 @@ import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/use-toast'
 import { api } from '@/lib/api'
+import { ProductPreviewModal } from '@/components/market/ProductPreviewModal'
 
 interface MockEscrowOrder {
   id: string
@@ -78,6 +79,11 @@ interface NormalProductItem {
   createdAt: string
   images?: string[]
   imageUrl?: string
+  detailHtml?: string | null
+  options?: any[]
+  supplyPrice?: number | null
+  vendorCode?: string | null
+  salesType?: 'GENERAL' | 'GROUP_BUY'
   isHqDirect?: boolean
   ownerType?: 'HEADQUARTERS' | 'MERCHANT' | 'USER_C2C'
   allowAffiliate?: boolean
@@ -1902,114 +1908,90 @@ export default function MarketEscrowAdminPage() {
       )}
 
       {/* B2C 일반/입점사 상품 검수 미리보기 모달 */}
-      {previewNormalProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-card border border-border rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h3 className="text-base font-bold">상품 검수 미리보기</h3>
-              <button type="button" onClick={() => setPreviewNormalProduct(null)} className="text-muted-foreground hover:text-foreground">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="flex gap-4 items-start">
-              {(previewNormalProduct.images?.[0] || previewNormalProduct.imageUrl) ? (
-                <img
-                  src={previewNormalProduct.images?.[0] || previewNormalProduct.imageUrl}
-                  alt={previewNormalProduct.name}
-                  className="w-24 h-24 rounded-xl object-cover border border-border shrink-0"
-                />
-              ) : (
-                <div className="w-24 h-24 rounded-xl border border-border bg-muted flex items-center justify-center shrink-0">
-                  <Package className="w-7 h-7 text-muted-foreground" />
-                </div>
-              )}
-              <div className="space-y-1 min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <Badge variant="outline" className="text-[10px]">{previewNormalProduct.merchantName}</Badge>
-                  <Badge variant="outline" className="text-[10px]">{previewNormalProduct.category}</Badge>
-                </div>
-                <div className="font-bold text-sm">{previewNormalProduct.name}</div>
-                <div className="text-sm font-mono font-bold text-primary">
-                  {(previewNormalProduct.salePriceKrw ?? previewNormalProduct.priceKrw).toLocaleString()}원
-                  <span className="text-xs text-muted-foreground line-through ml-2 font-normal">
-                    {previewNormalProduct.priceKrw.toLocaleString()}원
-                  </span>
-                </div>
-                <div className="text-xs text-muted-foreground">
-                  재고 {previewNormalProduct.stock}개 · {previewNormalProduct.shippingFee === 0 ? '무료배송' : `배송비 ${previewNormalProduct.shippingFee.toLocaleString()}원`}
-                </div>
-              </div>
-            </div>
-            <div className="p-3 rounded-xl bg-muted/40 border border-border text-xs text-muted-foreground leading-relaxed">
-              {previewNormalProduct.description || '상세 설명이 등록되지 않았습니다.'}
-            </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-border">
-              <Button variant="outline" size="sm" onClick={() => setPreviewNormalProduct(null)}>닫기</Button>
-              <Button
-                size="sm"
-                variant={previewNormalProduct.status === 'ACTIVE' ? 'destructive' : 'default'}
-                onClick={() => {
-                  void toggleNormalProductStatus(previewNormalProduct.id, previewNormalProduct.status)
-                  setPreviewNormalProduct(null)
-                }}
-              >
-                {previewNormalProduct.status === 'ACTIVE' ? '숨김 처리' : '승인 노출'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ProductPreviewModal
+        open={Boolean(previewNormalProduct)}
+        onClose={() => setPreviewNormalProduct(null)}
+        product={
+          previewNormalProduct
+            ? {
+                id: previewNormalProduct.id,
+                title: previewNormalProduct.name,
+                sellerLabel: previewNormalProduct.merchantName,
+                vendorBadge:
+                  previewNormalProduct.vendorCode === 'DOMAEMAE'
+                    ? '도매매'
+                    : previewNormalProduct.vendorCode === 'ONCHANNEL'
+                    ? '온채널'
+                    : previewNormalProduct.isHqDirect
+                    ? '본사직영'
+                    : '입점사',
+                salesTypeLabel: previewNormalProduct.salesType === 'GROUP_BUY' ? '공동구매' : '일반마켓',
+                category: previewNormalProduct.category,
+                price: previewNormalProduct.salePriceKrw ?? previewNormalProduct.priceKrw,
+                originalPrice: previewNormalProduct.priceKrw,
+                supplyPrice: previewNormalProduct.supplyPrice ?? null,
+                stock: previewNormalProduct.stock,
+                shippingFee: previewNormalProduct.shippingFee,
+                images: previewNormalProduct.images?.length
+                  ? previewNormalProduct.images
+                  : previewNormalProduct.imageUrl
+                  ? [previewNormalProduct.imageUrl]
+                  : [],
+                detailHtml: previewNormalProduct.detailHtml || null,
+                description: previewNormalProduct.description,
+                options: previewNormalProduct.options,
+              }
+            : null
+        }
+        actions={
+          previewNormalProduct ? (
+            <Button
+              size="sm"
+              variant={previewNormalProduct.status === 'ACTIVE' ? 'destructive' : 'default'}
+              onClick={() => {
+                void toggleNormalProductStatus(previewNormalProduct.id, previewNormalProduct.status)
+                setPreviewNormalProduct(null)
+              }}
+            >
+              {previewNormalProduct.status === 'ACTIVE' ? '숨김 처리' : '승인 노출'}
+            </Button>
+          ) : null
+        }
+      />
 
       {/* C2C 중고 물품 검수 미리보기 모달 */}
-      {previewC2cProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-card border border-border rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h3 className="text-base font-bold">중고 물품 검수 미리보기</h3>
-              <button type="button" onClick={() => setPreviewC2cProduct(null)} className="text-muted-foreground hover:text-foreground">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="flex gap-4 items-start">
-              {previewC2cProduct.imageUrl ? (
-                <img
-                  src={previewC2cProduct.imageUrl}
-                  alt={previewC2cProduct.title}
-                  className="w-24 h-24 rounded-xl object-cover border border-border shrink-0"
-                />
-              ) : (
-                <div className="w-24 h-24 rounded-xl border border-border bg-muted flex items-center justify-center shrink-0">
-                  <Package className="w-7 h-7 text-muted-foreground" />
-                </div>
-              )}
-              <div className="space-y-1 min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <Badge variant="outline" className="text-[10px]">{previewC2cProduct.category}</Badge>
-                  <Badge variant="outline" className="text-[10px]">{previewC2cProduct.locationName}</Badge>
-                </div>
-                <div className="font-bold text-sm">{previewC2cProduct.title}</div>
-                <div className="text-xs text-muted-foreground">판매자: {previewC2cProduct.sellerName}</div>
-                <div className="text-sm font-mono font-bold text-primary">
-                  {previewC2cProduct.price.toLocaleString()}원
-                </div>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-border">
-              <Button variant="outline" size="sm" onClick={() => setPreviewC2cProduct(null)}>닫기</Button>
-              <Button
-                size="sm"
-                variant={previewC2cProduct.status === 'ACTIVE' ? 'destructive' : 'default'}
-                onClick={() => {
-                  void toggleC2cStatus(previewC2cProduct.id, previewC2cProduct.status)
-                  setPreviewC2cProduct(null)
-                }}
-              >
-                {previewC2cProduct.status === 'ACTIVE' ? '숨김 처리' : '승인 노출'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ProductPreviewModal
+        open={Boolean(previewC2cProduct)}
+        onClose={() => setPreviewC2cProduct(null)}
+        product={
+          previewC2cProduct
+            ? {
+                id: previewC2cProduct.id,
+                title: previewC2cProduct.title,
+                sellerLabel: `판매자: ${previewC2cProduct.sellerName}`,
+                extraMeta: previewC2cProduct.locationName,
+                vendorBadge: 'C2C 중고',
+                category: previewC2cProduct.category,
+                price: previewC2cProduct.price,
+                images: previewC2cProduct.imageUrl ? [previewC2cProduct.imageUrl] : [],
+              }
+            : null
+        }
+        actions={
+          previewC2cProduct ? (
+            <Button
+              size="sm"
+              variant={previewC2cProduct.status === 'ACTIVE' ? 'destructive' : 'default'}
+              onClick={() => {
+                void toggleC2cStatus(previewC2cProduct.id, previewC2cProduct.status)
+                setPreviewC2cProduct(null)
+              }}
+            >
+              {previewC2cProduct.status === 'ACTIVE' ? '숨김 처리' : '승인 노출'}
+            </Button>
+          ) : null
+        }
+      />
     </div>
   )
 }

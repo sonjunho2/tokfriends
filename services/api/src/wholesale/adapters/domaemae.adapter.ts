@@ -335,7 +335,25 @@ export class DomaemaeAdapter implements WholesaleAdapter {
         list.sort((a, b) => b.popularityScore - a.popularityScore);
       }
       return {
-        items: list,
+        items: list.map((item) => ({
+          ...item,
+          images: item.images?.length ? item.images : [item.imageUrl],
+          detailHtml:
+            item.detailHtml ||
+            `<div class="space-y-4">
+              <img src="${item.imageUrl}" alt="${item.name}" />
+              <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <h4 class="font-bold text-slate-900 mb-2">상품 핵심 요약 및 사용 용도</h4>
+                <p class="text-slate-700">${item.description}</p>
+                <ul class="mt-3 space-y-1 text-slate-600 text-xs">
+                  <li>• 도매처 구분: 도매매(DOMAEMAE) 공식 위탁 카탈로그 (${item.vendorProductId})</li>
+                  <li>• 분류: ${item.category} · 배송비: ${item.shippingFee === 0 ? '무료배송' : `${item.shippingFee.toLocaleString()}원`}</li>
+                  <li>• 옵션 구성: ${(item.options || []).map((o) => o.optionName).join(', ') || '단일 상품'}</li>
+                  <li>• 권장 소비자가: ${item.recommendedPrice.toLocaleString()}원 (공급가 ${item.supplyPrice.toLocaleString()}원)</li>
+                </ul>
+              </div>
+            </div>`,
+        })),
         total: list.length,
         page: params.page || 1,
         mode: 'MOCK',

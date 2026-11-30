@@ -3599,7 +3599,9 @@ export interface WholesaleSearchItem {
   shippingFee: number;
   stock: number;
   imageUrl: string;
+  images?: string[];
   description: string;
+  detailHtml?: string;
   popularityScore: number;
   registeredAt: string;
   options: Array<{ optionId: string; optionName: string; extraPrice: number; stock: number }>;

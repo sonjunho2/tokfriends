@@ -42,6 +42,7 @@ import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/components/ui/use-toast'
 import { api } from '@/lib/api'
 import { uploadMultipleImageFiles } from '@/lib/uploadHelper'
+import { ProductPreviewModal } from '@/components/market/ProductPreviewModal'
 
 export interface HqDirectProduct {
   id: string
@@ -1526,85 +1527,40 @@ export default function HqProductsPage() {
       )}
 
       {/* 7. 본사/위탁 상품 상세 미리보기 모달 */}
-      {previewProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-card border border-border rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h4 className="font-bold text-base">상품 상세 미리보기</h4>
-              <button
-                type="button"
-                onClick={() => setPreviewProduct(null)}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="flex gap-4 items-start">
-              <img
-                src={previewProduct.images?.[0] || 'https://images.unsplash.com/photo-1544025162-d76694265947?w=300'}
-                alt={previewProduct.name}
-                className="w-24 h-24 rounded-xl object-cover border border-border shrink-0"
-              />
-              <div className="space-y-1 min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <Badge variant="outline" className="text-[10px]">
-                    {previewProduct.vendorCode === 'DOMAEMAE'
-                      ? '도매매'
-                      : previewProduct.vendorCode === 'ONCHANNEL'
-                      ? '온채널'
-                      : '본사/입점사'}
-                  </Badge>
-                  <Badge variant="outline" className="text-[10px]">
-                    {previewProduct.salesType === 'GROUP_BUY' || previewProduct.planType === 'GROUP_BUY' ? '공동구매' : '일반'}
-                  </Badge>
-                  <Badge variant="outline" className="text-[10px]">{previewProduct.category}</Badge>
-                </div>
-                <div className="font-bold text-sm">{previewProduct.name}</div>
-                <div className="text-xs text-muted-foreground">
-                  재고 {previewProduct.stock.toLocaleString()}개 ·{' '}
-                  {previewProduct.shippingFee === 0 ? '무료배송' : `배송비 ₩${previewProduct.shippingFee.toLocaleString()}`}
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 text-center rounded-xl border border-border bg-muted/40 p-3">
-              <div>
-                <div className="text-[11px] text-muted-foreground">정상가</div>
-                <div className="text-xs font-mono line-through text-muted-foreground mt-0.5">
-                  ₩{previewProduct.priceKrw.toLocaleString()}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] text-muted-foreground">판매가</div>
-                <div className="text-xs font-mono font-bold text-foreground mt-0.5">
-                  ₩{previewProduct.salePriceKrw.toLocaleString()}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] text-muted-foreground">원가 / 마진</div>
-                <div className="text-xs font-mono font-bold text-indigo-600 mt-0.5">
-                  ₩{(previewProduct.supplyPrice ?? previewProduct.costPriceKrw).toLocaleString()} (
-                  {previewProduct.salePriceKrw > 0
-                    ? (
-                        (Math.max(0, previewProduct.salePriceKrw - (previewProduct.supplyPrice ?? previewProduct.costPriceKrw)) /
-                          previewProduct.salePriceKrw) *
-                        100
-                      ).toFixed(1)
-                    : '0'}
-                  %)
-                </div>
-              </div>
-            </div>
-
-            <div className="p-3 rounded-xl bg-muted/40 border border-border text-xs text-muted-foreground leading-relaxed">
-              {previewProduct.description || '상세 설명이 등록되지 않았습니다.'}
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-              <Button variant="outline" size="sm" onClick={() => setPreviewProduct(null)}>
-                닫기
-              </Button>
+      <ProductPreviewModal
+        open={Boolean(previewProduct)}
+        onClose={() => setPreviewProduct(null)}
+        product={
+          previewProduct
+            ? {
+                id: previewProduct.id,
+                title: previewProduct.name,
+                subTitle: previewProduct.subTitle,
+                vendorBadge:
+                  previewProduct.vendorCode === 'DOMAEMAE'
+                    ? '도매매'
+                    : previewProduct.vendorCode === 'ONCHANNEL'
+                    ? '온채널'
+                    : '본사/입점사',
+                salesTypeLabel:
+                  previewProduct.salesType === 'GROUP_BUY' || previewProduct.planType === 'GROUP_BUY'
+                    ? '공동구매'
+                    : '일반마켓',
+                category: previewProduct.category,
+                price: previewProduct.salePriceKrw,
+                originalPrice: previewProduct.priceKrw,
+                supplyPrice: previewProduct.supplyPrice ?? previewProduct.costPriceKrw,
+                stock: previewProduct.stock,
+                shippingFee: previewProduct.shippingFee,
+                images: previewProduct.images,
+                detailImages: previewProduct.detailImages,
+                description: previewProduct.description,
+              }
+            : null
+        }
+        actions={
+          previewProduct ? (
+            <>
               <Link href={`/market/${previewProduct.id}`} target="_blank">
                 <Button size="sm" variant="outline" className="gap-1">
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -1621,10 +1577,10 @@ export default function HqProductsPage() {
               >
                 정보 수정
               </Button>
-            </div>
-          </div>
-        </div>
-      )}
+            </>
+          ) : null
+        }
+      />
     </div>
   )
 }

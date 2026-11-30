@@ -27,6 +27,7 @@ import { useToast } from '@/components/ui/use-toast'
 import { SellerNav } from '../SellerNav'
 import { api } from '@/lib/api'
 import { resolveSellerMerchant } from '../sellerContext'
+import { ProductPreviewModal } from '@/components/market/ProductPreviewModal'
 
 interface ProductItem {
   id: string
@@ -699,56 +700,42 @@ export default function SellerProductsPage() {
         </div>
       )}
       {/* 입점사 상품 미리보기 모달 */}
-      {previewProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-card border border-border rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h3 className="text-base font-bold">입점사 상품 상세 미리보기</h3>
-              <button type="button" onClick={() => setPreviewProduct(null)} className="text-muted-foreground hover:text-foreground">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="flex gap-4 items-start">
-              <img
-                src={previewProduct.images?.[0] || 'https://images.unsplash.com/photo-1544025162-d76694265947?w=300'}
-                alt={previewProduct.name}
-                className="w-24 h-24 rounded-xl object-cover border border-border shrink-0"
-              />
-              <div className="space-y-1 min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <Badge variant="outline" className="text-[11px]">{previewProduct.category}</Badge>
-                  <Badge variant="outline" className="text-[11px]">
-                    {previewProduct.salesType === 'GROUP_BUY' ? '공동구매' : '일반마켓'}
-                  </Badge>
-                </div>
-                <div className="font-bold text-sm">{previewProduct.name}</div>
-                <div className="text-sm font-mono font-bold text-primary">
-                  {(previewProduct.salePriceKrw ?? previewProduct.priceKrw).toLocaleString()}원
-                  {previewProduct.salePriceKrw && previewProduct.salePriceKrw < previewProduct.priceKrw && (
-                    <span className="text-xs text-muted-foreground line-through ml-2 font-normal">
-                      {previewProduct.priceKrw.toLocaleString()}원
-                    </span>
-                  )}
-                </div>
-                <div className="text-xs text-muted-foreground">
-                  재고 {previewProduct.stock}개 · {previewProduct.shippingFee === 0 ? '무료배송' : `배송비 ${previewProduct.shippingFee.toLocaleString()}원`}
-                </div>
-              </div>
-            </div>
-            <div className="p-3 rounded-xl bg-muted/40 border border-border text-xs text-muted-foreground leading-relaxed">
-              {previewProduct.description || '상세 설명이 등록되지 않았습니다.'}
-            </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-border">
+      <ProductPreviewModal
+        open={Boolean(previewProduct)}
+        onClose={() => setPreviewProduct(null)}
+        product={
+          previewProduct
+            ? {
+                id: previewProduct.id,
+                title: previewProduct.name,
+                vendorBadge: '입점사 상품',
+                salesTypeLabel: previewProduct.salesType === 'GROUP_BUY' ? '공동구매' : '일반마켓',
+                category: previewProduct.category,
+                price: previewProduct.salePriceKrw ?? previewProduct.priceKrw,
+                originalPrice: previewProduct.priceKrw,
+                stock: previewProduct.stock,
+                shippingFee: previewProduct.shippingFee,
+                images: previewProduct.images,
+                detailHtml: (previewProduct as any).detailHtml || null,
+                detailImages: (previewProduct as any).detailImages || [],
+                description: previewProduct.description,
+                options: previewProduct.options,
+              }
+            : null
+        }
+        actions={
+          previewProduct ? (
+            <>
               <Link href={`/market/${previewProduct.id}`} target="_blank">
                 <Button type="button" variant="outline" size="sm">고객 상세페이지 보기</Button>
               </Link>
               <Link href={`/seller/products/new?edit=${previewProduct.id}`}>
                 <Button type="button" size="sm">상품 수정하기</Button>
               </Link>
-            </div>
-          </div>
-        </div>
-      )}
+            </>
+          ) : null
+        }
+      />
     </div>
   )
 }

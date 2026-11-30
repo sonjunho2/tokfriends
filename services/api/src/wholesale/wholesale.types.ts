@@ -28,7 +28,9 @@ export interface WholesaleSearchItem {
   shippingFee: number;
   stock: number;
   imageUrl: string;
+  images?: string[];
   description: string;
+  detailHtml?: string;
   popularityScore: number;
   registeredAt: string;
   options: WholesaleProductOption[];
