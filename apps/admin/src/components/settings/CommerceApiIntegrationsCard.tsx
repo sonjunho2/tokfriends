@@ -74,11 +74,13 @@ export function CommerceApiIntegrationsCard() {
     tokenKey: string
     userId: string
     mode: 'MOCK' | 'LIVE'
+    lowBalanceThreshold: number
   }>({
     authKey: '',
     tokenKey: '',
     userId: '',
     mode: 'MOCK',
+    lowBalanceThreshold: 100000,
   })
   const [giftishowBizMoney, setGiftishowBizMoney] = useState<number | null>(null)
   const [savingGiftishow, setSavingGiftishow] = useState(false)
@@ -114,6 +116,7 @@ export function CommerceApiIntegrationsCard() {
           tokenKey: gsConfig.tokenKeyMasked || '',
           userId: gsConfig.userId || '',
           mode: gsConfig.mode || 'MOCK',
+          lowBalanceThreshold: gsConfig.lowBalanceThreshold ?? 100000,
         })
       }
     } catch {
@@ -186,6 +189,7 @@ export function CommerceApiIntegrationsCard() {
         tokenKey: giftishowDraft.tokenKey,
         userId: giftishowDraft.userId,
         mode: giftishowDraft.mode,
+        lowBalanceThreshold: giftishowDraft.lowBalanceThreshold,
       })
       setGiftishowConfig(updated)
       setGiftishowDraft({
@@ -193,6 +197,7 @@ export function CommerceApiIntegrationsCard() {
         tokenKey: updated.tokenKeyMasked || '',
         userId: updated.userId || '',
         mode: updated.mode,
+        lowBalanceThreshold: updated.lowBalanceThreshold ?? 100000,
       })
       toast({
         title: '기프티쇼 비즈 설정 저장',
@@ -485,7 +490,7 @@ export function CommerceApiIntegrationsCard() {
           </div>
         </CardHeader>
         <CardContent className="pt-4 space-y-4">
-          <div className="grid gap-3 md:grid-cols-4">
+          <div className="grid gap-3 md:grid-cols-5">
             <div>
               <Label className="text-xs font-semibold text-slate-700">운영 모드</Label>
               <Select
@@ -530,6 +535,21 @@ export function CommerceApiIntegrationsCard() {
                 value={giftishowDraft.tokenKey}
                 onChange={(e) => setGiftishowDraft((prev) => ({ ...prev, tokenKey: e.target.value }))}
                 placeholder="custom_auth_token 입력"
+                className="mt-1 h-8 text-xs font-mono bg-slate-50 border-slate-200"
+              />
+            </div>
+
+            <div>
+              <Label className="text-xs font-semibold text-slate-700">예치금 부족 알림 기준 금액(원)</Label>
+              <Input
+                type="number"
+                min={0}
+                step={10000}
+                value={giftishowDraft.lowBalanceThreshold}
+                onChange={(e) =>
+                  setGiftishowDraft((prev) => ({ ...prev, lowBalanceThreshold: Number(e.target.value) }))
+                }
+                placeholder="100000"
                 className="mt-1 h-8 text-xs font-mono bg-slate-50 border-slate-200"
               />
             </div>

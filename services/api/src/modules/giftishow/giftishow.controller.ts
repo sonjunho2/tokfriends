@@ -60,6 +60,7 @@ export class GiftishowController {
       tokenKey?: string;
       userId?: string;
       mode?: 'MOCK' | 'LIVE';
+      lowBalanceThreshold?: number;
     },
   ) {
     return this.giftishow.updateAdminConfig(body);

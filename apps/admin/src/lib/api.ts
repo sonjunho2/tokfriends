@@ -3841,7 +3841,13 @@ export async function updateAdminGiftishowProduct(
   return res.data;
 }
 
-export async function getAdminGiftishowBizMoney(): Promise<{ ok: boolean; mode: 'MOCK' | 'LIVE'; bizMoneyBalance: number }> {
+export async function getAdminGiftishowBizMoney(): Promise<{
+  ok: boolean;
+  mode: 'MOCK' | 'LIVE';
+  bizMoneyBalance: number;
+  lowBalanceThreshold?: number;
+  isLowBalance?: boolean;
+}> {
   const res = await api.get('/admin/giftishow/bizmoney');
   return res.data;
 }
@@ -3865,6 +3871,7 @@ export interface GiftishowConfigItem {
   authKeyMasked: string;
   hasTokenKey: boolean;
   tokenKeyMasked: string;
+  lowBalanceThreshold: number;
   source: 'DB' | 'ENV' | 'NONE';
 }
 
@@ -3878,6 +3885,7 @@ export async function updateAdminGiftishowConfig(payload: {
   tokenKey?: string;
   userId?: string;
   mode?: 'MOCK' | 'LIVE';
+  lowBalanceThreshold?: number;
 }): Promise<GiftishowConfigItem> {
   const res = await api.put('/admin/giftishow/config', payload);
   return res.data;

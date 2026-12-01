@@ -11,6 +11,7 @@ const GIFTISHOW_SETTING_IDS = {
   TOKEN_KEY: 'giftishow_token_key',
   USER_ID: 'giftishow_user_id',
   MODE: 'giftishow_mode',
+  LOW_BALANCE_THRESHOLD: 'giftishow_low_balance_threshold',
 } as const;
 
 const INITIAL_GIFTISHOW_CATALOG = [
@@ -104,6 +105,7 @@ const INITIAL_GIFTISHOW_CATALOG = [
 export class GiftishowService implements OnModuleInit {
   private readonly logger = new Logger(GiftishowService.name);
   private mockBizMoney = 1500000;
+  private lastLowBalanceAlertDate: string | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -150,12 +152,20 @@ export class GiftishowService implements OnModuleInit {
     const dbTokenKey = this.safeDecrypt(rowMap.get(GIFTISHOW_SETTING_IDS.TOKEN_KEY), GIFTISHOW_SETTING_IDS.TOKEN_KEY);
     const dbUserId = this.safeDecrypt(rowMap.get(GIFTISHOW_SETTING_IDS.USER_ID), GIFTISHOW_SETTING_IDS.USER_ID);
     const dbModeRaw = this.safeDecrypt(rowMap.get(GIFTISHOW_SETTING_IDS.MODE), GIFTISHOW_SETTING_IDS.MODE);
+    const dbThresholdRaw = this.safeDecrypt(
+      rowMap.get(GIFTISHOW_SETTING_IDS.LOW_BALANCE_THRESHOLD),
+      GIFTISHOW_SETTING_IDS.LOW_BALANCE_THRESHOLD,
+    );
+    const lowBalanceThreshold = Math.max(
+      0,
+      Number(dbThresholdRaw || process.env.GIFTISHOW_LOW_BALANCE_THRESHOLD || 100000),
+    );
 
     const authKey = dbAuthKey || process.env.GIFTISHOW_AUTH_CODE || '';
     const tokenKey = dbTokenKey || process.env.GIFTISHOW_AUTH_TOKEN || '';
     const userId = dbUserId || process.env.GIFTISHOW_USER_ID || '';
 
-    const hasDbValues = Boolean(dbAuthKey || dbTokenKey || dbUserId || dbModeRaw);
+    const hasDbValues = Boolean(dbAuthKey || dbTokenKey || dbUserId || dbModeRaw || dbThresholdRaw);
     const configuredMode: 'MOCK' | 'LIVE' =
       dbModeRaw === 'LIVE' || (!dbModeRaw && Boolean(process.env.GIFTISHOW_AUTH_CODE && process.env.GIFTISHOW_AUTH_TOKEN))
         ? 'LIVE'
@@ -170,6 +180,7 @@ export class GiftishowService implements OnModuleInit {
       userId,
       configuredMode,
       effectiveMode,
+      lowBalanceThreshold,
       source: hasDbValues ? 'DB' : authKey || tokenKey ? 'ENV' : 'NONE',
     };
   }
@@ -185,6 +196,7 @@ export class GiftishowService implements OnModuleInit {
       authKeyMasked: this.maskSecret(cfg.authKey),
       hasTokenKey: Boolean(cfg.tokenKey),
       tokenKeyMasked: this.maskSecret(cfg.tokenKey),
+      lowBalanceThreshold: cfg.lowBalanceThreshold,
       source: cfg.source,
     };
   }
@@ -194,6 +206,7 @@ export class GiftishowService implements OnModuleInit {
     tokenKey?: string;
     userId?: string;
     mode?: 'MOCK' | 'LIVE';
+    lowBalanceThreshold?: number;
   }) {
     const upsertSetting = async (id: string, label: string, plainValue: string) => {
       const encryptedValue = encryptAdminSettingValue(plainValue, id);
@@ -216,8 +229,45 @@ export class GiftishowService implements OnModuleInit {
     if (body.mode === 'MOCK' || body.mode === 'LIVE') {
       await upsertSetting(GIFTISHOW_SETTING_IDS.MODE, '기프티쇼 비즈 운영 모드', body.mode);
     }
+    if (body.lowBalanceThreshold !== undefined && Number.isFinite(Number(body.lowBalanceThreshold))) {
+      const threshold = Math.max(0, Math.floor(Number(body.lowBalanceThreshold)));
+      await upsertSetting(
+        GIFTISHOW_SETTING_IDS.LOW_BALANCE_THRESHOLD,
+        '기프티쇼 비즈머니 최소 임계치(원)',
+        String(threshold),
+      );
+    }
 
     return this.getAdminConfig();
+  }
+
+  private async notifyLowBizMoneyIfNeeded(balance: number, threshold: number, urgent = false) {
+    if (!urgent && balance >= threshold) return;
+    const todayStr = this.honeyWallet.getKstDateString();
+    if (!urgent && this.lastLowBalanceAlertDate === todayStr) return;
+
+    this.lastLowBalanceAlertDate = todayStr;
+    const msg = urgent
+      ? `[긴급] 기프티쇼 비즈머니 잔액 부족으로 쿠폰 발송이 차단되었습니다. (현재: ₩${balance.toLocaleString()}, 기준: ₩${threshold.toLocaleString()})`
+      : `[경고] 기프티쇼 비즈머니 잔액이 임계치 미만입니다. (현재: ₩${balance.toLocaleString()} < 기준: ₩${threshold.toLocaleString()})`;
+    this.logger.warn(msg);
+
+    try {
+      const adminUser = await this.prisma.user.findFirst({
+        where: { role: { in: ['SUPER_ADMIN', 'admin', 'ADMIN'] } },
+        select: { id: true },
+      });
+      if (adminUser) {
+        await this.prisma.auditLog.create({
+          data: {
+            actorId: adminUser.id,
+            target: 'giftishow:bizmoney',
+            action: urgent ? 'GIFTISHOW_BIZMONEY_DEPLETED_URGENT' : 'GIFTISHOW_BIZMONEY_LOW',
+            notes: msg,
+          },
+        });
+      }
+    } catch {}
   }
 
   async testConnection() {
@@ -366,24 +416,32 @@ export class GiftishowService implements OnModuleInit {
 
   async getBizMoneyBalance() {
     const cfg = await this.getResolvedConfig();
+    let balance = this.mockBizMoney;
+    let mode: 'MOCK' | 'LIVE' = cfg.effectiveMode;
+    let checkedAt = new Date().toISOString();
+
     if (cfg.effectiveMode === 'LIVE') {
       const liveTest = await this.testConnection();
       if (liveTest.ok) {
-        return {
-          ok: true,
-          mode: 'LIVE' as const,
-          bizMoneyBalance: liveTest.bizMoneyBalance,
-          currency: 'KRW',
-          checkedAt: liveTest.checkedAt,
-        };
+        balance = liveTest.bizMoneyBalance;
+        mode = 'LIVE';
+        checkedAt = liveTest.checkedAt;
       }
     }
+
+    const isLowBalance = balance < cfg.lowBalanceThreshold;
+    if (isLowBalance) {
+      await this.notifyLowBizMoneyIfNeeded(balance, cfg.lowBalanceThreshold, false);
+    }
+
     return {
       ok: true,
-      mode: cfg.effectiveMode,
-      bizMoneyBalance: this.mockBizMoney,
+      mode,
+      bizMoneyBalance: balance,
+      lowBalanceThreshold: cfg.lowBalanceThreshold,
+      isLowBalance,
       currency: 'KRW',
-      checkedAt: new Date().toISOString(),
+      checkedAt,
     };
   }
 
@@ -408,6 +466,17 @@ export class GiftishowService implements OnModuleInit {
     });
     if (!product || !product.isVisible) {
       throw new NotFoundException('현재 교환 가능한 기프티콘 상품이 아닙니다.');
+    }
+
+    // 비즈머니 예치금 부족 방어 (실제 원가보다 부족 시 사용자에게 일시 품절 안내 + 즉시 관리자 긴급 알림)
+    const bizMoneyInfo = await this.getBizMoneyBalance();
+    if (bizMoneyInfo.bizMoneyBalance < product.realPrice) {
+      await this.notifyLowBizMoneyIfNeeded(
+        bizMoneyInfo.bizMoneyBalance,
+        bizMoneyInfo.lowBalanceThreshold,
+        true,
+      );
+      throw new BadRequestException('일시 품절(점검 중) 상품입니다. 잠시 후 다시 이용해 주세요.');
     }
 
     const trId = `MCGS_${Date.now()}_${Math.random().toString(36).slice(2, 7).toUpperCase()}`;

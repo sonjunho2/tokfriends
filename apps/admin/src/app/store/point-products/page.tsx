@@ -34,6 +34,7 @@ export default function PointProductsPage() {
   const [products, setProducts] = useState<GiftishowProductItem[]>([])
   const [orders, setOrders] = useState<GiftishowOrderItem[]>([])
   const [bizMoney, setBizMoney] = useState(0)
+  const [isLowBizMoney, setIsLowBizMoney] = useState(false)
   const [mode, setMode] = useState<'MOCK' | 'LIVE'>('MOCK')
   const [loading, setLoading] = useState(false)
   const [syncing, setSyncing] = useState(false)
@@ -49,6 +50,7 @@ export default function PointProductsPage() {
       setProducts(prodRes.items || [])
       setMode(prodRes.mode || bizRes.mode || 'MOCK')
       setBizMoney(bizRes.bizMoneyBalance ?? 0)
+      setIsLowBizMoney(Boolean(bizRes.isLowBalance))
       setOrders(ordRes.items || [])
     } catch {
       // ignore initial error
@@ -142,10 +144,19 @@ export default function PointProductsPage() {
                 </CardDescription>
               </div>
               <div className="flex items-center gap-2">
-                <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs">
-                  <Wallet className="w-3.5 h-3.5 text-emerald-600" />
+                <div
+                  className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs ${
+                    isLowBizMoney ? 'border-rose-300 bg-rose-50' : 'border-slate-200 bg-slate-50'
+                  }`}
+                >
+                  <Wallet className={`w-3.5 h-3.5 ${isLowBizMoney ? 'text-rose-600' : 'text-emerald-600'}`} />
                   <span className="text-slate-600">비즈머니 예치금:</span>
                   <span className="font-bold text-slate-900 font-mono">₩{bizMoney.toLocaleString()}</span>
+                  {isLowBizMoney && (
+                    <Badge className="bg-rose-600 text-white text-[10px] font-bold px-1.5 py-0 border-none">
+                      비즈머니 충전 필요
+                    </Badge>
+                  )}
                 </div>
                 <Button variant="outline" size="sm" onClick={loadGiftishow} disabled={loading} className="h-8 text-xs">
                   <RefreshCcw className={`w-3.5 h-3.5 mr-1 ${loading ? 'animate-spin' : ''}`} />

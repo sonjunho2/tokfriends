@@ -8,6 +8,7 @@ import {
   Check,
   Coins,
   Copy,
+  ExternalLink,
   Gift,
   Lock,
   Share2,
@@ -456,10 +457,24 @@ export default function WebRewardsPage() {
         }}
       >
         <DialogContent className="max-w-3xl h-[80vh] flex flex-col p-0 overflow-hidden bg-white">
-          <DialogHeader className="px-5 py-3 border-b border-slate-200">
-            <DialogTitle className="text-sm font-bold text-slate-900">
+          <DialogHeader className="px-5 py-3 border-b border-slate-200 flex flex-row items-center justify-between gap-2 pr-10">
+            <DialogTitle className="text-sm font-bold text-slate-900 truncate">
               {activeOfferwall?.displayName}
             </DialogTitle>
+            {activeOfferwall?.webviewUrl && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 text-[11px] font-semibold border-slate-200 shrink-0"
+                onClick={() =>
+                  window.open(activeOfferwall.webviewUrl, '_blank', 'noopener,noreferrer')
+                }
+              >
+                <ExternalLink className="w-3 h-3 mr-1" />
+                화면이 보이지 않나요? 새 창으로 열기
+              </Button>
+            )}
           </DialogHeader>
           {activeOfferwall && (
             <iframe

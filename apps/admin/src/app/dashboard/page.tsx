@@ -19,7 +19,7 @@ import {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { getDashboardMetrics, getWholesaleAnalytics, type WholesaleAnalyticsResponse } from '@/lib/api'
+import { getAdminGiftishowBizMoney, getDashboardMetrics, getWholesaleAnalytics, type WholesaleAnalyticsResponse } from '@/lib/api'
 import {
   Smartphone,
   Download,
@@ -123,18 +123,23 @@ const AI_STAFF_STATUS = [
 export default function DashboardPage() {
   const [kpis, setKpis] = useState<KpiMetric[]>(DEFAULT_KPIS)
   const [wholesaleAnalytics, setWholesaleAnalytics] = useState<WholesaleAnalyticsResponse | null>(null)
+  const [bizMoneyAlert, setBizMoneyAlert] = useState<{ balance: number; isLow: boolean } | null>(null)
   const [isLoading, setIsLoading] = useState(false)
 
   useEffect(() => {
     async function loadMetrics() {
       setIsLoading(true)
       try {
-        const [metrics, analytics] = await Promise.all([
+        const [metrics, analytics, bizRes] = await Promise.all([
           getDashboardMetrics(),
           getWholesaleAnalytics().catch(() => null),
+          getAdminGiftishowBizMoney().catch(() => null),
         ])
         if (analytics) {
           setWholesaleAnalytics(analytics)
+        }
+        if (bizRes) {
+          setBizMoneyAlert({ balance: bizRes.bizMoneyBalance ?? 0, isLow: Boolean(bizRes.isLowBalance) })
         }
         if (metrics) {
           setKpis([
@@ -393,6 +398,13 @@ export default function DashboardPage() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {bizMoneyAlert?.isLow && (
+              <Link href="/store/point-products">
+                <Badge className="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-2.5 py-1 border-none cursor-pointer">
+                  비즈머니 충전 필요 (₩{bizMoneyAlert.balance.toLocaleString()})
+                </Badge>
+              </Link>
+            )}
             <Button
               asChild
               variant="outline"
