@@ -5278,6 +5278,22 @@ export default function CustomerWebStorefrontPage() {
                   <User className={`h-4 w-4 ${activeTab === 'MY' ? 'text-purple-600' : 'text-slate-500'}`} />
                   <span>마이모꼬</span>
                 </button>
+
+                {/* 6. 무료 꿀떡 이벤트 & 기프티콘 교환소 */}
+                <Link
+                  href="/web/rewards"
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-600 hover:text-[#FF3B6B] hover:bg-white/80 transition-all"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-[#FF3B6B]" />
+                  <span>무료꿀떡</span>
+                </Link>
+                <Link
+                  href="/web/giftishow"
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-600 hover:text-[#FF3B6B] hover:bg-white/80 transition-all"
+                >
+                  <Gift className="h-3.5 w-3.5 text-amber-500" />
+                  <span>기프티콘</span>
+                </Link>
               </nav>
             </div>
 
@@ -7581,6 +7597,20 @@ export default function CustomerWebStorefrontPage() {
                       <Coins className="h-4 w-4 mr-1.5" />
                       꿀떡 무료 충전
                     </Button>
+                    <Button
+                      asChild
+                      variant="outline"
+                      className="bg-white/15 hover:bg-white/25 text-white border-white/25 font-bold text-xs h-10 px-3.5 rounded-xl"
+                    >
+                      <Link href="/web/rewards">출석·초대 이벤트</Link>
+                    </Button>
+                    <Button
+                      asChild
+                      variant="outline"
+                      className="bg-white/15 hover:bg-white/25 text-white border-white/25 font-bold text-xs h-10 px-3.5 rounded-xl"
+                    >
+                      <Link href="/web/giftishow">기프티콘 교환소</Link>
+                    </Button>
                   </div>
                 </div>
 
@@ -9129,6 +9159,30 @@ export default function CustomerWebStorefrontPage() {
                     <Play className="h-3 w-3 mr-1 fill-indigo-700" />
                     충전
                   </Button>
+                </div>
+
+                {/* 웹 무료 꿀떡 이벤트 & 기프티콘 교환소 바로가기 */}
+                <div className="grid grid-cols-2 gap-3">
+                  <Link
+                    href="/web/rewards"
+                    className="rounded-2xl border border-slate-200 bg-white p-3.5 hover:border-[#FF3B6B]/60 transition-all flex items-center justify-between"
+                  >
+                    <div>
+                      <div className="text-xs font-extrabold text-slate-900">출석·친구초대 이벤트</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">무료 꿀떡 적립 및 현황</div>
+                    </div>
+                    <Sparkles className="h-4 w-4 text-[#FF3B6B] shrink-0" />
+                  </Link>
+                  <Link
+                    href="/web/giftishow"
+                    className="rounded-2xl border border-slate-200 bg-white p-3.5 hover:border-[#FF3B6B]/60 transition-all flex items-center justify-between"
+                  >
+                    <div>
+                      <div className="text-xs font-extrabold text-slate-900">기프티콘 교환소</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">무료 꿀떡 전용 쿠폰 교환</div>
+                    </div>
+                    <Gift className="h-4 w-4 text-amber-500 shrink-0" />
+                  </Link>
                 </div>
 
 

@@ -3894,6 +3894,91 @@ export async function testAdminGiftishowConfig(): Promise<{
   return res.data;
 }
 
+// ==========================================
+// 일반 사용자 웹(/web) 리워드 이벤트 & 기프티콘 교환소 API
+// ==========================================
+export interface WebRewardsStatus {
+  attendance: {
+    checkedInToday: boolean;
+    rewardPoints: number;
+  };
+  adReward: {
+    todayWatchCount: number;
+    dailyLimit: number;
+    rewardPoints: number;
+    canWatch: boolean;
+  };
+  referral: {
+    referralCode: string;
+    rewardPoints: number;
+    ciVerified: boolean;
+  };
+  policies: {
+    freeHoneyExpiryDays: number;
+    dailyFreeGiftLimit: number;
+  };
+  balance: number;
+  freeHoneyBalance: number;
+  paidHoneyBalance: number;
+  expiringSoonAmount: number;
+}
+
+export async function getWebRewardsStatus(): Promise<WebRewardsStatus> {
+  const res = await api.get('/store/rewards/status');
+  return res.data?.data || res.data;
+}
+
+export async function claimWebAttendanceReward(): Promise<{
+  ok: boolean;
+  rewardPoints: number;
+  balance: number;
+  freeHoneyBalance: number;
+  message: string;
+}> {
+  const res = await api.post('/store/rewards/attendance', {});
+  return res.data;
+}
+
+export async function verifyWebCiAndReferral(payload: {
+  referralCode?: string;
+  identityCi?: string;
+}): Promise<{
+  ok: boolean;
+  ciVerified: boolean;
+  referralRewarded: boolean;
+  rewardPoints?: number;
+  message: string;
+}> {
+  const res = await api.post('/store/rewards/referral/verify-ci', payload);
+  return res.data;
+}
+
+export async function getWebGiftishowProducts(category?: string): Promise<GiftishowProductItem[]> {
+  const res = await api.get('/store/giftishow/products', {
+    params: category && category !== 'ALL' ? { category } : {},
+  });
+  return res.data?.items || [];
+}
+
+export async function exchangeWebGiftishowCoupon(payload: {
+  goodsCode: string;
+  phoneNumber: string;
+  agreedNonRefund: boolean;
+}): Promise<{
+  ok: boolean;
+  order: GiftishowOrderItem;
+  message: string;
+}> {
+  const res = await api.post('/store/giftishow/exchange', payload);
+  return res.data;
+}
+
+export async function getWebMyGiftishowOrders(): Promise<GiftishowOrderItem[]> {
+  const res = await api.get('/store/giftishow/orders/me');
+  return res.data?.items || [];
+}
+
+
 export type PartnerStatusType = 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export interface AdminPartnerItem {
