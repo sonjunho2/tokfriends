@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
 import {
   BadgeDollarSign,
   CalendarCheck,
@@ -8,6 +9,7 @@ import {
   Coins,
   CreditCard,
   Edit2,
+  ExternalLink,
   Gift,
   History,
   Image as ImageIcon,
@@ -52,7 +54,6 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { OfferwallPartnersPanel } from '@/components/ads/OfferwallPartnersPanel'
 import { useToast } from '@/components/ui/use-toast'
 import {
   createAdminAd,
@@ -539,11 +540,16 @@ export default function AdsRewardsPage() {
             <History className="h-4 w-4" />
             리워드 지급 로그
           </TabsTrigger>
-          <TabsTrigger value="offerwalls" className="flex items-center gap-1.5 font-semibold text-indigo-700">
-            <Layers className="h-4 w-4" />
-            오퍼월 제휴 매체 관리
-          </TabsTrigger>
         </TabsList>
+        <div className="flex justify-end">
+          <Link
+            href="/settings#offerwall-api"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700 hover:text-indigo-900 hover:underline"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            오퍼월 제휴 API 설정 (시스템 설정)
+          </Link>
+        </div>
 
         {/* Tab 1: Policies */}
         <TabsContent value="policies" className="space-y-4">
@@ -947,11 +953,6 @@ export default function AdsRewardsPage() {
               )}
             </CardContent>
           </Card>
-        </TabsContent>
-
-        {/* Tab 5: Multi-Offerwall Partner Management */}
-        <TabsContent value="offerwalls">
-          <OfferwallPartnersPanel />
         </TabsContent>
       </Tabs>
 

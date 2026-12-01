@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { CommerceApiIntegrationsCard } from '@/components/settings/CommerceApiIntegrationsCard'
+import { OfferwallPartnersPanel } from '@/components/ads/OfferwallPartnersPanel'
 import {
   Flag,
   LayoutGrid,
@@ -1407,6 +1408,9 @@ export default function SettingsPage() {
           <CardContent className="space-y-6">
             {/* 0. 커머스 · 기프티쇼 외부 API 연동 (도매매 · 온채널 · 기프티쇼 비즈) */}
             <CommerceApiIntegrationsCard />
+
+            {/* 0-2. 멀티 오퍼월 제휴 매체 관리 (핀크럭스 · 애드포러스 · 애드팝콘 · 버즈빌) */}
+            <OfferwallPartnersPanel />
 
             {/* 1. 소셜 로그인 연동 */}
             <div className="rounded-xl border bg-card p-5 space-y-4">

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { CheckCircle2, Layers, Loader2, Play, RefreshCcw } from 'lucide-react'
+import { CheckCircle2, ExternalLink, Layers, Loader2, Play, RefreshCcw } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -15,6 +15,13 @@ import {
   updateAdminOfferwall,
   type AdminOfferwallItem,
 } from '@/lib/api'
+
+const OFFERWALL_SHORTCUTS: Record<string, { label: string; url: string }> = {
+  PINCRUX: { label: '핀크럭스 콘솔', url: 'https://www.pincrux.com' },
+  ADFORUS: { label: '애드포러스(그린피)', url: 'https://www.adforus.com' },
+  ADPOPCORN: { label: '애드팝콘 콘솔', url: 'https://www.adpopcorn.com' },
+  BUZZVIL: { label: '버즈빌 파트너스', url: 'https://www.buzzvil.com' },
+}
 
 export function OfferwallPartnersPanel() {
   const { toast } = useToast()
@@ -103,7 +110,7 @@ export function OfferwallPartnersPanel() {
   }
 
   return (
-    <div className="space-y-4">
+    <div id="offerwall-api" className="space-y-4">
       <Card className="border-slate-200 bg-white">
         <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -117,10 +124,27 @@ export function OfferwallPartnersPanel() {
               </CardDescription>
             </div>
           </div>
-          <Button variant="outline" size="sm" onClick={loadOfferwalls} disabled={loading} className="h-8 text-xs">
-            <RefreshCcw className={`w-3.5 h-3.5 mr-1 ${loading ? 'animate-spin' : ''}`} />
-            새로고침
-          </Button>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <a href="https://www.pincrux.com" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+              핀크럭스 <ExternalLink className="h-3 w-3" />
+            </a>
+            <span className="text-muted-foreground">·</span>
+            <a href="https://www.adforus.com" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+              애드포러스 <ExternalLink className="h-3 w-3" />
+            </a>
+            <span className="text-muted-foreground">·</span>
+            <a href="https://www.adpopcorn.com" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+              애드팝콘 <ExternalLink className="h-3 w-3" />
+            </a>
+            <span className="text-muted-foreground">·</span>
+            <a href="https://www.buzzvil.com" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+              버즈빌 <ExternalLink className="h-3 w-3" />
+            </a>
+            <Button variant="outline" size="sm" onClick={loadOfferwalls} disabled={loading} className="h-8 text-xs ml-2">
+              <RefreshCcw className={`w-3.5 h-3.5 mr-1 ${loading ? 'animate-spin' : ''}`} />
+              새로고침
+            </Button>
+          </div>
         </CardHeader>
       </Card>
 
@@ -148,8 +172,18 @@ export function OfferwallPartnersPanel() {
                         {draft.isEnabled ? '활성 (ON)' : '비활성 (심사안전 OFF)'}
                       </Badge>
                     </CardTitle>
-                    <CardDescription className="text-xs text-slate-500 mt-0.5">
-                      Postback URL: <span className="font-mono">/v1/ads/ssv/offerwall/{item.providerCode}</span>
+                    <CardDescription className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-2">
+                      <span>Postback URL: <span className="font-mono">/v1/ads/ssv/offerwall/{item.providerCode}</span></span>
+                      {OFFERWALL_SHORTCUTS[item.providerCode] && (
+                        <a
+                          href={OFFERWALL_SHORTCUTS[item.providerCode].url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-0.5 text-primary hover:underline font-medium"
+                        >
+                          {OFFERWALL_SHORTCUTS[item.providerCode].label} <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
                     </CardDescription>
                   </div>
                   <div className="flex items-center gap-2">
