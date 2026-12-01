@@ -131,7 +131,7 @@ export default function PointProductsPage() {
                     {mode === 'LIVE' ? 'LIVE 연동됨' : 'MOCK 모드'}
                   </Badge>
                   <Button asChild variant="outline" size="sm" className="h-7 text-[11px] px-2.5 border-slate-200">
-                    <Link href="/api-manager">
+                    <Link href="/settings#commerce-api">
                       <KeyRound className="w-3 h-3 mr-1" />
                       API 키 설정
                     </Link>

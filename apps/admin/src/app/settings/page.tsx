@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
+import { CommerceApiIntegrationsCard } from '@/components/settings/CommerceApiIntegrationsCard'
 import {
   Flag,
   LayoutGrid,
@@ -1404,6 +1405,9 @@ export default function SettingsPage() {
             </div>
           </CardHeader>
           <CardContent className="space-y-6">
+            {/* 0. 커머스 · 기프티쇼 외부 API 연동 (도매매 · 온채널 · 기프티쇼 비즈) */}
+            <CommerceApiIntegrationsCard />
+
             {/* 1. 소셜 로그인 연동 */}
             <div className="rounded-xl border bg-card p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">

@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import {
   Activity,
@@ -662,17 +663,13 @@ export default function ApiManagerPage() {
           실시간 인바운드 호출 감사 로그
         </button>
 
-        <button
-          onClick={() => setActiveTab('wholesale')}
-          className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-all ${
-            activeTab === 'wholesale'
-              ? 'border-slate-900 text-slate-900 font-semibold bg-slate-100/70'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
-          }`}
+        <Link
+          href="/settings#commerce-api"
+          className="ml-auto flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-indigo-700 hover:text-indigo-900 hover:underline"
         >
-          <Layers className="w-4 h-4" />
-          B2B 도매처 API 연동 (도매매 / 온채널)
-        </button>
+          <ExternalLink className="w-3.5 h-3.5" />
+          외부 API 키 설정 (시스템 설정)
+        </Link>
       </div>
 
       {/* 5. Tab 1: API 엔드포인트 & Rate Limit 제어 */}
