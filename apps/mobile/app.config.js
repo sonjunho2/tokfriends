@@ -41,6 +41,7 @@ module.exports = ({ config }) => {
     android: {
       ...(resolvedConfig.android ?? {}),
       package: 'com.mocco.app',
+      usesCleartextTraffic: true,
       adaptiveIcon: {
         foregroundImage: './assets/mocco-text-icon.png',
         backgroundColor: '#FFFFFF',

@@ -836,6 +836,20 @@ export class WholesaleService implements OnModuleInit {
         shippingAddress: o.shippingAddress || '서울특별시 강남구 테헤란로 123',
       }));
 
+      // 예치금 잔액 부족 사전 방어
+      const configRow = await this.prisma.wholesaleConfig.findUnique({
+        where: { vendorCode },
+        select: { depositBalance: true },
+      });
+      const currentBalance = configRow?.depositBalance ?? 0;
+      const requiredDeposit = payloads.reduce((sum, p) => sum + p.supplyPrice, 0);
+      if (requiredDeposit > currentBalance) {
+        const vendorLabel = vendorCode === 'DOMAEMAE' ? '도매매' : '온채널';
+        throw new BadRequestException(
+          `[${vendorLabel}] 예치금이 부족하여 발주를 진행할 수 없습니다. (필요 금액: ₩${requiredDeposit.toLocaleString()}, 현재 예치금: ₩${currentBalance.toLocaleString()})`,
+        );
+      }
+
       const apiResults = await this.getAdapter(vendorCode).createOrder(runtimeConfig, payloads);
       let totalDeduct = 0;
 
