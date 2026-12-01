@@ -52,6 +52,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { OfferwallPartnersPanel } from '@/components/ads/OfferwallPartnersPanel'
 import { useToast } from '@/components/ui/use-toast'
 import {
   createAdminAd,
@@ -538,6 +539,10 @@ export default function AdsRewardsPage() {
             <History className="h-4 w-4" />
             리워드 지급 로그
           </TabsTrigger>
+          <TabsTrigger value="offerwalls" className="flex items-center gap-1.5 font-semibold text-indigo-700">
+            <Layers className="h-4 w-4" />
+            오퍼월 제휴 매체 관리
+          </TabsTrigger>
         </TabsList>
 
         {/* Tab 1: Policies */}
@@ -942,6 +947,11 @@ export default function AdsRewardsPage() {
               )}
             </CardContent>
           </Card>
+        </TabsContent>
+
+        {/* Tab 5: Multi-Offerwall Partner Management */}
+        <TabsContent value="offerwalls">
+          <OfferwallPartnersPanel />
         </TabsContent>
       </Tabs>
 

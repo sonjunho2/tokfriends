@@ -1,7 +1,7 @@
 {
   "metadata": {
-    "generatedAt": "2026-12-01T05:05:42.543922Z",
-    "endpointCount": 103,
+    "generatedAt": "2026-12-01T06:04:17.865033Z",
+    "endpointCount": 108,
     "authentication": {
       "default": "bearer",
       "publicEndpoints": [
@@ -28,6 +28,8 @@
         "/merchants/products/{id}",
         "/ads/ssv/admob",
         "/ads/ssv/offerwall/{provider}",
+        "/ads/ssv/offerwall/{provider}",
+        "/store/rewards/offerwalls",
         "/store/giftishow/products"
       ]
     }
@@ -3561,7 +3563,7 @@
     {
       "path": "/ads/ssv/offerwall/{provider}",
       "method": "POST",
-      "summary": "오퍼월 Postback 리워드 적립 콜백 (확장용)",
+      "summary": "오퍼월 Postback 리워드 적립 콜백 (POST)",
       "tags": [
         "advertisements & ads"
       ],
@@ -3571,6 +3573,86 @@
       "responses": {
         "200": {
           "description": "Offerwall postback processed"
+        }
+      }
+    },
+    {
+      "path": "/ads/ssv/offerwall/{provider}",
+      "method": "GET",
+      "summary": "오퍼월 Postback 리워드 적립 콜백 (GET)",
+      "tags": [
+        "advertisements & ads"
+      ],
+      "public": true,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Offerwall postback processed"
+        }
+      }
+    },
+    {
+      "path": "/store/rewards/offerwalls",
+      "method": "GET",
+      "summary": "활성화된 오퍼월 매체 목록 및 바인딩 웹뷰 URL 조회",
+      "tags": [
+        "store"
+      ],
+      "public": true,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Active offerwall list"
+        }
+      }
+    },
+    {
+      "path": "/admin/offerwalls",
+      "method": "GET",
+      "summary": "관리자 오퍼월 제휴 매체 설정 목록 조회",
+      "tags": [
+        "admin"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Admin offerwalls"
+        }
+      }
+    },
+    {
+      "path": "/admin/offerwalls/{provider}",
+      "method": "PUT",
+      "summary": "관리자 오퍼월 매체 설정 저장 (ON/OFF, 키 암호화, 지급 비율)",
+      "tags": [
+        "admin"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Offerwall updated"
+        }
+      }
+    },
+    {
+      "path": "/admin/offerwalls/{provider}/test",
+      "method": "POST",
+      "summary": "오퍼월 URL 바인딩 및 Postback 정산 시뮬레이션 테스트",
+      "tags": [
+        "admin"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Offerwall test result"
         }
       }
     },

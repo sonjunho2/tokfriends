@@ -24,10 +24,18 @@ import { Input } from '@/components/ui/input'
 import { useToast } from '@/components/ui/use-toast'
 import {
   claimWebAttendanceReward,
+  getWebOfferwalls,
   getWebRewardsStatus,
   verifyWebCiAndReferral,
+  type PublicOfferwallItem,
   type WebRewardsStatus,
 } from '@/lib/api'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { useWebAuth } from '@/lib/auth-context'
 
 export default function WebRewardsPage() {
@@ -35,6 +43,8 @@ export default function WebRewardsPage() {
   const { isAuthenticated, user, openLoginModal } = useWebAuth()
 
   const [status, setStatus] = useState<WebRewardsStatus | null>(null)
+  const [offerwalls, setOfferwalls] = useState<PublicOfferwallItem[]>([])
+  const [activeOfferwall, setActiveOfferwall] = useState<PublicOfferwallItem | null>(null)
   const [loading, setLoading] = useState(true)
   const [attending, setAttending] = useState(false)
   const [referralInput, setReferralInput] = useState('')
@@ -44,8 +54,12 @@ export default function WebRewardsPage() {
   const loadStatus = useCallback(async () => {
     setLoading(true)
     try {
-      const data = await getWebRewardsStatus()
+      const [data, owList] = await Promise.all([
+        getWebRewardsStatus(),
+        getWebOfferwalls('web').catch(() => []),
+      ])
       setStatus(data)
+      setOfferwalls(owList)
     } catch {
       // ignore
     } finally {
@@ -394,7 +408,68 @@ export default function WebRewardsPage() {
             </Badge>
           </CardContent>
         </Card>
+
+        {/* 5. 무료 꿀떡 미션 충전소 (활성화된 웹 지원 오퍼월이 있을 때만 노출) */}
+        {offerwalls.length > 0 && (
+          <Card className="border-slate-200 bg-white shadow-xs">
+            <CardHeader className="pb-3 border-b border-slate-100">
+              <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#FF3B6B]" />
+                무료 꿀떡 미션 충전소
+              </CardTitle>
+              <CardDescription className="text-xs text-slate-500">
+                제휴 미션 참여 완료 시 무료 꿀떡이 즉시 적립됩니다.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="pt-4 grid gap-3 sm:grid-cols-2">
+              {offerwalls.map((ow) => (
+                <div
+                  key={ow.providerCode}
+                  className="rounded-xl border border-slate-200 bg-slate-50 p-4 flex items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="text-sm font-bold text-slate-900">{ow.displayName}</div>
+                    <div className="text-xs text-slate-500 mt-0.5">{ow.description}</div>
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={() => requireWebLogin(() => setActiveOfferwall(ow))}
+                    className="bg-[#FF3B6B] hover:bg-[#E02956] text-white text-xs font-bold shrink-0"
+                  >
+                    미션 참여
+                  </Button>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
       </main>
+
+      {/* 웹 오퍼월 모달 */}
+      <Dialog
+        open={Boolean(activeOfferwall)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setActiveOfferwall(null)
+            void loadStatus()
+          }
+        }}
+      >
+        <DialogContent className="max-w-3xl h-[80vh] flex flex-col p-0 overflow-hidden bg-white">
+          <DialogHeader className="px-5 py-3 border-b border-slate-200">
+            <DialogTitle className="text-sm font-bold text-slate-900">
+              {activeOfferwall?.displayName}
+            </DialogTitle>
+          </DialogHeader>
+          {activeOfferwall && (
+            <iframe
+              src={activeOfferwall.webviewUrl}
+              title={activeOfferwall.displayName}
+              className="w-full flex-1 border-0"
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

@@ -200,3 +200,25 @@ export async function getMyGiftishowOrders(): Promise<GiftishowOrder[]> {
   return res?.data?.items || [];
 }
 
+export interface PublicOfferwallItem {
+  providerCode: string;
+  displayName: string;
+  description: string;
+  supportWeb: boolean;
+  payoutRatePercent: number;
+  webviewUrl: string;
+}
+
+export async function getMobileOfferwalls(): Promise<PublicOfferwallItem[]> {
+  try {
+    const res = await client.get('/store/rewards/offerwalls', {
+      params: { platform: 'app' },
+      timeout: 5000,
+    });
+    return res?.data?.items || [];
+  } catch {
+    return [];
+  }
+}
+
+

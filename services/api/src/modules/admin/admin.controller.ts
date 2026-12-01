@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -30,6 +31,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { AdminSettingsService } from './admin-settings.service';
 import { SettlementService } from './settlement.service';
 import { AdsRewardsService } from './ads-rewards.service';
+import { OfferwallService } from '../honey-wallet/offerwall.service';
 import { ReportsService } from './reports.service';
 
 @ApiTags('admin')
@@ -42,6 +44,7 @@ export class AdminController {
     private readonly adminSettings: AdminSettingsService,
     private readonly settlementService: SettlementService,
     private readonly adsRewardsService: AdsRewardsService,
+    private readonly offerwallService: OfferwallService,
     private readonly reportsService: ReportsService,
     private readonly prisma: PrismaService,
   ) {}
@@ -668,6 +671,37 @@ export class AdminController {
       },
     }).catch(() => null);
     return { ok: true, data: result.policies };
+  }
+
+  // ==========================================
+  // [멀티 오퍼월 제휴 매체 관리 API]
+  // ==========================================
+  @Get('offerwalls')
+  async listOfferwalls() {
+    return this.offerwallService.listAdminOfferwalls();
+  }
+
+  @Put('offerwalls/:provider')
+  async updateOfferwall(
+    @Param('provider') provider: string,
+    @Body()
+    dto: {
+      isEnabled?: boolean;
+      supportWeb?: boolean;
+      displayName?: string;
+      description?: string;
+      appKey?: string;
+      secretKey?: string;
+      webviewUrlTemplate?: string;
+      payoutRatePercent?: number;
+    },
+  ) {
+    return this.offerwallService.updateOfferwall(provider, dto);
+  }
+
+  @Post('offerwalls/:provider/test')
+  async testOfferwall(@Param('provider') provider: string) {
+    return this.offerwallService.testOfferwall(provider);
   }
 
   @Get('partners')

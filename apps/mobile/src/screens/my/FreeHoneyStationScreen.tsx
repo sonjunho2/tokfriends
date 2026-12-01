@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   RefreshControl,
   ScrollView,
   Share,
@@ -13,12 +14,15 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { WebView } from 'react-native-webview';
 import { useAuth } from '../../context/AuthContext';
 import {
   claimAdReward,
   claimAttendanceReward,
+  getMobileOfferwalls,
   getRewardsStatus,
   verifyCiAndReferral,
+  type PublicOfferwallItem,
 } from '../../services/adsService';
 
 export default function FreeHoneyStationScreen({ navigation }: any) {
@@ -27,12 +31,18 @@ export default function FreeHoneyStationScreen({ navigation }: any) {
   const [refreshing, setRefreshing] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [status, setStatus] = useState<any>(null);
+  const [offerwalls, setOfferwalls] = useState<PublicOfferwallItem[]>([]);
+  const [activeOfferwall, setActiveOfferwall] = useState<PublicOfferwallItem | null>(null);
   const [inviteCodeInput, setInviteCodeInput] = useState('');
 
   const loadStatus = useCallback(async () => {
     try {
-      const data = await getRewardsStatus();
+      const [data, owList] = await Promise.all([
+        getRewardsStatus(),
+        getMobileOfferwalls(),
+      ]);
       setStatus(data);
+      setOfferwalls(owList);
     } catch {
       // ignore
     } finally {
@@ -221,20 +231,66 @@ export default function FreeHoneyStationScreen({ navigation }: any) {
             </View>
           </View>
 
-          {/* 4. 추후 오퍼월(Offerwall) 충전소 확장 영역 */}
-          <View style={[styles.card, { borderStyle: 'dashed', borderColor: '#CBD5E1', backgroundColor: '#F8FAFC' }]}>
-            <View style={styles.cardRow}>
-              <View style={[styles.iconBox, { backgroundColor: '#E2E8F0' }]}>
-                <Ionicons name="sparkles-outline" size={20} color="#475569" />
-              </View>
-              <View style={styles.cardBody}>
-                <Text style={styles.cardTitle}>오퍼월 미션 충전소 (확장 예정)</Text>
-                <Text style={styles.cardDesc}>앱 설치·구독 미션 완료 시 대량 무료 꿀떡 적립 채널이 연동됩니다.</Text>
-              </View>
+          {/* 4. 무료 꿀떡 미션 충전소 (활성화된 오퍼월이 1개 이상일 때만 노출 - 심사 안전) */}
+          {offerwalls.length > 0 && (
+            <View style={{ gap: 10 }}>
+              <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A', marginTop: 4 }}>
+                무료 꿀떡 미션 충전소
+              </Text>
+              {offerwalls.map((ow) => (
+                <TouchableOpacity
+                  key={ow.providerCode}
+                  style={styles.card}
+                  activeOpacity={0.85}
+                  onPress={() => setActiveOfferwall(ow)}
+                >
+                  <View style={styles.cardRow}>
+                    <View style={[styles.iconBox, { backgroundColor: '#FFF1F2' }]}>
+                      <Ionicons name="sparkles" size={20} color="#FF2D78" />
+                    </View>
+                    <View style={styles.cardBody}>
+                      <Text style={styles.cardTitle}>{ow.displayName}</Text>
+                      <Text style={styles.cardDesc}>{ow.description}</Text>
+                    </View>
+                    <View style={styles.primaryBtn}>
+                      <Text style={styles.primaryBtnText}>참여</Text>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              ))}
             </View>
-          </View>
+          )}
         </ScrollView>
       )}
+
+      {/* 오퍼월 인앱 웹뷰 모달 (닫기 시 잔액 자동 새로고침) */}
+      <Modal
+        visible={Boolean(activeOfferwall)}
+        animationType="slide"
+        onRequestClose={() => {
+          setActiveOfferwall(null);
+          void Promise.all([loadStatus(), refreshMe?.()]);
+        }}
+      >
+        <SafeAreaView style={styles.container} edges={['top']}>
+          <View style={styles.header}>
+            <TouchableOpacity
+              onPress={() => {
+                setActiveOfferwall(null);
+                void Promise.all([loadStatus(), refreshMe?.()]);
+              }}
+              style={styles.backBtn}
+            >
+              <Ionicons name="close" size={22} color="#0F172A" />
+            </TouchableOpacity>
+            <Text style={styles.headerTitle}>{activeOfferwall?.displayName || '미션 충전소'}</Text>
+            <View style={{ width: 30 }} />
+          </View>
+          {activeOfferwall?.webviewUrl ? (
+            <WebView source={{ uri: activeOfferwall.webviewUrl }} style={{ flex: 1 }} />
+          ) : null}
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }

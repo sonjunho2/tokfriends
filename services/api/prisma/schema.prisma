@@ -758,3 +758,20 @@ model GiftishowOrder {
   @@index([userId, createdAt])
 }
 
+model OfferwallProviderConfig {
+  id                 String   @id @default(uuid())
+  providerCode       String   @unique // PINCRUX | ADFORUS | ADPOPCORN | BUZZVIL
+  displayName        String
+  description        String?
+  isEnabled          Boolean  @default(false) // 심사 중 OFF, 출시 후 어드민에서 ON
+  supportWeb         Boolean  @default(false)
+  appKey             String?
+  secretKey          String?  @db.Text // AES-256-GCM 암호화 저장
+  webviewUrlTemplate String?  @db.Text
+  payoutRatePercent  Int      @default(45) // 광고 정산 단가 대비 유저 지급 비율 (기본 45%)
+  sortOrder          Int      @default(0)
+  lastTestedAt       DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+

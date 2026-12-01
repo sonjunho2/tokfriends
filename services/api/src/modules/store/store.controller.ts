@@ -19,6 +19,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { StoreService } from './store.service';
 import { SettlementService } from '../admin/settlement.service';
 import { HoneyWalletService } from '../honey-wallet/honey-wallet.service';
+import { OfferwallService } from '../honey-wallet/offerwall.service';
 
 @ApiTags('store')
 @Controller()
@@ -43,6 +44,7 @@ export class StoreController {
     private readonly prisma: PrismaService,
     private readonly settlementService: SettlementService,
     private readonly honeyWallet: HoneyWalletService,
+    private readonly offerwallService: OfferwallService,
   ) {}
 
   private loadRewardPolicies() {
@@ -310,6 +312,16 @@ export class StoreController {
   // ==========================================
   // Daily Rewards (Attendance, Ads, Referral CI) - 관리자 정책 실시간 연동
   // ==========================================
+  @Public()
+  @Get('store/rewards/offerwalls')
+  async getPublicOfferwalls(
+    @CurrentUser() user?: any,
+    @Query('platform') platform?: 'app' | 'web',
+  ) {
+    const userId = user?.id || user?.sub || 'guest';
+    return this.offerwallService.listPublicOfferwalls(userId, platform);
+  }
+
   @Public()
   @Get('store/rewards/status')
   async getRewardsStatus(@CurrentUser() user?: any) {

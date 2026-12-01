@@ -15,11 +15,15 @@ import { RolesGuard, Roles } from '../../common/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Public } from '../auth/public.decorator';
 import { AdsRewardsService, AdvertisementItem } from './ads-rewards.service';
+import { OfferwallService } from '../honey-wallet/offerwall.service';
 
 @ApiTags('advertisements & ads')
 @Controller(['ads', 'advertisements'])
 export class AdvertisementsController {
-  constructor(private readonly adsRewardsService: AdsRewardsService) {}
+  constructor(
+    private readonly adsRewardsService: AdsRewardsService,
+    private readonly offerwallService: OfferwallService,
+  ) {}
 
   /**
    * 활성화된 배너 광고 조회 (HOME_BANNER, MARKET_BANNER, LIVE_BANNER 등)
@@ -46,16 +50,42 @@ export class AdvertisementsController {
   }
 
   /**
-   * 추후 오퍼월(Offerwall) Postback 확장 엔드포인트
+   * 오퍼월(Offerwall) Postback 검증 및 적립 엔드포인트 (POST / GET 공용)
    */
   @Public()
   @Post('ssv/offerwall/:provider')
-  @ApiOperation({ summary: '오퍼월 Postback 리워드 적립 콜백 (확장용)' })
+  @ApiOperation({ summary: '오퍼월 Postback 리워드 적립 콜백 (POST)' })
   async handleOfferwallPostback(
     @Param('provider') provider: string,
-    @Body() body: { userId: string; transactionId: string; rewardAmount: number; campaignName?: string },
+    @Body()
+    body: {
+      userId?: string;
+      transactionId?: string;
+      rewardAmount?: number;
+      grossAmount?: number;
+      campaignName?: string;
+      signature?: string;
+      token?: string;
+    },
   ) {
-    return this.adsRewardsService.processOfferwallPostback(provider, body);
+    return this.offerwallService.handlePostback(provider, body || {});
+  }
+
+  @Public()
+  @Get('ssv/offerwall/:provider')
+  @ApiOperation({ summary: '오퍼월 Postback 리워드 적립 콜백 (GET)' })
+  async handleOfferwallPostbackGet(
+    @Param('provider') provider: string,
+    @Query() query: Record<string, any>,
+  ) {
+    return this.offerwallService.handlePostback(provider, {
+      userId: query.userId || query.usrkey || query.usn || query.user_id,
+      transactionId: query.transactionId || query.seq_id || query.tx_id || query.transaction_id,
+      grossAmount: Number(query.grossAmount ?? query.cost ?? query.rewardAmount ?? query.point ?? 0),
+      campaignName: query.campaignName || query.title,
+      signature: query.signature || query.sig,
+      token: query.token,
+    });
   }
 
   /**

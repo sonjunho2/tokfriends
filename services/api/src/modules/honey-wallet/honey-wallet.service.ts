@@ -120,6 +120,24 @@ export class HoneyWalletService implements OnModuleInit {
       );`,
       `CREATE UNIQUE INDEX IF NOT EXISTS "GiftishowOrder_trId_key" ON "GiftishowOrder"("trId");`,
       `CREATE INDEX IF NOT EXISTS "GiftishowOrder_userId_createdAt_idx" ON "GiftishowOrder"("userId", "createdAt");`,
+      `CREATE TABLE IF NOT EXISTS "OfferwallProviderConfig" (
+        "id" TEXT NOT NULL,
+        "providerCode" TEXT NOT NULL,
+        "displayName" TEXT NOT NULL,
+        "description" TEXT,
+        "isEnabled" BOOLEAN NOT NULL DEFAULT false,
+        "supportWeb" BOOLEAN NOT NULL DEFAULT false,
+        "appKey" TEXT,
+        "secretKey" TEXT,
+        "webviewUrlTemplate" TEXT,
+        "payoutRatePercent" INTEGER NOT NULL DEFAULT 45,
+        "sortOrder" INTEGER NOT NULL DEFAULT 0,
+        "lastTestedAt" TIMESTAMP(3),
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "OfferwallProviderConfig_pkey" PRIMARY KEY ("id")
+      );`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS "OfferwallProviderConfig_providerCode_key" ON "OfferwallProviderConfig"("providerCode");`,
     ];
 
     for (const sql of statements) {

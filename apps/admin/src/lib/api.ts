@@ -3978,6 +3978,76 @@ export async function getWebMyGiftishowOrders(): Promise<GiftishowOrderItem[]> {
   return res.data?.items || [];
 }
 
+// ==========================================
+// 멀티 오퍼월 (웹뷰 + Postback) 통합 관리 API
+// ==========================================
+export interface AdminOfferwallItem {
+  id: string;
+  providerCode: 'PINCRUX' | 'ADFORUS' | 'ADPOPCORN' | 'BUZZVIL';
+  displayName: string;
+  description: string;
+  isEnabled: boolean;
+  supportWeb: boolean;
+  appKey: string;
+  hasSecretKey: boolean;
+  secretKeyMasked: string;
+  webviewUrlTemplate: string;
+  payoutRatePercent: number;
+  sortOrder: number;
+  lastTestedAt: string | null;
+}
+
+export interface PublicOfferwallItem {
+  providerCode: string;
+  displayName: string;
+  description: string;
+  supportWeb: boolean;
+  payoutRatePercent: number;
+  webviewUrl: string;
+}
+
+export async function getAdminOfferwalls(): Promise<AdminOfferwallItem[]> {
+  const res = await api.get('/admin/offerwalls');
+  return res.data?.items || [];
+}
+
+export async function updateAdminOfferwall(
+  provider: string,
+  payload: Partial<{
+    isEnabled: boolean;
+    supportWeb: boolean;
+    displayName: string;
+    description: string;
+    appKey: string;
+    secretKey: string;
+    webviewUrlTemplate: string;
+    payoutRatePercent: number;
+  }>,
+): Promise<AdminOfferwallItem | null> {
+  const res = await api.put(`/admin/offerwalls/${provider}`, payload);
+  return res.data?.data || null;
+}
+
+export async function testAdminOfferwall(provider: string): Promise<{
+  ok: boolean;
+  providerCode: string;
+  isEnabled: boolean;
+  sampleWebviewUrl: string;
+  payoutRatePercent: number;
+  simulatedGrossAmount: number;
+  simulatedAwardHoney: number;
+  message: string;
+}> {
+  const res = await api.post(`/admin/offerwalls/${provider}/test`);
+  return res.data;
+}
+
+export async function getWebOfferwalls(platform: 'web' | 'app' = 'web'): Promise<PublicOfferwallItem[]> {
+  const res = await api.get('/store/rewards/offerwalls', { params: { platform } });
+  return res.data?.items || [];
+}
+
+
 
 export type PartnerStatusType = 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED';
 
