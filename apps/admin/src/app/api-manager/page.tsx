@@ -12,6 +12,7 @@ import {
   Database,
   ExternalLink,
   Flame,
+  Gift,
   Globe,
   HelpCircle,
   Layers,
@@ -48,15 +49,19 @@ import {
   createApiEndpoint,
   deleteApiEndpoint,
   getApiManagerSnapshot,
+  getAdminGiftishowConfig,
   getWholesaleConfigs,
   pingApiEndpoint,
+  testAdminGiftishowConfig,
   testWholesaleConfig,
+  updateAdminGiftishowConfig,
   updateApiEndpoint,
   updateWholesaleConfig,
   type ApiEndpointInfo,
   type ApiManagerSnapshot,
   type ApiRequestLog,
   type ExternalServiceStatus,
+  type GiftishowConfigItem,
   type WholesaleConfigItem,
   type WholesaleVendorCode,
 } from '@/lib/api'
@@ -129,6 +134,23 @@ export default function ApiManagerPage() {
   const [savingVendor, setSavingVendor] = useState<string | null>(null)
   const [testingVendor, setTestingVendor] = useState<string | null>(null)
 
+  // Giftishow Biz config state
+  const [giftishowConfig, setGiftishowConfig] = useState<GiftishowConfigItem | null>(null)
+  const [giftishowDraft, setGiftishowDraft] = useState<{
+    authKey: string
+    tokenKey: string
+    userId: string
+    mode: 'MOCK' | 'LIVE'
+  }>({
+    authKey: '',
+    tokenKey: '',
+    userId: '',
+    mode: 'MOCK',
+  })
+  const [giftishowBizMoney, setGiftishowBizMoney] = useState<number | null>(null)
+  const [savingGiftishow, setSavingGiftishow] = useState(false)
+  const [testingGiftishow, setTestingGiftishow] = useState(false)
+
   // Snapshot data state
   const [snapshot, setSnapshot] = useState<ApiManagerSnapshot | null>(null)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
@@ -153,11 +175,21 @@ export default function ApiManagerPage() {
   const loadSnapshot = useCallback(async () => {
     setIsLoading(true)
     try {
-      const [data, wsConfigs] = await Promise.all([
+      const [data, wsConfigs, gsConfig] = await Promise.all([
         getApiManagerSnapshot(),
         getWholesaleConfigs().catch(() => []),
+        getAdminGiftishowConfig().catch(() => null),
       ])
       setSnapshot(data)
+      if (gsConfig) {
+        setGiftishowConfig(gsConfig)
+        setGiftishowDraft({
+          authKey: gsConfig.authKeyMasked || '',
+          tokenKey: gsConfig.tokenKeyMasked || '',
+          userId: gsConfig.userId || '',
+          mode: gsConfig.mode || 'MOCK',
+        })
+      }
       if (wsConfigs.length > 0) {
         setWholesaleConfigs(wsConfigs)
         const nextDrafts: Record<string, { vendorUserId: string; apiKey: string; apiSecret: string; mode: 'MOCK' | 'LIVE'; isActive: boolean }> = {}
@@ -226,6 +258,55 @@ export default function ApiManagerPage() {
       })
     } finally {
       setTestingVendor(null)
+    }
+  }
+
+  const handleSaveGiftishowConfig = async () => {
+    setSavingGiftishow(true)
+    try {
+      const updated = await updateAdminGiftishowConfig({
+        authKey: giftishowDraft.authKey,
+        tokenKey: giftishowDraft.tokenKey,
+        userId: giftishowDraft.userId,
+        mode: giftishowDraft.mode,
+      })
+      setGiftishowConfig(updated)
+      setGiftishowDraft({
+        authKey: updated.authKeyMasked || '',
+        tokenKey: updated.tokenKeyMasked || '',
+        userId: updated.userId || '',
+        mode: updated.mode,
+      })
+      toast({ title: '기프티쇼 비즈 설정 저장', description: 'Auth Key / Token Key 및 운영 모드가 암호화 저장되었습니다.' })
+    } catch (error: any) {
+      toast({
+        title: '저장 실패',
+        description: error?.response?.data?.message || '기프티쇼 비즈 설정 저장 중 오류가 발생했습니다.',
+        variant: 'destructive',
+      })
+    } finally {
+      setSavingGiftishow(false)
+    }
+  }
+
+  const handleTestGiftishowConfig = async () => {
+    setTestingGiftishow(true)
+    try {
+      const res = await testAdminGiftishowConfig()
+      setGiftishowBizMoney(res.bizMoneyBalance)
+      toast({
+        title: res.ok ? '기프티쇼 연결 테스트 성공' : '연결 테스트 확인 필요',
+        description: res.message,
+        variant: res.ok ? 'default' : 'destructive',
+      })
+    } catch (error: any) {
+      toast({
+        title: '연결 테스트 실패',
+        description: error?.response?.data?.message || '기프티쇼 비즈 연결 테스트에 실패했습니다.',
+        variant: 'destructive',
+      })
+    } finally {
+      setTestingGiftishow(false)
     }
   }
 
@@ -1137,6 +1218,120 @@ export default function ApiManagerPage() {
               )
             })}
           </div>
+
+          {/* 기프티쇼 비즈 (Giftishow Biz) API 설정 카드 */}
+          <Card className="border-slate-200 bg-white shadow-xs">
+            <CardHeader className="pb-3 border-b border-slate-100">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Gift className="w-4 h-4 text-rose-600" />
+                  <div>
+                    <CardTitle className="text-base font-bold text-slate-900">
+                      기프티쇼 비즈 (Giftishow Biz)
+                    </CardTitle>
+                    <CardDescription className="text-xs text-slate-500 mt-0.5">
+                      무료 꿀떡 전용 모바일 기프티콘 교환소 API 키(Auth Key, Token Key, User ID) 및 운영 모드 설정
+                    </CardDescription>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge
+                    variant="outline"
+                    className={
+                      (giftishowConfig?.effectiveMode || giftishowDraft.mode) === 'LIVE'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 text-[11px]'
+                        : 'bg-amber-50 text-amber-700 border-amber-200 text-[11px]'
+                    }
+                  >
+                    {(giftishowConfig?.effectiveMode || giftishowDraft.mode) === 'LIVE' ? 'LIVE 연동됨' : 'MOCK 모드'}
+                  </Badge>
+                  {giftishowBizMoney !== null && (
+                    <Badge variant="outline" className="bg-slate-50 text-slate-700 border-slate-200 text-[11px] font-mono">
+                      비즈머니 ₩{giftishowBizMoney.toLocaleString()}
+                    </Badge>
+                  )}
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="pt-4 space-y-4">
+              <div className="grid gap-3 md:grid-cols-4">
+                <div>
+                  <Label className="text-xs font-semibold text-slate-700">운영 모드</Label>
+                  <Select
+                    value={giftishowDraft.mode}
+                    onValueChange={(val: 'MOCK' | 'LIVE') =>
+                      setGiftishowDraft((prev) => ({ ...prev, mode: val }))
+                    }
+                  >
+                    <SelectTrigger className="mt-1 h-9 text-xs bg-slate-50 border-slate-200">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="MOCK">MOCK (모의 테스트)</SelectItem>
+                      <SelectItem value="LIVE">LIVE (실연동)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label className="text-xs font-semibold text-slate-700">User ID (기프티쇼 계정 ID)</Label>
+                  <Input
+                    value={giftishowDraft.userId}
+                    onChange={(e) => setGiftishowDraft((prev) => ({ ...prev, userId: e.target.value }))}
+                    placeholder="기프티쇼 비즈 로그인 ID"
+                    className="mt-1 h-9 text-xs bg-slate-50 border-slate-200"
+                  />
+                </div>
+
+                <div>
+                  <Label className="text-xs font-semibold text-slate-700">Auth Key (인증키)</Label>
+                  <Input
+                    value={giftishowDraft.authKey}
+                    onChange={(e) => setGiftishowDraft((prev) => ({ ...prev, authKey: e.target.value }))}
+                    placeholder="custom_auth_code 입력"
+                    className="mt-1 h-9 text-xs font-mono bg-slate-50 border-slate-200"
+                  />
+                </div>
+
+                <div>
+                  <Label className="text-xs font-semibold text-slate-700">Token Key (토큰키)</Label>
+                  <Input
+                    value={giftishowDraft.tokenKey}
+                    onChange={(e) => setGiftishowDraft((prev) => ({ ...prev, tokenKey: e.target.value }))}
+                    placeholder="custom_auth_token 입력"
+                    className="mt-1 h-9 text-xs font-mono bg-slate-50 border-slate-200"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                <span className="text-[11px] text-slate-500">
+                  DB 저장 설정이 최우선 적용되며, 미입력 시 서버 환경변수(GIFTISHOW_AUTH_CODE/TOKEN)로 폴백됩니다.
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={testingGiftishow}
+                    onClick={() => void handleTestGiftishowConfig()}
+                    className="h-8 text-xs border-slate-200"
+                  >
+                    {testingGiftishow ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Play className="w-3.5 h-3.5 mr-1.5" />}
+                    연결 테스트
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={savingGiftishow}
+                    onClick={() => void handleSaveGiftishowConfig()}
+                    className="h-8 text-xs bg-slate-900 hover:bg-slate-800 text-white"
+                  >
+                    {savingGiftishow ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />}
+                    설정 저장
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
         </div>
       )}
 

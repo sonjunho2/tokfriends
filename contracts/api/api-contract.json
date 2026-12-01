@@ -1,7 +1,7 @@
 {
   "metadata": {
-    "generatedAt": "2026-12-01T02:08:33.912173Z",
-    "endpointCount": 100,
+    "generatedAt": "2026-12-01T05:05:42.543922Z",
+    "endpointCount": 103,
     "authentication": {
       "default": "bearer",
       "publicEndpoints": [
@@ -3635,6 +3635,54 @@
       "responses": {
         "200": {
           "description": "My Giftishow orders"
+        }
+      }
+    },
+    {
+      "path": "/admin/giftishow/config",
+      "method": "GET",
+      "summary": "기프티쇼 비즈 API 설정 조회 (마스킹)",
+      "tags": [
+        "giftishow"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Giftishow config"
+        }
+      }
+    },
+    {
+      "path": "/admin/giftishow/config",
+      "method": "PUT",
+      "summary": "기프티쇼 비즈 API 키 및 운영 모드(MOCK/LIVE) 저장",
+      "tags": [
+        "giftishow"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Giftishow config updated"
+        }
+      }
+    },
+    {
+      "path": "/admin/giftishow/config/test",
+      "method": "POST",
+      "summary": "기프티쇼 비즈 API 연결 테스트 (비즈머니 조회)",
+      "tags": [
+        "giftishow"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Giftishow connection test result"
         }
       }
     },

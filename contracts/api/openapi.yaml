@@ -2547,6 +2547,41 @@ paths:
         -
           bearerAuth:
 
+  /admin/giftishow/config:
+    get:
+      summary: "기프티쇼 비즈 API 설정 조회 (마스킹)"
+      tags:
+        - "giftishow"
+      responses:
+        200:
+          description: "Giftishow config"
+      security:
+        -
+          bearerAuth:
+
+    put:
+      summary: "기프티쇼 비즈 API 키 및 운영 모드(MOCK/LIVE) 저장"
+      tags:
+        - "giftishow"
+      responses:
+        200:
+          description: "Giftishow config updated"
+      security:
+        -
+          bearerAuth:
+
+  /admin/giftishow/config/test:
+    post:
+      summary: "기프티쇼 비즈 API 연결 테스트 (비즈머니 조회)"
+      tags:
+        - "giftishow"
+      responses:
+        200:
+          description: "Giftishow connection test result"
+      security:
+        -
+          bearerAuth:
+
   /admin/giftishow/products:
     get:
       summary: "관리자 기프티쇼 비즈 상품 전체 조회"

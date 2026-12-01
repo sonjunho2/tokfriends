@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Coins, Gift, RefreshCcw, RotateCw, Wallet } from 'lucide-react'
+import Link from 'next/link'
+import { Coins, Gift, KeyRound, RefreshCcw, RotateCw, Wallet } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -119,9 +120,22 @@ export default function PointProductsPage() {
                   <CardTitle className="text-base font-bold text-slate-900">
                     기프티쇼 비즈 (무료 꿀떡 전용 교환소) 관리
                   </CardTitle>
-                  <Badge variant="outline" className="text-[11px] font-semibold">
-                    {mode} 모드
+                  <Badge
+                    variant="outline"
+                    className={
+                      mode === 'LIVE'
+                        ? 'text-[11px] font-semibold bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'text-[11px] font-semibold bg-amber-50 text-amber-700 border-amber-200'
+                    }
+                  >
+                    {mode === 'LIVE' ? 'LIVE 연동됨' : 'MOCK 모드'}
                   </Badge>
+                  <Button asChild variant="outline" size="sm" className="h-7 text-[11px] px-2.5 border-slate-200">
+                    <Link href="/api-manager">
+                      <KeyRound className="w-3 h-3 mr-1" />
+                      API 키 설정
+                    </Link>
+                  </Button>
                 </div>
                 <CardDescription className="text-xs text-slate-500 mt-1">
                   무료 꿀떡(freeHoneyBalance)으로만 교환 가능한 기프티콘 상품 동기화, 노출 제어 및 발송 이력을 관리합니다. (유료 충전 꿀떡 사용 불가)

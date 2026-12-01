@@ -3856,6 +3856,44 @@ export async function resendAdminGiftishowOrder(id: string): Promise<{ ok: boole
   return res.data;
 }
 
+export interface GiftishowConfigItem {
+  ok: boolean;
+  mode: 'MOCK' | 'LIVE';
+  effectiveMode: 'MOCK' | 'LIVE';
+  userId: string;
+  hasAuthKey: boolean;
+  authKeyMasked: string;
+  hasTokenKey: boolean;
+  tokenKeyMasked: string;
+  source: 'DB' | 'ENV' | 'NONE';
+}
+
+export async function getAdminGiftishowConfig(): Promise<GiftishowConfigItem> {
+  const res = await api.get('/admin/giftishow/config');
+  return res.data;
+}
+
+export async function updateAdminGiftishowConfig(payload: {
+  authKey?: string;
+  tokenKey?: string;
+  userId?: string;
+  mode?: 'MOCK' | 'LIVE';
+}): Promise<GiftishowConfigItem> {
+  const res = await api.put('/admin/giftishow/config', payload);
+  return res.data;
+}
+
+export async function testAdminGiftishowConfig(): Promise<{
+  ok: boolean;
+  mode: 'MOCK' | 'LIVE';
+  bizMoneyBalance: number;
+  checkedAt: string;
+  message: string;
+}> {
+  const res = await api.post('/admin/giftishow/config/test');
+  return res.data;
+}
+
 export type PartnerStatusType = 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export interface AdminPartnerItem {

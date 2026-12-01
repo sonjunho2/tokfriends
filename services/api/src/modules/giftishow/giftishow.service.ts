@@ -1,6 +1,17 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from 'nestjs-prisma';
+import {
+  decryptAdminSettingValue,
+  encryptAdminSettingValue,
+} from '../admin/admin-settings.crypto';
 import { HoneyWalletService } from '../honey-wallet/honey-wallet.service';
+
+const GIFTISHOW_SETTING_IDS = {
+  AUTH_KEY: 'giftishow_auth_key',
+  TOKEN_KEY: 'giftishow_token_key',
+  USER_ID: 'giftishow_user_id',
+  MODE: 'giftishow_mode',
+} as const;
 
 const INITIAL_GIFTISHOW_CATALOG = [
   {
@@ -104,8 +115,165 @@ export class GiftishowService implements OnModuleInit {
     await this.ensureSeedProducts();
   }
 
-  private getMode(): 'MOCK' | 'LIVE' {
-    return process.env.GIFTISHOW_AUTH_CODE && process.env.GIFTISHOW_AUTH_TOKEN ? 'LIVE' : 'MOCK';
+  private maskSecret(value?: string | null): string {
+    if (!value) return '';
+    if (value.length <= 4) return '****';
+    if (value.length <= 8) return `${value.slice(0, 2)}****${value.slice(-2)}`;
+    return `${value.slice(0, 4)}****${value.slice(-4)}`;
+  }
+
+  private safeDecrypt(encrypted?: string | null, settingId?: string): string {
+    if (!encrypted || !settingId) return '';
+    try {
+      return decryptAdminSettingValue(encrypted, settingId);
+    } catch {
+      return '';
+    }
+  }
+
+  /**
+   * DB(AdminIntegrationSetting) 설정을 최우선으로 조회하고, 없을 때만 process.env로 폴백
+   */
+  async getResolvedConfig() {
+    const rows = await this.prisma.adminIntegrationSetting
+      .findMany({
+        where: { id: { in: Object.values(GIFTISHOW_SETTING_IDS) } },
+      })
+      .catch(() => [] as Array<{ id: string; encryptedValue: string | null }>);
+
+    const rowMap = new Map<string, string>();
+    for (const r of rows) {
+      rowMap.set(r.id, r.encryptedValue || '');
+    }
+
+    const dbAuthKey = this.safeDecrypt(rowMap.get(GIFTISHOW_SETTING_IDS.AUTH_KEY), GIFTISHOW_SETTING_IDS.AUTH_KEY);
+    const dbTokenKey = this.safeDecrypt(rowMap.get(GIFTISHOW_SETTING_IDS.TOKEN_KEY), GIFTISHOW_SETTING_IDS.TOKEN_KEY);
+    const dbUserId = this.safeDecrypt(rowMap.get(GIFTISHOW_SETTING_IDS.USER_ID), GIFTISHOW_SETTING_IDS.USER_ID);
+    const dbModeRaw = this.safeDecrypt(rowMap.get(GIFTISHOW_SETTING_IDS.MODE), GIFTISHOW_SETTING_IDS.MODE);
+
+    const authKey = dbAuthKey || process.env.GIFTISHOW_AUTH_CODE || '';
+    const tokenKey = dbTokenKey || process.env.GIFTISHOW_AUTH_TOKEN || '';
+    const userId = dbUserId || process.env.GIFTISHOW_USER_ID || '';
+
+    const hasDbValues = Boolean(dbAuthKey || dbTokenKey || dbUserId || dbModeRaw);
+    const configuredMode: 'MOCK' | 'LIVE' =
+      dbModeRaw === 'LIVE' || (!dbModeRaw && Boolean(process.env.GIFTISHOW_AUTH_CODE && process.env.GIFTISHOW_AUTH_TOKEN))
+        ? 'LIVE'
+        : 'MOCK';
+
+    const effectiveMode: 'MOCK' | 'LIVE' =
+      configuredMode === 'LIVE' && Boolean(authKey && tokenKey) ? 'LIVE' : 'MOCK';
+
+    return {
+      authKey,
+      tokenKey,
+      userId,
+      configuredMode,
+      effectiveMode,
+      source: hasDbValues ? 'DB' : authKey || tokenKey ? 'ENV' : 'NONE',
+    };
+  }
+
+  async getAdminConfig() {
+    const cfg = await this.getResolvedConfig();
+    return {
+      ok: true,
+      mode: cfg.configuredMode,
+      effectiveMode: cfg.effectiveMode,
+      userId: cfg.userId,
+      hasAuthKey: Boolean(cfg.authKey),
+      authKeyMasked: this.maskSecret(cfg.authKey),
+      hasTokenKey: Boolean(cfg.tokenKey),
+      tokenKeyMasked: this.maskSecret(cfg.tokenKey),
+      source: cfg.source,
+    };
+  }
+
+  async updateAdminConfig(body: {
+    authKey?: string;
+    tokenKey?: string;
+    userId?: string;
+    mode?: 'MOCK' | 'LIVE';
+  }) {
+    const upsertSetting = async (id: string, label: string, plainValue: string) => {
+      const encryptedValue = encryptAdminSettingValue(plainValue, id);
+      await this.prisma.adminIntegrationSetting.upsert({
+        where: { id },
+        update: { encryptedValue },
+        create: { id, label, encryptedValue },
+      });
+    };
+
+    if (body.authKey !== undefined && body.authKey.trim() !== '' && !body.authKey.includes('****')) {
+      await upsertSetting(GIFTISHOW_SETTING_IDS.AUTH_KEY, '기프티쇼 비즈 Auth Key', body.authKey.trim());
+    }
+    if (body.tokenKey !== undefined && body.tokenKey.trim() !== '' && !body.tokenKey.includes('****')) {
+      await upsertSetting(GIFTISHOW_SETTING_IDS.TOKEN_KEY, '기프티쇼 비즈 Token Key', body.tokenKey.trim());
+    }
+    if (body.userId !== undefined) {
+      await upsertSetting(GIFTISHOW_SETTING_IDS.USER_ID, '기프티쇼 비즈 User ID', body.userId.trim());
+    }
+    if (body.mode === 'MOCK' || body.mode === 'LIVE') {
+      await upsertSetting(GIFTISHOW_SETTING_IDS.MODE, '기프티쇼 비즈 운영 모드', body.mode);
+    }
+
+    return this.getAdminConfig();
+  }
+
+  async testConnection() {
+    const cfg = await this.getResolvedConfig();
+    if (cfg.configuredMode === 'MOCK' || !cfg.authKey || !cfg.tokenKey) {
+      return {
+        ok: true,
+        mode: 'MOCK' as const,
+        bizMoneyBalance: this.mockBizMoney,
+        checkedAt: new Date().toISOString(),
+        message:
+          cfg.configuredMode === 'LIVE'
+            ? 'LIVE 모드이나 Auth Key / Token Key가 비어 있어 MOCK 모드로 응답했습니다.'
+            : `기프티쇼 비즈 MOCK 모드 정상 연결 (테스트 비즈머니 ₩${this.mockBizMoney.toLocaleString()})`,
+      };
+    }
+
+    try {
+      const params = new URLSearchParams({
+        api_code: '0301',
+        custom_auth_code: cfg.authKey,
+        custom_auth_token: cfg.tokenKey,
+        dev_yn: 'N',
+        ...(cfg.userId ? { user_id: cfg.userId } : {}),
+      });
+      const res = await fetch(`https://bizapi.giftishow.com/bizApi/bizmoney?${params.toString()}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      });
+      const data: any = await res.json().catch(() => null);
+      if (res.ok && data && (data.code === '0000' || data.result?.balance !== undefined)) {
+        const balance = Number(data.result?.balance ?? 0);
+        return {
+          ok: true,
+          mode: 'LIVE' as const,
+          bizMoneyBalance: balance,
+          checkedAt: new Date().toISOString(),
+          message: `기프티쇼 비즈 LIVE API 연결 성공! (현재 비즈머니: ₩${balance.toLocaleString()})`,
+        };
+      }
+      return {
+        ok: false,
+        mode: 'LIVE' as const,
+        bizMoneyBalance: 0,
+        checkedAt: new Date().toISOString(),
+        message: data?.message || `기프티쇼 LIVE API 응답 오류 (HTTP ${res.status})`,
+      };
+    } catch (err: any) {
+      return {
+        ok: false,
+        mode: 'LIVE' as const,
+        bizMoneyBalance: 0,
+        checkedAt: new Date().toISOString(),
+        message: `기프티쇼 LIVE API 연결 실패: ${err?.message || '네트워크 오류'}`,
+      };
+    }
   }
 
   async ensureSeedProducts() {
@@ -147,9 +315,10 @@ export class GiftishowService implements OnModuleInit {
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
     });
 
+    const cfg = await this.getResolvedConfig();
     return {
       ok: true,
-      mode: this.getMode(),
+      mode: cfg.effectiveMode,
       syncedCount,
       items,
       message: `기프티쇼 비즈 상품 ${syncedCount}건 동기화가 완료되었습니다.`,
@@ -171,10 +340,13 @@ export class GiftishowService implements OnModuleInit {
 
   async listAdminProducts() {
     await this.ensureSeedProducts();
-    const items = await this.prisma.giftishowProduct.findMany({
-      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
-    });
-    return { ok: true, items, mode: this.getMode() };
+    const [items, cfg] = await Promise.all([
+      this.prisma.giftishowProduct.findMany({
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+      }),
+      this.getResolvedConfig(),
+    ]);
+    return { ok: true, items, mode: cfg.effectiveMode, configuredMode: cfg.configuredMode };
   }
 
   async updateProduct(id: string, body: { isVisible?: boolean; honeyPrice?: number; sortOrder?: number }) {
@@ -193,10 +365,22 @@ export class GiftishowService implements OnModuleInit {
   }
 
   async getBizMoneyBalance() {
-    // TODO: LIVE 모드일 경우 기프티쇼 비즈 비즈머니 조회 API 호출
+    const cfg = await this.getResolvedConfig();
+    if (cfg.effectiveMode === 'LIVE') {
+      const liveTest = await this.testConnection();
+      if (liveTest.ok) {
+        return {
+          ok: true,
+          mode: 'LIVE' as const,
+          bizMoneyBalance: liveTest.bizMoneyBalance,
+          currency: 'KRW',
+          checkedAt: liveTest.checkedAt,
+        };
+      }
+    }
     return {
       ok: true,
-      mode: this.getMode(),
+      mode: cfg.effectiveMode,
       bizMoneyBalance: this.mockBizMoney,
       currency: 'KRW',
       checkedAt: new Date().toISOString(),
@@ -240,7 +424,8 @@ export class GiftishowService implements OnModuleInit {
     const pinNo = `${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}`;
     const expiresAt = new Date(Date.now() + (product.validDays || 30) * 24 * 60 * 60 * 1000);
 
-    if (this.getMode() === 'MOCK') {
+    const cfg = await this.getResolvedConfig();
+    if (cfg.effectiveMode === 'MOCK') {
       this.mockBizMoney = Math.max(0, this.mockBizMoney - product.realPrice);
     }
 

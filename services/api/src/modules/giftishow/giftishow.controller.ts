@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Roles, RolesGuard } from '../../common/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -39,6 +39,41 @@ export class GiftishowController {
   }
 
   // ===== 관리자 전용 =====
+  @UseGuards(RolesGuard)
+  @Roles('admin', 'SUPER_ADMIN', 'MANAGER')
+  @ApiBearerAuth()
+  @Get('admin/giftishow/config')
+  @ApiOperation({ summary: '기프티쇼 비즈 API 설정 조회 (마스킹)' })
+  getAdminConfig() {
+    return this.giftishow.getAdminConfig();
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles('admin', 'SUPER_ADMIN', 'MANAGER')
+  @ApiBearerAuth()
+  @Put('admin/giftishow/config')
+  @ApiOperation({ summary: '기프티쇼 비즈 API 키 및 운영 모드(MOCK/LIVE) 저장' })
+  updateAdminConfig(
+    @Body()
+    body: {
+      authKey?: string;
+      tokenKey?: string;
+      userId?: string;
+      mode?: 'MOCK' | 'LIVE';
+    },
+  ) {
+    return this.giftishow.updateAdminConfig(body);
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles('admin', 'SUPER_ADMIN', 'MANAGER')
+  @ApiBearerAuth()
+  @Post('admin/giftishow/config/test')
+  @ApiOperation({ summary: '기프티쇼 비즈 API 연결 테스트 (비즈머니 조회)' })
+  testConnection() {
+    return this.giftishow.testConnection();
+  }
+
   @UseGuards(RolesGuard)
   @Roles('admin', 'SUPER_ADMIN', 'MANAGER')
   @ApiBearerAuth()
