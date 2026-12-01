@@ -33,7 +33,33 @@ export class AdvertisementsController {
   }
 
   /**
-   * 보상형 광고 시청 완료 콜백 시 유저 지갑에 10 ON 지급 및 WalletLedger 기록 (일일 5회 제한)
+   * Google AdMob SSV(Server-Side Verification) 콜백 엔드포인트
+   */
+  @Public()
+  @Get('ssv/admob')
+  @ApiOperation({ summary: 'Google AdMob SSV 서버 측 검증 및 무료 꿀떡 적립 콜백' })
+  async handleAdMobSsv(@Req() req: any, @Query() query: Record<string, any>) {
+    const rawUrl = String(req?.originalUrl || req?.url || '');
+    const qIndex = rawUrl.indexOf('?');
+    const rawQueryString = qIndex >= 0 ? rawUrl.slice(qIndex + 1) : '';
+    return this.adsRewardsService.verifyAdMobSsvAndAward(query, rawQueryString);
+  }
+
+  /**
+   * 추후 오퍼월(Offerwall) Postback 확장 엔드포인트
+   */
+  @Public()
+  @Post('ssv/offerwall/:provider')
+  @ApiOperation({ summary: '오퍼월 Postback 리워드 적립 콜백 (확장용)' })
+  async handleOfferwallPostback(
+    @Param('provider') provider: string,
+    @Body() body: { userId: string; transactionId: string; rewardAmount: number; campaignName?: string },
+  ) {
+    return this.adsRewardsService.processOfferwallPostback(provider, body);
+  }
+
+  /**
+   * 보상형 광고 시청 완료 콜백 시 유저 지갑에 무료 꿀떡 지급 (SSV 강제 모드 시 차단)
    */
   @Public()
   @Post('reward/claim')

@@ -101,3 +101,34 @@ export async function checkAndConfirmActionPoint({
     }
   }
 }
+
+/**
+ * 3원화 꿀떡 잔액 표준 파서
+ * (무료 꿀떡: 기프티콘 교환 가능 / 유료 꿀떡: 선물·아이템 전용 / 수익 꿀떡: 승인 파트너 출금 전용)
+ */
+export function extractHoneyBreakdown(walletOrUser) {
+  const src = walletOrUser || {};
+  const totalUsable = Number(
+    src.pointBalance ?? src.pointsBalance ?? src.spendableBalance ?? src.balance ?? 0,
+  );
+  const freeHoneyBalance = Number(src.freeHoneyBalance ?? 0);
+  const paidHoneyBalance =
+    src.paidHoneyBalance !== undefined && src.paidHoneyBalance !== null
+      ? Number(src.paidHoneyBalance)
+      : Math.max(0, totalUsable - freeHoneyBalance);
+  const earnedHoneyBalance = Number(src.earnedHoneyBalance ?? src.redeemableBalance ?? 0);
+  const expiringSoonAmount = Number(src.expiringSoonAmount ?? 0);
+  const expiringAt = src.expiringAt || null;
+  const partnerStatus = src.partnerStatus || 'NONE';
+
+  return {
+    totalUsable: Math.max(0, totalUsable || freeHoneyBalance + paidHoneyBalance),
+    freeHoneyBalance: Math.max(0, freeHoneyBalance),
+    paidHoneyBalance: Math.max(0, paidHoneyBalance),
+    earnedHoneyBalance: Math.max(0, earnedHoneyBalance),
+    expiringSoonAmount: Math.max(0, expiringSoonAmount),
+    expiringAt,
+    partnerStatus,
+  };
+}
+

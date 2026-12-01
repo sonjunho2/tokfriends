@@ -80,6 +80,9 @@ const FALLBACK_OVERVIEW: AdsRewardsOverviewResponse = {
     admobUnitId: 'ca-app-pub-3940256099942544/5224354917',
     attendancePoints: 5,
     referralPoints: 50,
+    freeHoneyExpiryDays: 60,
+    dailyFreeGiftLimit: 5000,
+    singleSettlementRate: 60,
     enabled: true,
   },
   recentRewards: [
@@ -205,6 +208,9 @@ export default function AdsRewardsPage() {
   const [admobUnitId, setAdmobUnitId] = useState(FALLBACK_OVERVIEW.policies.admobUnitId)
   const [attendancePoints, setAttendancePoints] = useState(FALLBACK_OVERVIEW.policies.attendancePoints)
   const [referralPoints, setReferralPoints] = useState(FALLBACK_OVERVIEW.policies.referralPoints)
+  const [freeHoneyExpiryDays, setFreeHoneyExpiryDays] = useState(60)
+  const [dailyFreeGiftLimit, setDailyFreeGiftLimit] = useState(5000)
+  const [singleSettlementRate, setSingleSettlementRate] = useState(60)
   const [savingPolicies, setSavingPolicies] = useState(false)
 
   // In-House Banner Ads State
@@ -249,6 +255,9 @@ export default function AdsRewardsPage() {
       setAdmobUnitId(res.policies.admobUnitId)
       setAttendancePoints(res.policies.attendancePoints)
       setReferralPoints(res.policies.referralPoints)
+      setFreeHoneyExpiryDays(res.policies.freeHoneyExpiryDays ?? 60)
+      setDailyFreeGiftLimit(res.policies.dailyFreeGiftLimit ?? 5000)
+      setSingleSettlementRate(res.policies.singleSettlementRate ?? 60)
     } catch (error) {
       console.warn('Ads-rewards overview load fallback:', error)
       setData((prev) => prev ?? FALLBACK_OVERVIEW)
@@ -272,6 +281,9 @@ export default function AdsRewardsPage() {
         admobUnitId: admobUnitId.trim(),
         attendancePoints,
         referralPoints,
+        freeHoneyExpiryDays,
+        dailyFreeGiftLimit,
+        singleSettlementRate,
       })
       toast({ title: '정책 저장 완료', description: '광고 네트워크 및 리워드 적립 정책이 저장되었습니다.' })
       void loadData()
@@ -614,6 +626,39 @@ export default function AdsRewardsPage() {
                       value={referralPoints}
                       onChange={(e) => setReferralPoints(Number(e.target.value))}
                       className="text-xs h-8 font-semibold text-purple-600"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-muted-foreground">무료 꿀떡 유효기간 (일)</label>
+                    <Input
+                      type="number"
+                      min={7}
+                      max={365}
+                      value={freeHoneyExpiryDays}
+                      onChange={(e) => setFreeHoneyExpiryDays(Number(e.target.value))}
+                      className="text-xs h-8 font-semibold text-emerald-700"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-muted-foreground">1일 무료 꿀떡 선물 한도</label>
+                    <Input
+                      type="number"
+                      min={100}
+                      step={100}
+                      value={dailyFreeGiftLimit}
+                      onChange={(e) => setDailyFreeGiftLimit(Number(e.target.value))}
+                      className="text-xs h-8 font-semibold text-rose-600"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-muted-foreground">파트너 단일 정산율 (%)</label>
+                    <Input
+                      type="number"
+                      min={10}
+                      max={90}
+                      value={singleSettlementRate}
+                      onChange={(e) => setSingleSettlementRate(Number(e.target.value))}
+                      className="text-xs h-8 font-semibold text-indigo-600"
                     />
                   </div>
                 </div>

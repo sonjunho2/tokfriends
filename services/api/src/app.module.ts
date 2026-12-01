@@ -23,6 +23,8 @@ import { SudaModule } from './modules/suda/suda.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { AffiliateModule } from './modules/affiliate/affiliate.module';
 import { WholesaleModule } from './wholesale/wholesale.module';
+import { HoneyWalletModule } from './modules/honey-wallet/honey-wallet.module';
+import { GiftishowModule } from './modules/giftishow/giftishow.module';
 import { JwtAuthGuard } from './modules/auth/jwt.guard';
 import { AdminPermissionsGuard } from './common/admin-permissions.guard';
 import { AppController } from './app.controller';
@@ -52,6 +54,8 @@ import { AppController } from './app.controller';
     PaymentsModule,
     AffiliateModule,
     WholesaleModule,
+    HoneyWalletModule,
+    GiftishowModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

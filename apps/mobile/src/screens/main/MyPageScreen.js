@@ -748,10 +748,29 @@ export default function MyPageScreen({ navigation }) {
                 onPress={() => navigation.navigate('Settlement', { initialTab: 'points' })}
                 activeOpacity={0.7}
               >
-                <Text style={styles.pointExchangeLinkText}>스트리머 꿀떡 환전 신청 ›</Text>
+                <Text style={styles.pointExchangeLinkText}>파트너 꿀떡 정산 ›</Text>
               </TouchableOpacity>
             </View>
-            <Text style={styles.walletSubHint}>라이브 방송 후원, 1:1 대화 및 선물 교환 시 사용</Text>
+            <Text style={styles.walletSubHint}>
+              기프티콘 교환 가능(무료) {Number(user?.freeHoneyBalance ?? 0).toLocaleString()} · 유료 충전 {Number(user?.paidHoneyBalance ?? Math.max(0, pointBalance - Number(user?.freeHoneyBalance ?? 0))).toLocaleString()}
+              {Number(user?.expiringSoonAmount ?? 0) > 0 ? ` · 소멸예정 ${Number(user.expiringSoonAmount).toLocaleString()}` : ''}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+              <TouchableOpacity
+                style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 8, paddingVertical: 7, alignItems: 'center' }}
+                onPress={() => navigation.navigate('FreeHoneyStation')}
+                activeOpacity={0.85}
+              >
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#FFFFFF' }}>무료 꿀떡 모으기</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.92)', borderRadius: 8, paddingVertical: 7, alignItems: 'center' }}
+                onPress={() => navigation.navigate('GiftishowExchange')}
+                activeOpacity={0.85}
+              >
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#E11D48' }}>기프티콘 교환소</Text>
+              </TouchableOpacity>
+            </View>
           </LinearGradient>
 
           {/* (2) 판매 정산금 카드 (중고거래 및 마켓 판매 수익금 - 원화 KRW) */}

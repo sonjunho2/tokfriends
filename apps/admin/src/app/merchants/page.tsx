@@ -27,6 +27,7 @@ import {
   UserX,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { PartnerApprovalPanel } from '@/components/partners/PartnerApprovalPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -412,6 +413,7 @@ export default function MerchantsPage() {
 
   return (
     <div className="space-y-6">
+      <PartnerApprovalPanel title="입점사 · 크리에이터 파트너 정산 승인 및 정산율 설정" />
       {/* Header */}
       <div className="flex items-center justify-between border-b pb-3">
         <h1 className="text-lg font-bold tracking-tight flex items-center gap-2">

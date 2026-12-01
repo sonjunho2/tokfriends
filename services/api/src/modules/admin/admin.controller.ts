@@ -670,6 +670,98 @@ export class AdminController {
     return { ok: true, data: result.policies };
   }
 
+  @Get('partners')
+  async listPartners(@Query('status') status?: string) {
+    const where: any = {};
+    if (status && status !== 'ALL') {
+      where.partnerStatus = status;
+    } else {
+      where.OR = [
+        { partnerStatus: { not: 'NONE' } },
+        { earnedHoneyBalance: { gt: 0 } },
+        { merchant: { isNot: null } },
+      ];
+    }
+    const users = await this.prisma.user.findMany({
+      where,
+      select: {
+        id: true,
+        email: true,
+        nickname: true,
+        displayName: true,
+        partnerStatus: true,
+        contractType: true,
+        settlementRate: true,
+        earnedHoneyBalance: true,
+        freeHoneyBalance: true,
+        paidHoneyBalance: true,
+        merchant: {
+          select: {
+            id: true,
+            businessName: true,
+            businessNumber: true,
+            status: true,
+          },
+        },
+        createdAt: true,
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 100,
+    });
+    return { ok: true, items: users };
+  }
+
+  @Patch('partners/:userId/approval')
+  async updatePartnerApproval(
+    @CurrentUser() actor: any,
+    @Param('userId') userId: string,
+    @Body()
+    dto: {
+      partnerStatus: 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED';
+      contractType?: string;
+      settlementRate?: number;
+      memo?: string;
+    },
+  ) {
+    const actorId = actor?.id ?? actor?.sub;
+    const rate =
+      dto.settlementRate !== undefined
+        ? Math.max(10, Math.min(90, Math.floor(Number(dto.settlementRate))))
+        : undefined;
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        partnerStatus: dto.partnerStatus,
+        ...(dto.contractType !== undefined ? { contractType: dto.contractType } : {}),
+        ...(rate !== undefined ? { settlementRate: rate } : {}),
+      },
+      select: {
+        id: true,
+        email: true,
+        nickname: true,
+        displayName: true,
+        partnerStatus: true,
+        contractType: true,
+        settlementRate: true,
+        earnedHoneyBalance: true,
+      },
+    });
+
+    await this.prisma.auditLog
+      .create({
+        data: {
+          actorId,
+          target: `partner:${userId}`,
+          action: `PARTNER_STATUS_${dto.partnerStatus}`,
+          notes: `contractType=${updated.contractType || ''};rate=${updated.settlementRate};memo=${dto.memo || ''}`,
+        },
+      })
+      .catch(() => null);
+
+    return { ok: true, data: updated };
+  }
+
   @Get('metrics/dashboard')
   async getDashboardMetrics() {
     const [totalUsers, activeUsers, totalCalls, totalReports] = await Promise.all([

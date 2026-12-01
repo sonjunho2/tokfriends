@@ -266,11 +266,17 @@ export default function PointChargeScreen({ navigation }) {
             </View>
           </View>
           <Text style={styles.balanceNumber}>
-            {currentPoints.toLocaleString()} <Text style={styles.balanceUnit}>P</Text>
+            {currentPoints.toLocaleString()} <Text style={styles.balanceUnit}>꿀떡</Text>
           </Text>
           <Text style={styles.balanceSubtext}>
-            모꼬 꿀떡은 유효기간 없이 라이브 후원, 통화, 대화 신청에 즉시 사용 가능합니다.
+            무료(기프티콘 교환 가능): {Number(user?.freeHoneyBalance ?? 0).toLocaleString()} · 유료 충전: {Number(user?.paidHoneyBalance ?? Math.max(0, currentPoints - Number(user?.freeHoneyBalance ?? 0))).toLocaleString()}
+            {Number(user?.expiringSoonAmount ?? 0) > 0 ? ` · 소멸 예정: ${Number(user.expiringSoonAmount).toLocaleString()}` : ''}
           </Text>
+          <View style={{ marginTop: 10, backgroundColor: '#FFF1F2', borderRadius: 10, padding: 10, borderWidth: 1, borderColor: '#FECDD3' }}>
+            <Text style={{ fontSize: 11, color: '#9F1239', fontWeight: '700', lineHeight: 16 }}>
+              안내: 유료 충전 꿀떡은 방송·채팅 선물 및 아이템 구매 전용이며, 기프티콘 교환 및 현금 환불·출금이 절대 불가합니다.
+            </Text>
+          </View>
         </View>
 
         {/* Free Rewards Quick Banner */}

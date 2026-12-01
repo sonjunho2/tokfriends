@@ -49,6 +49,8 @@ export default function SettlementScreen({ navigation, route }) {
     minSettlementPoints: 10000,
     minMarketCash: 1000,
     taxRatePercent: 3.3,
+    partnerStatus: 'NONE',
+    canWithdrawHoney: false,
     recentRequests: [],
   });
 
@@ -79,6 +81,8 @@ export default function SettlementScreen({ navigation, route }) {
           minSettlementPoints: Number(data.minSettlementPoints ?? 10000),
           minMarketCash: Number(data.minMarketCash ?? 1000),
           taxRatePercent: Number(data.taxRatePercent ?? 3.3),
+          partnerStatus: data.partnerStatus || 'NONE',
+          canWithdrawHoney: Boolean(data.canWithdrawHoney || data.partnerStatus === 'APPROVED'),
           recentRequests: Array.isArray(data.recentRequests) ? data.recentRequests : [],
         });
       }
@@ -547,7 +551,29 @@ export default function SettlementScreen({ navigation, route }) {
           )}
 
           {/* TAB 2: 모꼬 포인트 환전 출금 (P) */}
-          {activeTab === 'points' && (
+          {activeTab === 'points' && !overview.canWithdrawHoney && (
+            <View style={styles.formContainer}>
+              <View style={{ backgroundColor: '#F8FAFC', borderRadius: 14, padding: 18, borderWidth: 1, borderColor: '#E2E8F0', gap: 8 }}>
+                <Text style={{ fontSize: 15, fontWeight: '800', color: '#0F172A' }}>
+                  계약 스트리머 · 입점사 전용 정산 메뉴
+                </Text>
+                <Text style={{ fontSize: 13, color: '#475569', lineHeight: 20 }}>
+                  일반 회원은 중고거래·공동구매 판매 수익금인 &apos;모꼬머니&apos; 출금만 가능하며, 모꼬 꿀떡의 현금 출금은 불가합니다.
+                </Text>
+                <Text style={{ fontSize: 12, color: '#64748B', lineHeight: 18 }}>
+                  수익 꿀떡 출금은 어드민에서 계약 및 세무 증빙을 확인해 승인(APPROVED)한 계약 스트리머 및 입점사만 신청할 수 있습니다. (현재 상태: {overview.partnerStatus || 'NONE'})
+                </Text>
+                <TouchableOpacity
+                  style={{ marginTop: 6, backgroundColor: '#0F172A', borderRadius: 10, paddingVertical: 11, alignItems: 'center' }}
+                  onPress={() => setActiveTab('market')}
+                >
+                  <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>모꼬머니 출금 탭으로 이동</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
+          {activeTab === 'points' && overview.canWithdrawHoney && (
             <View style={styles.formContainer}>
               <View style={styles.formSectionHeader}>
                 <Text style={styles.formSectionTitle}>모꼬 꿀떡(개) 현금 환전 신청</Text>

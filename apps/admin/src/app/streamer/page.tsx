@@ -35,6 +35,7 @@ import {
   Edit2,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { PartnerApprovalPanel } from '@/components/partners/PartnerApprovalPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -483,6 +484,9 @@ export default function StreamerStudioPage() {
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
+      <div className="px-6 pt-4">
+        <PartnerApprovalPanel title="계약 스트리머 정산 승인 · 정산율 관리" />
+      </div>
       {!isAuthorized && (
         <div className="border-b border-amber-300 bg-amber-50 px-6 py-3 text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
           <div className="flex items-center gap-2">

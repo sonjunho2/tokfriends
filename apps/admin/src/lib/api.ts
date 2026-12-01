@@ -3389,6 +3389,9 @@ export interface AdsRewardsPolicies {
   admobUnitId: string;
   attendancePoints: number;
   referralPoints: number;
+  freeHoneyExpiryDays: number;
+  dailyFreeGiftLimit: number;
+  singleSettlementRate: number;
   enabled: boolean;
 }
 
@@ -3427,6 +3430,9 @@ export async function getAdsRewardsOverview(): Promise<AdsRewardsOverviewRespons
       admobUnitId: String(d.policies?.admobUnitId ?? ''),
       attendancePoints: Number(d.policies?.attendancePoints ?? 5),
       referralPoints: Number(d.policies?.referralPoints ?? 50),
+      freeHoneyExpiryDays: Number(d.policies?.freeHoneyExpiryDays ?? 60),
+      dailyFreeGiftLimit: Number(d.policies?.dailyFreeGiftLimit ?? 5000),
+      singleSettlementRate: Number(d.policies?.singleSettlementRate ?? 60),
       enabled: Boolean(d.policies?.enabled ?? true),
     },
     recentRewards: Array.isArray(d.recentRewards) ? d.recentRewards : [],
@@ -3784,6 +3790,106 @@ export async function getWholesaleAnalytics(): Promise<WholesaleAnalyticsRespons
   const res = await api.get('/admin/wholesale/analytics');
   return res.data;
 }
+
+// ==========================================
+// 기프티쇼 비즈 & 파트너 정산 승인 API
+// ==========================================
+export interface GiftishowProductItem {
+  id: string;
+  goodsCode: string;
+  goodsName: string;
+  brandName: string;
+  category: string;
+  imageUrl?: string | null;
+  realPrice: number;
+  honeyPrice: number;
+  validDays: number;
+  description?: string | null;
+  isVisible: boolean;
+  sortOrder: number;
+}
+
+export interface GiftishowOrderItem {
+  id: string;
+  userId: string;
+  goodsCode: string;
+  goodsName: string;
+  brandName: string;
+  phoneNumber: string;
+  honeySpent: number;
+  trId: string;
+  pinNo?: string | null;
+  status: string;
+  createdAt: string;
+}
+
+export async function getAdminGiftishowProducts(): Promise<{ items: GiftishowProductItem[]; mode: 'MOCK' | 'LIVE' }> {
+  const res = await api.get('/admin/giftishow/products');
+  return res.data;
+}
+
+export async function syncAdminGiftishowProducts(): Promise<{ ok: boolean; syncedCount: number; items: GiftishowProductItem[]; message: string }> {
+  const res = await api.post('/admin/giftishow/products/sync');
+  return res.data;
+}
+
+export async function updateAdminGiftishowProduct(
+  id: string,
+  payload: { isVisible?: boolean; honeyPrice?: number; sortOrder?: number },
+): Promise<{ ok: boolean; data: GiftishowProductItem }> {
+  const res = await api.patch(`/admin/giftishow/products/${id}`, payload);
+  return res.data;
+}
+
+export async function getAdminGiftishowBizMoney(): Promise<{ ok: boolean; mode: 'MOCK' | 'LIVE'; bizMoneyBalance: number }> {
+  const res = await api.get('/admin/giftishow/bizmoney');
+  return res.data;
+}
+
+export async function getAdminGiftishowOrders(): Promise<{ ok: boolean; items: GiftishowOrderItem[] }> {
+  const res = await api.get('/admin/giftishow/orders');
+  return res.data;
+}
+
+export async function resendAdminGiftishowOrder(id: string): Promise<{ ok: boolean; message: string }> {
+  const res = await api.post(`/admin/giftishow/orders/${id}/resend`);
+  return res.data;
+}
+
+export type PartnerStatusType = 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface AdminPartnerItem {
+  id: string;
+  email?: string | null;
+  nickname?: string | null;
+  displayName?: string | null;
+  partnerStatus: PartnerStatusType;
+  contractType?: string | null;
+  settlementRate: number;
+  earnedHoneyBalance: number;
+  freeHoneyBalance: number;
+  paidHoneyBalance: number;
+  merchant?: {
+    id: string;
+    businessName: string;
+    businessNumber: string;
+    status: string;
+  } | null;
+}
+
+export async function getAdminPartners(status?: string): Promise<{ ok: boolean; items: AdminPartnerItem[] }> {
+  const res = await api.get('/admin/partners', { params: status ? { status } : {} });
+  return res.data;
+}
+
+export async function updateAdminPartnerApproval(
+  userId: string,
+  payload: { partnerStatus: PartnerStatusType; contractType?: string; settlementRate?: number; memo?: string },
+): Promise<{ ok: boolean; data: AdminPartnerItem }> {
+  const res = await api.patch(`/admin/partners/${userId}/approval`, payload);
+  return res.data;
+}
+
 
 
 

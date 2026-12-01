@@ -134,3 +134,69 @@ export async function claimAdReward(userId?: string, userNickname?: string) {
     };
   }
 }
+
+export async function getRewardsStatus() {
+  const res = await client.get('/store/rewards/status', { timeout: 5000 });
+  return res?.data?.data || res?.data || {};
+}
+
+export async function claimAttendanceReward() {
+  const res = await client.post('/store/rewards/attendance', {}, { timeout: 5000 });
+  return res?.data || res;
+}
+
+export async function verifyCiAndReferral(payload: { referralCode?: string; identityCi?: string }) {
+  const res = await client.post('/store/rewards/referral/verify-ci', payload, { timeout: 5000 });
+  return res?.data || res;
+}
+
+export interface GiftishowProduct {
+  id: string;
+  goodsCode: string;
+  goodsName: string;
+  brandName: string;
+  category: string;
+  imageUrl?: string | null;
+  realPrice: number;
+  honeyPrice: number;
+  validDays: number;
+  description?: string | null;
+}
+
+export interface GiftishowOrder {
+  id: string;
+  goodsCode: string;
+  goodsName: string;
+  brandName: string;
+  phoneNumber: string;
+  honeySpent: number;
+  trId: string;
+  pinNo?: string | null;
+  couponImageUrl?: string | null;
+  status: string;
+  expiresAt?: string | null;
+  createdAt: string;
+}
+
+export async function getGiftishowProducts(category?: string): Promise<GiftishowProduct[]> {
+  const res = await client.get('/store/giftishow/products', {
+    params: category && category !== 'ALL' ? { category } : {},
+    timeout: 5000,
+  });
+  return res?.data?.items || [];
+}
+
+export async function exchangeGiftishowCoupon(payload: {
+  goodsCode: string;
+  phoneNumber: string;
+  agreedNonRefund: boolean;
+}) {
+  const res = await client.post('/store/giftishow/exchange', payload, { timeout: 6000 });
+  return res?.data || res;
+}
+
+export async function getMyGiftishowOrders(): Promise<GiftishowOrder[]> {
+  const res = await client.get('/store/giftishow/orders/me', { timeout: 5000 });
+  return res?.data?.items || [];
+}
+

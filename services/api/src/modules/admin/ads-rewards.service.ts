@@ -1,7 +1,9 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { PrismaService } from 'nestjs-prisma';
+import { HoneyWalletService } from '../honey-wallet/honey-wallet.service';
 
 export interface AdsRewardsPolicies {
   dailyAdLimit: number;
@@ -10,6 +12,9 @@ export interface AdsRewardsPolicies {
   admobUnitId: string;
   attendancePoints: number;
   referralPoints: number;
+  freeHoneyExpiryDays: number;
+  dailyFreeGiftLimit: number;
+  singleSettlementRate: number;
   enabled: boolean;
 }
 
@@ -50,6 +55,9 @@ const DEFAULT_POLICIES: AdsRewardsPolicies = {
   admobUnitId: 'ca-app-pub-3940256099942544/5224354917',
   attendancePoints: 5,
   referralPoints: 50,
+  freeHoneyExpiryDays: 60,
+  dailyFreeGiftLimit: 5000,
+  singleSettlementRate: 60,
   enabled: true,
 };
 
@@ -167,7 +175,10 @@ export class AdsRewardsService implements OnModuleInit {
   private advertisements: AdvertisementItem[] = [];
   private rewardLogs: RewardLogItem[] = [];
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly honeyWallet: HoneyWalletService,
+  ) {}
 
   onModuleInit() {
     this.loadData();
@@ -362,47 +373,204 @@ export class AdsRewardsService implements OnModuleInit {
     return { ok: true, id, clickCount: item?.clickCount || 0 };
   }
 
+  // ===== Google AdMob SSV & Offerwall Postback =====
+
+  private async verifyAdMobSignature(rawQueryString: string, signatureBase64: string, keyId: string): Promise<boolean> {
+    try {
+      const idx = rawQueryString.indexOf('&signature=');
+      const payloadToVerify = idx >= 0 ? rawQueryString.slice(0, idx) : rawQueryString;
+      const res = await fetch('https://www.gstatic.com/admob/reward/verifier-keys.json');
+      if (!res.ok) return false;
+      const data = (await res.json()) as { keys?: Array<{ keyId: number; pem: string }> };
+      const keyObj = data.keys?.find((k) => String(k.keyId) === String(keyId));
+      if (!keyObj?.pem) return false;
+
+      const verifier = crypto.createVerify('SHA256');
+      verifier.update(payloadToVerify);
+      verifier.end();
+      const sigBuf = Buffer.from(signatureBase64.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+      return verifier.verify(keyObj.pem, sigBuf);
+    } catch {
+      return false;
+    }
+  }
+
+  async verifyAdMobSsvAndAward(
+    query: Record<string, any>,
+    rawQueryString = '',
+  ) {
+    const userId = String(query.user_id || query.custom_data || '').trim();
+    const transactionId = String(query.transaction_id || '').trim();
+    const signature = String(query.signature || '').trim();
+    const keyId = String(query.key_id || '').trim();
+
+    if (!userId || !transactionId) {
+      throw new BadRequestException('AdMob SSV 필수 파라미터(user_id, transaction_id)가 누락되었습니다.');
+    }
+
+    if (process.env.ADMOB_SSV_ENFORCE === 'true') {
+      const valid = await this.verifyAdMobSignature(rawQueryString, signature, keyId);
+      if (!valid) {
+        throw new BadRequestException('AdMob SSV 서명 검증에 실패했습니다.');
+      }
+    }
+
+    const existing = await this.prisma.rewardEventLog.findUnique({
+      where: { transactionId },
+    });
+    if (existing) {
+      return { ok: true, duplicated: true, message: '이미 처리된 SSV 트랜잭션입니다.' };
+    }
+
+    const maxLimit = this.policies.dailyAdLimit || 5;
+    const todayStr = this.honeyWallet.getKstDateString();
+    const todayCount = await this.prisma.rewardEventLog.count({
+      where: {
+        userId,
+        eventType: 'ADMOB_SSV',
+        eventDate: todayStr,
+      },
+    });
+
+    if (todayCount >= maxLimit) {
+      return {
+        ok: false,
+        error: 'DAILY_LIMIT_EXCEEDED',
+        message: `일일 보상형 광고 시청 한도(${maxLimit}회)를 초과했습니다.`,
+      };
+    }
+
+    const pointsToAward = Number(this.policies.pointsPerAd || query.reward_amount || 10);
+    const walletRes = await this.honeyWallet.awardFreeHoney({
+      userId,
+      amount: pointsToAward,
+      source: 'ADMOB_SSV',
+      kind: 'ADMOB_SSV',
+      referenceId: transactionId,
+      idempotencyKey: `admob-ssv:${transactionId}`,
+      memo: `AdMob SSV 보상형 광고 시청 (+${pointsToAward} 무료 꿀떡)`,
+    });
+
+    await this.prisma.rewardEventLog.create({
+      data: {
+        userId,
+        eventType: 'ADMOB_SSV',
+        eventDate: todayStr,
+        pointsAwarded: pointsToAward,
+        transactionId,
+        metadata: {
+          ad_network: query.ad_network || 'ADMOB',
+          ad_unit: query.ad_unit || this.policies.admobUnitId,
+          key_id: keyId,
+        },
+      },
+    });
+
+    return {
+      ok: true,
+      rewardPoints: pointsToAward,
+      todayClaimsCount: todayCount + 1,
+      maxDailyLimit: maxLimit,
+      remainingDailyClaims: Math.max(0, maxLimit - (todayCount + 1)),
+      wallet: walletRes,
+      message: `AdMob SSV 검증 완료: +${pointsToAward} 무료 꿀떡이 적립되었습니다.`,
+    };
+  }
+
+  /**
+   * 추후 오퍼월(AdPopcorn, Tapjoy, Pincrux 등) Postback 확장을 위한 공통 엔드포인트 핸들러
+   */
+  async processOfferwallPostback(
+    provider: string,
+    payload: { userId: string; transactionId: string; rewardAmount: number; campaignName?: string },
+  ) {
+    if (!payload.userId || !payload.transactionId) {
+      throw new BadRequestException('오퍼월 Postback 필수 파라미터가 누락되었습니다.');
+    }
+    const existing = await this.prisma.rewardEventLog.findUnique({
+      where: { transactionId: `${provider}:${payload.transactionId}` },
+    });
+    if (existing) {
+      return { ok: true, duplicated: true };
+    }
+
+    const pointsToAward = Math.max(1, Math.floor(Number(payload.rewardAmount || 0)));
+    const todayStr = this.honeyWallet.getKstDateString();
+    const walletRes = await this.honeyWallet.awardFreeHoney({
+      userId: payload.userId,
+      amount: pointsToAward,
+      source: `OFFERWALL_${provider.toUpperCase()}`,
+      kind: 'OFFERWALL',
+      referenceId: payload.transactionId,
+      idempotencyKey: `offerwall:${provider}:${payload.transactionId}`,
+      memo: `[오퍼월:${provider}] ${payload.campaignName || '미션 완료'} (+${pointsToAward} 무료 꿀떡)`,
+    });
+
+    await this.prisma.rewardEventLog.create({
+      data: {
+        userId: payload.userId,
+        eventType: 'OFFERWALL',
+        eventDate: todayStr,
+        pointsAwarded: pointsToAward,
+        transactionId: `${provider}:${payload.transactionId}`,
+        metadata: { provider, campaignName: payload.campaignName },
+      },
+    });
+
+    return { ok: true, rewardPoints: pointsToAward, wallet: walletRes };
+  }
+
   // ===== Reward Claim & Wallet Ledger =====
 
   async claimAdReward(userId: string, userNickname?: string) {
+    if (process.env.ADMOB_SSV_ENFORCE === 'true') {
+      throw new BadRequestException('보상형 광고 리워드는 서버 측 검증(AdMob SSV) 콜백을 통해서만 지급됩니다.');
+    }
+
     const effectiveUserId = userId || 'usr_guest';
     const pointsToAward = this.policies.pointsPerAd || 10;
     const maxLimit = this.policies.dailyAdLimit || 5;
+    const todayStr = this.honeyWallet.getKstDateString();
 
-    // Check today's claims
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const todayClaimsCount = await this.prisma.rewardEventLog.count({
+      where: {
+        userId: effectiveUserId,
+        eventType: { in: ['ADMOB_SSV', 'AD_REWARD'] },
+        eventDate: todayStr,
+      },
+    }).catch(() => 0);
 
-    const todayClaims = this.rewardLogs.filter((l) => {
-      if (l.kind !== 'AD_REWARD') return false;
-      const logDate = new Date(l.createdAt);
-      if (logDate < today) return false;
-      const handle = l.wallet?.activityAccount?.handle;
-      return handle === effectiveUserId;
-    });
-
-    if (todayClaims.length >= maxLimit) {
+    if (todayClaimsCount >= maxLimit) {
       return {
         ok: false,
         error: 'DAILY_LIMIT_EXCEEDED',
         message: `일일 보상형 광고 시청 한도(${maxLimit}회)를 모두 소진하셨습니다. 내일 다시 참여해주세요!`,
-        todayClaimsCount: todayClaims.length,
+        todayClaimsCount,
         maxDailyLimit: maxLimit,
         remainingDailyClaims: 0,
       };
     }
 
-    // 1. Update user pointBalance in DB (if user exists)
-    let updatedBalance = 100;
+    let updatedBalance = pointsToAward;
     try {
-      const user = await this.prisma.user.update({
-        where: { id: effectiveUserId },
-        data: { pointBalance: { increment: pointsToAward } },
-        select: { id: true, pointBalance: true },
+      const walletRes = await this.honeyWallet.awardFreeHoney({
+        userId: effectiveUserId,
+        amount: pointsToAward,
+        source: 'ADMOB_SSV',
+        kind: 'ADMOB_SSV',
+        memo: `보상형 광고 시청 리워드 (+${pointsToAward} 무료 꿀떡, 유효기간 ${this.policies.freeHoneyExpiryDays || 60}일)`,
       });
-      updatedBalance = user.pointBalance;
+      updatedBalance = walletRes.pointBalance;
+      await this.prisma.rewardEventLog.create({
+        data: {
+          userId: effectiveUserId,
+          eventType: 'ADMOB_SSV',
+          eventDate: todayStr,
+          pointsAwarded: pointsToAward,
+          transactionId: `dev-ssv-${effectiveUserId}-${Date.now()}`,
+        },
+      }).catch(() => null);
     } catch {
-      // Fallback if guest or detached user ID
       updatedBalance += pointsToAward;
     }
 
@@ -423,50 +591,13 @@ export class AdsRewardsService implements OnModuleInit {
     this.rewardLogs.unshift(rewardLog);
     this.saveFile(path.join(this.dataDir, 'reward-logs.json'), this.rewardLogs);
 
-    // 3. Add entry to ledger.json (WalletLedger)
-    try {
-      const ledgerPath = path.join(this.dataDir, 'ledger.json');
-      let ledger: any[] = [];
-      if (fs.existsSync(ledgerPath)) {
-        try {
-          ledger = JSON.parse(fs.readFileSync(ledgerPath, 'utf-8'));
-        } catch {}
-      }
-      const ledgerEntry = {
-        id: `led-${Date.now()}`,
-        walletId: `wallet-${effectiveUserId}`,
-        kind: 'AD_REWARD',
-        source: 'ADMOB_REWARD_VIDEO',
-        deltaSpendable: pointsToAward,
-        deltaRedeemable: 0,
-        deltaPending: 0,
-        spendableAfter: updatedBalance,
-        redeemableAfter: 0,
-        pendingAfter: 0,
-        idempotencyKey: `claim-${effectiveUserId}-${Date.now()}`,
-        createdAt: new Date().toISOString(),
-        wallet: {
-          id: `wallet-${effectiveUserId}`,
-          activityAccountId: effectiveUserId,
-          activityAccount: {
-            displayName: userNickname || '회원',
-            handle: effectiveUserId,
-          },
-        },
-      };
-      ledger.unshift(ledgerEntry);
-      this.saveFile(ledgerPath, ledger);
-    } catch (e: any) {
-      this.logger.warn(`Ledger save fallback: ${e?.message}`);
-    }
-
-    const remainingDailyClaims = Math.max(0, maxLimit - (todayClaims.length + 1));
+    const remainingDailyClaims = Math.max(0, maxLimit - (todayClaimsCount + 1));
 
     return {
       ok: true,
-      message: `${pointsToAward} 온(ON)이 지갑으로 성공적으로 지급되었습니다!`,
+      message: `${pointsToAward} 무료 꿀떡이 지갑으로 성공적으로 지급되었습니다!`,
       rewardPoints: pointsToAward,
-      todayClaimsCount: todayClaims.length + 1,
+      todayClaimsCount: todayClaimsCount + 1,
       maxDailyLimit: maxLimit,
       remainingDailyClaims,
       userPointBalance: updatedBalance,

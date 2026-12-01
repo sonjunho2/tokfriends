@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { PartnerApprovalPanel } from '@/components/partners/PartnerApprovalPanel'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -692,6 +693,7 @@ export default function SettlementPage() {
 
   return (
     <div className="space-y-6">
+      <PartnerApprovalPanel title="파트너 계약 · 수익 꿀떡 정산 승인 관리" />
       {/* Top Header */}
       <div className="flex items-center justify-between border-b pb-3">
         <h1 className="text-lg font-bold tracking-tight flex items-center gap-2">

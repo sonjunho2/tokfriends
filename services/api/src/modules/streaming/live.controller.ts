@@ -6,6 +6,7 @@ import * as path from 'path';
 import { Public } from '../auth/public.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { decryptAdminSettingValue, encryptAdminSettingValue } from '../admin/admin-settings.crypto';
+import { HoneyWalletService } from '../honey-wallet/honey-wallet.service';
 const { RtcTokenBuilder, RtcRole } = require('agora-access-token');
 
 const MOCK_LIVE_ROOMS = [
@@ -119,6 +120,7 @@ export class LiveController {
     private readonly prisma: PrismaService,
     @Inject(forwardRef(() => ChatGateway))
     private readonly chatGateway: ChatGateway,
+    private readonly honeyWallet: HoneyWalletService,
   ) {}
 
   private getRoomMessages(roomId: string): any[] {
@@ -789,20 +791,15 @@ export class LiveController {
         }
         senderAvatar = dbUser.avatarUrl || senderAvatar;
 
-        const updated = await this.prisma.user.update({
-          where: { id: dbUser.id },
-          data: { pointBalance: { decrement: points } },
-          select: { pointBalance: true },
+        const spendRes = await this.honeyWallet.spendHoneyForGiftOrItem({
+          senderId: dbUser.id,
+          receiverId: hostId,
+          amount: points,
+          kind: 'GIFT_SENT',
+          referenceId: roomId,
+          memo: `라이브 방송 선물 (${giftName})`,
         });
-        updatedBalance = updated.pointBalance;
-      }
-
-      // 호스트(방 주인)에게 시청자가 보낸 선물 포인트의 65% 순수익 자동 적립
-      if (hostId && hostId !== userId) {
-        await this.prisma.user.update({
-          where: { id: hostId },
-          data: { pointBalance: { increment: hostNetAmount } },
-        }).catch(() => {});
+        updatedBalance = spendRes.pointBalance;
       }
 
       // 2. 불변 원장(data/ledger.json)에 GIFT_SEND 실시간 기록

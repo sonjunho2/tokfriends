@@ -24,7 +24,18 @@ model User {
   region1            String?
   region2            String?
   interests          String[]             @default([])
-  pointBalance       Int                  @default(0) // 실제 충전/보유 온(ON) 포인트
+  pointBalance       Int                  @default(0) // 호환용 총 사용가능 꿀떡 (freeHoneyBalance + paidHoneyBalance)
+  freeHoneyBalance   Int                  @default(0) // 무료 꿀떡 (광고/출석/친구초대 - 기프티콘/선물/아이템 가능, 출금 불가)
+  paidHoneyBalance   Int                  @default(0) // 유료 충전 꿀떡 (IAP - 선물/아이템만 가능, 기프티콘/출금 절대 불가)
+  earnedHoneyBalance Int                  @default(0) // 수익 꿀떡 (선물 수령 정산용 - 승인 파트너만 출금 가능)
+  identityCi         String?              // 휴대폰 본인인증 CI (동일 명의 선물 차단 및 친구초대 보상 트리거)
+  ciVerifiedAt       DateTime?
+  referralCode       String?              @unique
+  referredByUserId   String?
+  referralRewardedAt DateTime?
+  partnerStatus      PartnerStatus        @default(NONE) // NONE | PENDING | APPROVED | REJECTED
+  contractType       String?              // STREAMER | MERCHANT | AGENCY 등 계약 유형
+  settlementRate     Int                  @default(60)   // 수익 꿀떡 정산 비율 (%)
   callRatePerMinute  Int?                 // 호스트 자율 단가 (null 시 시스템 기본값)
   chatEntryFee       Int                  @default(30) // 1:1 대화 입장 단가
   liveEntryFee       Int                  @default(0)  // 라이브 방송 기본 입장료
@@ -650,5 +661,100 @@ model WholesaleConfig {
   lastCheckedAt  DateTime?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
+}
+
+// ==========================================
+// 7. 모꼬 3원화 꿀떡 원장 · 리워드 · 기프티쇼 비즈 · 파트너 정산
+// ==========================================
+enum PartnerStatus {
+  NONE
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum HoneyBucketType {
+  FREE
+  PAID
+  EARNED
+}
+
+model HoneyLot {
+  id               String   @id @default(uuid())
+  userId           String
+  amount           Int      // 최초 적립량
+  remainingAmount  Int      // 남은 사용 가능량 (FIFO 만료임박순 차감)
+  source           String   // ADMOB_SSV | ATTENDANCE | REFERRAL | OFFERWALL
+  expiresAt        DateTime
+  createdAt        DateTime @default(now())
+
+  @@index([userId, expiresAt, remainingAmount])
+}
+
+model HoneyLedger {
+  id             String          @id @default(uuid())
+  userId         String
+  bucket         HoneyBucketType
+  delta          Int             // 양수(+) 적립, 음수(-) 차감
+  balanceAfter   Int
+  kind           String          // ADMOB_SSV | ATTENDANCE | REFERRAL | IAP_CHARGE | GIFT_SENT | GIFT_EARNED | GIFTISHOW_EXCHANGE | SETTLEMENT_WITHDRAW | EXPIRE
+  referenceId    String?
+  idempotencyKey String?         @unique
+  memo           String?
+  createdAt      DateTime        @default(now())
+
+  @@index([userId, createdAt])
+  @@index([kind, createdAt])
+}
+
+model RewardEventLog {
+  id             String   @id @default(uuid())
+  userId         String
+  eventType      String   // ADMOB_SSV | ATTENDANCE | REFERRAL | OFFERWALL
+  eventDate      String   // YYYY-MM-DD (KST)
+  pointsAwarded  Int
+  transactionId  String?  @unique
+  metadata       Json?
+  createdAt      DateTime @default(now())
+
+  @@index([userId, eventType, eventDate])
+}
+
+model GiftishowProduct {
+  id              String   @id @default(uuid())
+  goodsCode       String   @unique
+  goodsName       String
+  brandName       String
+  category        String   @default("CAFE")
+  imageUrl        String?
+  realPrice       Int      // 실제 원가/소비자가 (KRW)
+  honeyPrice      Int      // 교환 필요 무료 꿀떡 (1꿀떡 = 1원)
+  validDays       Int      @default(30)
+  description     String?  @db.Text
+  isVisible       Boolean  @default(true)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model GiftishowOrder {
+  id               String   @id @default(uuid())
+  userId           String
+  goodsCode        String
+  goodsName        String
+  brandName        String
+  phoneNumber      String
+  honeySpent       Int
+  trId             String   @unique
+  pinNo            String?
+  couponImageUrl   String?
+  status           String   @default("ISSUED") // ISSUED | FAILED | RESENT
+  errorMessage     String?
+  agreedNonRefund  Boolean  @default(true)
+  expiresAt        DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([userId, createdAt])
 }
 

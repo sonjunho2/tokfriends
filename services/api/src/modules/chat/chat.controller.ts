@@ -15,6 +15,7 @@ import { ChatService } from './chat.service';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt.guard';
 import { Public } from '../auth/public.decorator';
+import { HoneyWalletService } from '../honey-wallet/honey-wallet.service';
 
 const isAdminAccount = (idOrName?: string) => {
   if (!idOrName) return false;
@@ -26,7 +27,10 @@ const isAdminAccount = (idOrName?: string) => {
 @ApiBearerAuth()
 @Controller(['chats', 'chat'])
 export class ChatController {
-  constructor(private readonly chatService: ChatService) {}
+  constructor(
+    private readonly chatService: ChatService,
+    private readonly honeyWallet: HoneyWalletService,
+  ) {}
 
   // =========================================================================
   // 🛡️ 1:1 대화 관리 및 AI 안전 정책 컨트롤 패널 API (정적 라우트 우선 선언)
@@ -212,10 +216,26 @@ export class ChatController {
       );
     }
 
-    const updatedBalance = await this.chatService.deductPoints(userId, points);
-    // 상대방(수신자)에게 선물 포인트 적립
-    if (receiverId) {
-      await this.chatService.addPoints(receiverId, points).catch(() => {});
+    let updatedBalance: number | null = null;
+    try {
+      const spendRes = await this.honeyWallet.spendHoneyForGiftOrItem({
+        senderId: userId,
+        receiverId,
+        amount: points,
+        kind: 'GIFT_SENT',
+        referenceId: body.chatId,
+        memo: `1:1 채팅 선물 (${giftName})`,
+      });
+      updatedBalance = spendRes.pointBalance;
+    } catch (err: any) {
+      // HoneyWallet 검증 에러(동일 명의 CI 차단, 일일 무료 한도 초과 등)는 그대로 전달
+      if (err?.status === 400) {
+        throw err;
+      }
+      updatedBalance = await this.chatService.deductPoints(userId, points);
+      if (receiverId) {
+        await this.chatService.addPoints(receiverId, points).catch(() => {});
+      }
     }
 
     const msg = await this.chatService.sendMessage(userId, {
