@@ -1,26 +1,26 @@
 // apps/mobile/src/theme/typography.js
-// 한국어 가독성에 최적화된 Noto Sans KR 계층형 타이포그래피 시스템
+// OS 시스템 기본 폰트 기반 계층형 타이포그래피 시스템
 
 export default {
   // 거대 헤드라인
   display: {
-    fontFamily: 'NotoSansKR_700Bold',
+    fontWeight: '700',
     fontSize: 28,
     lineHeight: 36,
     letterSpacing: -0.6,
   },
-  
+
   // 페이지 메인 타이틀
   titleLarge: {
-    fontFamily: 'NotoSansKR_700Bold',
+    fontWeight: '700',
     fontSize: 22,
     lineHeight: 30,
     letterSpacing: -0.4,
   },
-  
+
   // 섹션 제목 / 카드 타이틀
   titleMedium: {
-    fontFamily: 'NotoSansKR_700Bold',
+    fontWeight: '700',
     fontSize: 18,
     lineHeight: 25,
     letterSpacing: -0.3,
@@ -28,7 +28,7 @@ export default {
 
   // 서브헤더 / 작은 카드 타이틀
   titleSmall: {
-    fontFamily: 'NotoSansKR_500Medium',
+    fontWeight: '500',
     fontSize: 16,
     lineHeight: 22,
     letterSpacing: -0.2,
@@ -36,7 +36,7 @@ export default {
 
   // 본문 (기본 강조)
   bodyLarge: {
-    fontFamily: 'NotoSansKR_500Medium',
+    fontWeight: '500',
     fontSize: 15,
     lineHeight: 22,
     letterSpacing: -0.2,
@@ -44,7 +44,7 @@ export default {
 
   // 본문 (일반 텍스트)
   bodyMedium: {
-    fontFamily: 'NotoSansKR_400Regular',
+    fontWeight: '400',
     fontSize: 14,
     lineHeight: 21,
     letterSpacing: -0.1,
@@ -52,7 +52,7 @@ export default {
 
   // 본문 (소형 텍스트)
   bodySmall: {
-    fontFamily: 'NotoSansKR_400Regular',
+    fontWeight: '400',
     fontSize: 13,
     lineHeight: 18,
     letterSpacing: 0,
@@ -60,7 +60,7 @@ export default {
 
   // 캡션 / 날짜 / 부가 정보
   caption: {
-    fontFamily: 'NotoSansKR_400Regular',
+    fontWeight: '400',
     fontSize: 12,
     lineHeight: 16,
     letterSpacing: 0,
@@ -68,7 +68,7 @@ export default {
 
   // 초소형 라벨 / 배지
   labelSmall: {
-    fontFamily: 'NotoSansKR_500Medium',
+    fontWeight: '500',
     fontSize: 10,
     lineHeight: 14,
     letterSpacing: 0.2,
@@ -76,13 +76,13 @@ export default {
 
   // 버튼
   buttonMedium: {
-    fontFamily: 'NotoSansKR_700Bold',
+    fontWeight: '700',
     fontSize: 15,
     lineHeight: 20,
     letterSpacing: -0.2,
   },
   buttonSmall: {
-    fontFamily: 'NotoSansKR_500Medium',
+    fontWeight: '500',
     fontSize: 13,
     lineHeight: 18,
     letterSpacing: -0.1,

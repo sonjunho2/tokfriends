@@ -1,17 +1,10 @@
 import 'react-native-gesture-handler';
 import 'react-native-reanimated';
-import React, { Component, useEffect, useState } from 'react';
-import { View, Text, Image, ActivityIndicator, StyleSheet, StatusBar, TouchableOpacity, LogBox } from 'react-native';
+import React, { Component } from 'react';
+import { View, Text, StyleSheet, StatusBar, TouchableOpacity, LogBox } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { useFonts } from 'expo-font';
-import {
-  NotoSansKR_400Regular,
-  NotoSansKR_500Medium,
-  NotoSansKR_700Bold,
-} from '@expo-google-fonts/noto-sans-kr';
 
 import Navigation from './src/navigation';
-import colors from './src/theme/colors';
 import { AuthProvider } from './src/context/AuthContext';
 
 LogBox.ignoreLogs([
@@ -66,48 +59,6 @@ class GlobalErrorBoundary extends Component {
 }
 
 export default function App() {
-  const [fontsLoaded, fontError] = useFonts({
-    NotoSansKR_400Regular,
-    NotoSansKR_500Medium,
-    NotoSansKR_700Bold,
-  });
-  const [shouldRenderApp, setShouldRenderApp] = useState(false);
-
-  useEffect(() => {
-    // 250ms 타이머: 폰트 로딩 대기 시간으로 인한 앱 멈춤 방어 (시스템 폰트로 즉시 진입)
-    const timer = setTimeout(() => {
-      setShouldRenderApp(true);
-    }, 250);
-
-    if (fontsLoaded || fontError) {
-      setShouldRenderApp(true);
-    }
-
-    return () => clearTimeout(timer);
-  }, [fontsLoaded, fontError]);
-
-  useEffect(() => {
-    if (fontError) {
-      console.warn('Failed to load custom fonts, falling back to system fonts.', fontError);
-    }
-  }, [fontError]);
-
-  if (!shouldRenderApp) {
-    return (
-      <View style={styles.loadingContainer}>
-        <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-        <Image
-          source={require('./assets/mocco-mascot.png')}
-          style={styles.splashMascot}
-          resizeMode="contain"
-        />
-        <Text style={styles.splashTitle}>모꼬 (Mocco)</Text>
-        <Text style={styles.splashSubtitle}>새로운 인연과 즐거운 라이브 커머스 ☁️</Text>
-        <ActivityIndicator size="small" color="#FF3B6B" style={{ marginTop: 20 }} />
-      </View>
-    );
-  }
-
   return (
     <GlobalErrorBoundary>
       <SafeAreaProvider style={styles.safeArea}>
