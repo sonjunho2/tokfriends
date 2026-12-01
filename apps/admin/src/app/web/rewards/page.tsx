@@ -166,11 +166,11 @@ export default function WebRewardsPage() {
         <div className="max-w-5xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link
-              href="/"
+              href="/?tab=MY"
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-slate-900"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>모꼬 홈</span>
+              <span>마이모꼬로 돌아가기</span>
             </Link>
             <span className="text-slate-300">|</span>
             <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 flex items-center gap-1.5">

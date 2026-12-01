@@ -755,22 +755,6 @@ export default function MyPageScreen({ navigation }) {
               기프티콘 교환 가능(무료) {Number(user?.freeHoneyBalance ?? 0).toLocaleString()} · 유료 충전 {Number(user?.paidHoneyBalance ?? Math.max(0, pointBalance - Number(user?.freeHoneyBalance ?? 0))).toLocaleString()}
               {Number(user?.expiringSoonAmount ?? 0) > 0 ? ` · 소멸예정 ${Number(user.expiringSoonAmount).toLocaleString()}` : ''}
             </Text>
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-              <TouchableOpacity
-                style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 8, paddingVertical: 7, alignItems: 'center' }}
-                onPress={() => navigation.navigate('FreeHoneyStation')}
-                activeOpacity={0.85}
-              >
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#FFFFFF' }}>무료 꿀떡 모으기</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.92)', borderRadius: 8, paddingVertical: 7, alignItems: 'center' }}
-                onPress={() => navigation.navigate('GiftishowExchange')}
-                activeOpacity={0.85}
-              >
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#E11D48' }}>기프티콘 교환소</Text>
-              </TouchableOpacity>
-            </View>
           </LinearGradient>
 
           {/* (2) 판매 정산금 카드 (중고거래 및 마켓 판매 수익금 - 원화 KRW) */}
@@ -798,6 +782,53 @@ export default function MyPageScreen({ navigation }) {
             </View>
             <Text style={styles.cashSubHint}>중고거래 판매 대금, 쇼핑 적립금, 제휴 정산금 통합 (1원 = 현금 1원)</Text>
           </View>
+        </View>
+
+        {/* 3.3 마이모꼬 핵심 혜택: 무료 꿀떡 충전소 & 기프티콘 교환소 2열 액션 카드 */}
+        <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 16, marginTop: 10, marginBottom: 4 }}>
+          <TouchableOpacity
+            style={{
+              flex: 1,
+              backgroundColor: '#FFF1F2',
+              borderRadius: 14,
+              padding: 13,
+              borderWidth: 1,
+              borderColor: '#FECDD3',
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+            onPress={() => navigation.navigate('FreeHoneyStation')}
+            activeOpacity={0.85}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A' }}>무료 꿀떡 충전소</Text>
+              <Text style={{ fontSize: 11, color: '#E11D48', marginTop: 2, fontWeight: '600' }}>출석 · 광고 · 초대</Text>
+            </View>
+            <Ionicons name="sparkles" size={18} color="#FF2D78" />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={{
+              flex: 1,
+              backgroundColor: '#FFFBEB',
+              borderRadius: 14,
+              padding: 13,
+              borderWidth: 1,
+              borderColor: '#FDE68A',
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+            onPress={() => navigation.navigate('GiftishowExchange')}
+            activeOpacity={0.85}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A' }}>기프티콘 교환소</Text>
+              <Text style={{ fontSize: 11, color: '#D97706', marginTop: 2, fontWeight: '600' }}>무료 꿀떡 쿠폰</Text>
+            </View>
+            <Ionicons name="gift" size={18} color="#D97706" />
+          </TouchableOpacity>
         </View>
 
         {/* 3.5 무료 모꼬 포인트 충전소 (광고 보고 10 P 받기) */}
