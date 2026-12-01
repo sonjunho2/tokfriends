@@ -9123,59 +9123,6 @@ export default function CustomerWebStorefrontPage() {
                   </Link>
                 </div>
 
-                
-
-
-
-                {/* [모바일 앱 100% 동일] (3) 🎬 무료 모꼬 꿀떡 충전소 (리워드 광고) */}
-                <div
-                  onClick={() => {
-                    setIsRewardAdOpen(true)
-                    setRewardAdCountdown(3)
-                    const timer = setInterval(() => {
-                      setRewardAdCountdown((prev) => {
-                        if (prev <= 1) {
-                          clearInterval(timer)
-                          setMyPoints((p) => p + 10)
-                          toast({
-                            title: '🎉 리워드 보상 적립 완료!',
-                            description: '스폰서 광고 시청 보상으로 모꼬 꿀떡 +10개가 충전되었습니다.',
-                          })
-                          setTimeout(() => setIsRewardAdOpen(false), 500)
-                          return 0
-                        }
-                        return prev - 1
-                      })
-                    }, 1000)
-                  }}
-                  className="group relative overflow-hidden rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 p-4 text-white shadow-md cursor-pointer hover:shadow-lg transition-all flex items-center justify-between"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-xl bg-white/20 flex items-center justify-center text-xl">
-                      🎬
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h5 className="font-extrabold text-xs sm:text-sm">무료 모꼬 꿀떡 충전소</h5>
-                        <Badge className="bg-amber-400 text-slate-950 text-[10px] font-black px-1.5 py-0 border-none">
-                          +10 개
-                        </Badge>
-                      </div>
-                      <p className="text-[11px] text-violet-100 mt-0.5">
-                        스폰서 광고를 시청하고 실시간 라이브 선물용 꿀떡 10개를 무료로 충전하세요!
-                      </p>
-                    </div>
-                  </div>
-                  <Button
-                    size="sm"
-                    className="bg-white text-indigo-700 hover:bg-slate-100 font-black text-xs h-8 px-3.5 rounded-xl shrink-0"
-                  >
-                    <Play className="h-3 w-3 mr-1 fill-indigo-700" />
-                    충전
-                  </Button>
-                </div>
-
-
               </div>
 
               {/* [모바일 앱 100% 동일] (5) 🛍️ 마켓 & 중고거래 관리 (3대 세그먼트) */}
@@ -11757,31 +11704,6 @@ export default function CustomerWebStorefrontPage() {
             >
               접수하기
             </Button>
-          </div>
-        </div>
-      )}
-
-      {/* (H) 리워드 광고 무료 충전 모달 */}
-      {isRewardAdOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="bg-slate-950 text-white rounded-3xl p-6 w-full max-w-sm shadow-2xl space-y-4 border border-violet-500/40 text-center">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <Badge className="bg-violet-600 text-white font-bold text-[10px]">SPONSORED AD</Badge>
-              <span>{rewardAdCountdown}초 후 적립</span>
-            </div>
-            <div className="py-6 space-y-2">
-              <span className="text-5xl animate-bounce block">✨🎁</span>
-              <h4 className="font-black text-lg text-white">모꼬 라이프 프리미엄</h4>
-              <p className="text-xs text-slate-300">
-                광고 시청을 완료하면 모꼬 꿀떡 +10개가 즉시 무료 지급됩니다!
-              </p>
-            </div>
-            <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-violet-500 to-pink-500 transition-all duration-1000"
-                style={{ width: `${((3 - rewardAdCountdown) / 3) * 100}%` }}
-              />
-            </div>
           </div>
         </div>
       )}

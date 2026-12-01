@@ -831,41 +831,6 @@ export default function MyPageScreen({ navigation }) {
           </TouchableOpacity>
         </View>
 
-        {/* 3.5 무료 모꼬 포인트 충전소 (광고 보고 10 P 받기) */}
-        <TouchableOpacity
-          style={styles.rewardBannerBtn}
-          activeOpacity={0.88}
-          onPress={handleOpenRewardAdModal}
-        >
-          <LinearGradient
-            colors={['#4F46E5', '#7C3AED']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.rewardBannerGradient}
-          >
-            <View style={styles.rewardBannerLeft}>
-              <View style={styles.rewardBannerIconBox}>
-                <Ionicons name="film" size={18} color="#FFFFFF" />
-              </View>
-              <View style={styles.rewardBannerTextBox}>
-                <View style={styles.rewardBannerBadgeRow}>
-                  <Text style={styles.rewardBannerTitle}>🎬 무료 모꼬 꿀떡 충전소</Text>
-                  <View style={styles.rewardPointBadge}>
-                    <Text style={styles.rewardPointBadgeText}>+10 P</Text>
-                  </View>
-                </View>
-                <Text style={styles.rewardBannerDesc}>
-                  광고 시청 완료 시 10 P 즉시 적립 (오늘 잔여: {Math.max(0, 5 - todayRewardClaims)}/5회)
-                </Text>
-              </View>
-            </View>
-            <View style={styles.rewardBannerRight}>
-              <Text style={styles.rewardBannerActionText}>충전</Text>
-              <Ionicons name="chevron-forward" size={13} color="#FFFFFF" />
-            </View>
-          </LinearGradient>
-        </TouchableOpacity>
-
         {/* 4. 소셜 스탯 카운터 (방문자, 내인연 제거 완료 -> 팔로워, 팔로잉만 듀얼 와이드 배치) */}
         <View style={styles.socialFollowDualCard}>
           <TouchableOpacity
