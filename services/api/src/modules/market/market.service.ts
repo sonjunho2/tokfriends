@@ -534,8 +534,13 @@ export class MarketService {
         });
       }
 
-      // 6. 에스크로 주문 생성 (도매 위탁 상품이면 PENDING_VENDOR_ORDER로 자동 분기)
+      // 6. 에스크로 주문 생성 (초대 달성형 공구이면 친구 2명 초대 완료 시 PENDING_VENDOR_ORDER로 승격, 일반 도매 위탁은 즉시 PENDING_VENDOR_ORDER)
       const isWholesale = Boolean(product.vendorCode);
+      const inviteRequiredCount = Number((product as any).inviteRequiredCount ?? 0);
+      const isPartyGroupDeal = inviteRequiredCount > 0;
+      const partyInviteCode = isPartyGroupDeal
+        ? `PARTY-${Math.random().toString(36).slice(2, 8).toUpperCase()}`
+        : null;
       const orderNumber = `ORD-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
       const order = await tx.escrowOrder.create({
         data: {
@@ -549,7 +554,10 @@ export class MarketService {
           sellerPayout,
           status: EscrowStatus.ESCROW_HOLD,
           vendorCode: product.vendorCode || null,
-          vendorOrderStatus: isWholesale ? 'PENDING_VENDOR_ORDER' : 'NONE',
+          vendorOrderStatus: isWholesale && !isPartyGroupDeal ? 'PENDING_VENDOR_ORDER' : 'NONE',
+          inviteRequiredCount,
+          invitedUserIds: [],
+          partyInviteCode,
           vendorOptionId: dto.vendorOptionId || product.vendorOptionId || null,
           selectedOptionName: dto.selectedOptionName || null,
           recipientName: dto.recipientName || buyer.nickname || null,

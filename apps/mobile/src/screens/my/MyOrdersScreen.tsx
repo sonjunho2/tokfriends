@@ -11,6 +11,7 @@ import {
   StatusBar,
   ActivityIndicator,
   RefreshControl,
+  Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -37,6 +38,9 @@ interface OrderItem {
   trackingNumber: string;
   selectedOption: string;
   autoConfirmDays: number;
+  inviteRequiredCount: number;
+  invitedUserIds: string[];
+  partyInviteCode?: string | null;
 }
 
 const mapServerOrder = (raw: any): OrderItem => {
@@ -72,6 +76,9 @@ const mapServerOrder = (raw: any): OrderItem => {
     trackingNumber: raw.trackingNumber || '',
     selectedOption: raw.selectedOptionName || raw.selectedOption || '',
     autoConfirmDays: status === 'COMPLETED' ? 0 : 7,
+    inviteRequiredCount: Number(raw.inviteRequiredCount ?? 0),
+    invitedUserIds: Array.isArray(raw.invitedUserIds) ? raw.invitedUserIds : [],
+    partyInviteCode: raw.partyInviteCode || null,
   };
 };
 
@@ -198,6 +205,52 @@ export default function MyOrdersScreen({ navigation }: any) {
             <Text style={styles.sellerName}>판매자: {item.sellerName}</Text>
           </View>
         </View>
+
+        {item.inviteRequiredCount > 0 ? (
+          <View style={styles.partyBox}>
+            <Text style={styles.partyTitle}>
+              3인 파티 공구 ({Math.min(item.invitedUserIds.length, item.inviteRequiredCount)}/{item.inviteRequiredCount}명 초대 완료)
+            </Text>
+            <View style={styles.partySlotsRow}>
+              <View style={[styles.partySlot, styles.partySlotFilled]}>
+                <Ionicons name="checkmark-circle" size={14} color="#FF3B6B" />
+                <Text style={styles.partySlotFilledText}>나 (결제완료)</Text>
+              </View>
+              {[0, 1].map((slotIdx) => {
+                const joined = Boolean(item.invitedUserIds[slotIdx]);
+                return (
+                  <View
+                    key={slotIdx}
+                    style={[styles.partySlot, joined && styles.partySlotFilled]}
+                  >
+                    <Ionicons
+                      name={joined ? 'checkmark-circle' : 'person-add-outline'}
+                      size={14}
+                      color={joined ? '#FF3B6B' : '#94A3B8'}
+                    />
+                    <Text style={joined ? styles.partySlotFilledText : styles.partySlotEmptyText}>
+                      {joined ? `참여 ${slotIdx + 1}` : `빈 슬롯 ${slotIdx + 1}`}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+            {item.invitedUserIds.length < item.inviteRequiredCount ? (
+              <TouchableOpacity
+                style={styles.partyShareBtn}
+                onPress={() => {
+                  const code = item.partyInviteCode || item.orderNumber;
+                  void Share.share({
+                    message: `[모꼬 3인 파티 특가] 친구 초대 코드 [${code}]로 가입 후 본인인증(CI)을 완료하면 특가 발송이 시작됩니다!`,
+                  }).catch(() => {});
+                }}
+              >
+                <Ionicons name="share-social-outline" size={14} color="#FFFFFF" />
+                <Text style={styles.partyShareBtnText}>친구 초대 링크 공유하기</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
 
         {item.autoConfirmDays > 0 ? (
           <View style={styles.autoConfirmNotice}>
@@ -496,6 +549,41 @@ const styles = StyleSheet.create({
     color: '#B45309',
     fontWeight: '500',
   },
+  partyBox: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: tokens.spacing.sm,
+    gap: 8,
+  },
+  partyTitle: { fontSize: 11, fontWeight: '700', color: '#0F172A' },
+  partySlotsRow: { flexDirection: 'row', gap: 6 },
+  partySlot: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 8,
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  partySlotFilled: { borderColor: '#FF3B6B', backgroundColor: '#FFEBF0' },
+  partySlotFilledText: { fontSize: 10, fontWeight: '700', color: '#FF3B6B' },
+  partySlotEmptyText: { fontSize: 10, fontWeight: '600', color: '#64748B' },
+  partyShareBtn: {
+    backgroundColor: '#FF3B6B',
+    borderRadius: 8,
+    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  partyShareBtnText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
   actionRow: {
     flexDirection: 'row',
     alignItems: 'center',

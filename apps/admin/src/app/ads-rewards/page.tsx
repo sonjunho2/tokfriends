@@ -210,6 +210,11 @@ export default function AdsRewardsPage() {
   const [freeHoneyExpiryDays, setFreeHoneyExpiryDays] = useState(60)
   const [dailyFreeGiftLimit, setDailyFreeGiftLimit] = useState(5000)
   const [singleSettlementRate, setSingleSettlementRate] = useState(60)
+  const [welcomeSpinRewardHoney, setWelcomeSpinRewardHoney] = useState(1000)
+  const [welcomeTargetHoney, setWelcomeTargetHoney] = useState(2000)
+  const [rafflePrizeName, setRafflePrizeName] = useState('교촌치킨 허니콤보 + 콜라 1.25L')
+  const [raffleWinnerCount, setRaffleWinnerCount] = useState(3)
+  const [monthlyEventBudgetKrw, setMonthlyEventBudgetKrw] = useState(1300000)
   const [savingPolicies, setSavingPolicies] = useState(false)
 
   // In-House Banner Ads State
@@ -257,6 +262,11 @@ export default function AdsRewardsPage() {
       setFreeHoneyExpiryDays(res.policies.freeHoneyExpiryDays ?? 60)
       setDailyFreeGiftLimit(res.policies.dailyFreeGiftLimit ?? 5000)
       setSingleSettlementRate(res.policies.singleSettlementRate ?? 60)
+      setWelcomeSpinRewardHoney(res.policies.welcomeSpinRewardHoney ?? 1000)
+      setWelcomeTargetHoney(res.policies.welcomeTargetHoney ?? 2000)
+      setRafflePrizeName(res.policies.rafflePrizeName ?? '교촌치킨 허니콤보 + 콜라 1.25L')
+      setRaffleWinnerCount(res.policies.raffleWinnerCount ?? 3)
+      setMonthlyEventBudgetKrw(res.policies.monthlyEventBudgetKrw ?? 1300000)
     } catch (error) {
       console.warn('Ads-rewards overview load fallback:', error)
       setData((prev) => prev ?? FALLBACK_OVERVIEW)
@@ -283,6 +293,11 @@ export default function AdsRewardsPage() {
         freeHoneyExpiryDays,
         dailyFreeGiftLimit,
         singleSettlementRate,
+        welcomeSpinRewardHoney,
+        welcomeTargetHoney,
+        rafflePrizeName: rafflePrizeName.trim(),
+        raffleWinnerCount,
+        monthlyEventBudgetKrw,
       })
       toast({ title: '정책 저장 완료', description: '광고 네트워크 및 리워드 적립 정책이 저장되었습니다.' })
       void loadData()
@@ -620,6 +635,90 @@ export default function AdsRewardsPage() {
                       value={singleSettlementRate}
                       onChange={(e) => setSingleSettlementRate(Number(e.target.value))}
                       className="text-xs h-8 font-semibold text-indigo-600"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 이벤트 한도 및 주간 래플 제어 */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3 mt-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900">이벤트 한도 및 주간 래플 제어</h4>
+                    <p className="text-[11px] text-slate-500">
+                      웰컴 기프티콘 룰렛 지급액, 주간 래플 경품 및 월간 이벤트 예산 상한(초과 시 자동 일시중지)을 관리합니다.
+                    </p>
+                  </div>
+                  <Badge
+                    className={
+                      data?.stats?.budgetPaused
+                        ? 'bg-rose-50 text-rose-700 border-rose-200 text-[11px] font-semibold'
+                        : 'bg-emerald-50 text-emerald-700 border-emerald-200 text-[11px] font-semibold'
+                    }
+                  >
+                    {data?.stats?.budgetPaused
+                      ? '예산 소진 · 자동 일시중지'
+                      : `이번 달 소진 ₩${Number(data?.stats?.monthlyEventSpentKrw ?? 0).toLocaleString()} / ₩${monthlyEventBudgetKrw.toLocaleString()}`}
+                  </Badge>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-700">웰컴 룰렛 지급 (꿀떡)</label>
+                    <Input
+                      type="number"
+                      min={0}
+                      step={100}
+                      value={welcomeSpinRewardHoney}
+                      onChange={(e) => setWelcomeSpinRewardHoney(Number(e.target.value))}
+                      className="text-xs h-8 bg-white font-semibold"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-700">웰컴 목표치 (꿀떡)</label>
+                    <Input
+                      type="number"
+                      min={500}
+                      step={500}
+                      value={welcomeTargetHoney}
+                      onChange={(e) => setWelcomeTargetHoney(Number(e.target.value))}
+                      className="text-xs h-8 bg-white font-semibold"
+                    />
+                  </div>
+                  <div className="space-y-1 lg:col-span-2">
+                    <label className="text-xs font-semibold text-slate-700">주간 래플 경품명</label>
+                    <Input
+                      value={rafflePrizeName}
+                      onChange={(e) => setRafflePrizeName(e.target.value)}
+                      placeholder="예: 교촌치킨 허니콤보 + 콜라 1.25L"
+                      className="text-xs h-8 bg-white"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-700">래플 당첨자 수 (명)</label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={raffleWinnerCount}
+                      onChange={(e) => setRaffleWinnerCount(Number(e.target.value))}
+                      className="text-xs h-8 bg-white font-semibold"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-700">
+                      월간 기프티콘 이벤트 예산 상한 (원)
+                    </label>
+                    <Input
+                      type="number"
+                      min={100000}
+                      step={50000}
+                      value={monthlyEventBudgetKrw}
+                      onChange={(e) => setMonthlyEventBudgetKrw(Number(e.target.value))}
+                      className="text-xs h-8 bg-white font-semibold text-slate-900"
                     />
                   </div>
                 </div>

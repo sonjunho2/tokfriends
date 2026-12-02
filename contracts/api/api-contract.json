@@ -1,7 +1,7 @@
 {
   "metadata": {
-    "generatedAt": "2026-12-01T06:04:17.865033Z",
-    "endpointCount": 108,
+    "generatedAt": "2026-12-02T06:13:21.912649Z",
+    "endpointCount": 112,
     "authentication": {
       "default": "bearer",
       "publicEndpoints": [
@@ -30,6 +30,8 @@
         "/ads/ssv/offerwall/{provider}",
         "/ads/ssv/offerwall/{provider}",
         "/store/rewards/offerwalls",
+        "/store/rewards/summary",
+        "/store/rewards/raffle",
         "/store/giftishow/products"
       ]
     }
@@ -3659,7 +3661,7 @@
     {
       "path": "/store/rewards/referral/verify-ci",
       "method": "POST",
-      "summary": "휴대폰 본인인증(CI) 완료 및 친구초대 양측 보상 지급",
+      "summary": "휴대폰 본인인증(CI) 완료 및 친구초대/3인 파티 공구 보상 지급",
       "tags": [
         "store"
       ],
@@ -3668,7 +3670,71 @@
       "requestSchema": null,
       "responses": {
         "200": {
-          "description": "CI verified and referral rewarded"
+          "description": "CI verified and referral/party rewarded"
+        }
+      }
+    },
+    {
+      "path": "/store/rewards/summary",
+      "method": "GET",
+      "summary": "리워드 현황, 웰컴 기프티콘 달성 게이지 및 주간 래플 요약 조회",
+      "tags": [
+        "store"
+      ],
+      "public": true,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Rewards summary and welcome mission status"
+        }
+      }
+    },
+    {
+      "path": "/store/rewards/welcome-spin",
+      "method": "POST",
+      "summary": "신규 CI 인증 회원 1회 한정 웰컴 기프티콘 스핀 룰렛 보상 지급",
+      "tags": [
+        "store"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Welcome spin reward granted"
+        }
+      }
+    },
+    {
+      "path": "/store/rewards/capsule-open",
+      "method": "POST",
+      "summary": "광고 시청/출석 완료 후 모꼬 캡슐 오픈(5~50 랜덤 무료 꿀떡 + 래플 응모권)",
+      "tags": [
+        "store"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Capsule opened and raffle ticket awarded"
+        }
+      }
+    },
+    {
+      "path": "/store/rewards/raffle",
+      "method": "GET",
+      "summary": "주간 꿀떡 래플 경품, 응모권 수, 참여자 수 및 마감 카운트다운 조회",
+      "tags": [
+        "store"
+      ],
+      "public": true,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Weekly raffle status"
         }
       }
     },

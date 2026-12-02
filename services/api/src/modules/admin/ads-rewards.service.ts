@@ -15,6 +15,11 @@ export interface AdsRewardsPolicies {
   freeHoneyExpiryDays: number;
   dailyFreeGiftLimit: number;
   singleSettlementRate: number;
+  welcomeSpinRewardHoney: number;
+  welcomeTargetHoney: number;
+  rafflePrizeName: string;
+  raffleWinnerCount: number;
+  monthlyEventBudgetKrw: number;
   enabled: boolean;
 }
 
@@ -58,6 +63,11 @@ const DEFAULT_POLICIES: AdsRewardsPolicies = {
   freeHoneyExpiryDays: 60,
   dailyFreeGiftLimit: 5000,
   singleSettlementRate: 60,
+  welcomeSpinRewardHoney: 1000,
+  welcomeTargetHoney: 2000,
+  rafflePrizeName: '교촌치킨 허니콤보 + 콜라 1.25L',
+  raffleWinnerCount: 3,
+  monthlyEventBudgetKrw: 1300000,
   enabled: true,
 };
 
@@ -236,14 +246,22 @@ export class AdsRewardsService implements OnModuleInit {
 
   async getOverview() {
     let eligibleUsersCount = 9;
+    let monthlyEventSpentKrw = 0;
     try {
       eligibleUsersCount = await this.prisma.user.count();
+      const monthPrefix = this.honeyWallet.getKstDateString().slice(0, 7);
+      const agg = await this.prisma.rewardEventLog.aggregate({
+        where: { eventDate: { startsWith: monthPrefix } },
+        _sum: { pointsAwarded: true },
+      });
+      monthlyEventSpentKrw = Number(agg._sum.pointsAwarded ?? 0);
     } catch {
       eligibleUsersCount = 9;
     }
 
     const totalRewardEvents = this.rewardLogs.length * 342; // 실서비스 누적 시뮬레이션
     const totalPointsDistributed = this.rewardLogs.reduce((acc, l) => acc + l.deltaSpendable, 0) * 280;
+    const budgetCap = Number(this.policies.monthlyEventBudgetKrw ?? 1300000);
 
     return {
       stats: {
@@ -251,6 +269,9 @@ export class AdsRewardsService implements OnModuleInit {
         totalPointsDistributed: Math.max(totalPointsDistributed, 48500),
         totalEligibleUsers: Math.max(eligibleUsersCount, 9),
         activeCampaignsCount: this.advertisements.filter((a) => a.isActive).length,
+        monthlyEventSpentKrw,
+        monthlyEventBudgetKrw: budgetCap,
+        budgetPaused: budgetCap > 0 && monthlyEventSpentKrw >= budgetCap,
       },
       policies: this.policies,
       recentRewards: this.rewardLogs,

@@ -12,6 +12,11 @@ export interface HoneyPolicies {
   freeHoneyExpiryDays: number;
   dailyFreeGiftLimit: number;
   singleSettlementRate: number;
+  welcomeSpinRewardHoney: number;
+  welcomeTargetHoney: number;
+  rafflePrizeName: string;
+  raffleWinnerCount: number;
+  monthlyEventBudgetKrw: number;
   enabled: boolean;
 }
 
@@ -138,6 +143,14 @@ export class HoneyWalletService implements OnModuleInit {
         CONSTRAINT "OfferwallProviderConfig_pkey" PRIMARY KEY ("id")
       );`,
       `CREATE UNIQUE INDEX IF NOT EXISTS "OfferwallProviderConfig_providerCode_key" ON "OfferwallProviderConfig"("providerCode");`,
+      `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "welcomeSpinClaimedAt" TIMESTAMP(3);`,
+      `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "welcomeSpinAmount" INTEGER NOT NULL DEFAULT 0;`,
+      `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "raffleTickets" INTEGER NOT NULL DEFAULT 0;`,
+      `ALTER TABLE "MarketProduct" ADD COLUMN IF NOT EXISTS "inviteRequiredCount" INTEGER NOT NULL DEFAULT 0;`,
+      `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "inviteRequiredCount" INTEGER NOT NULL DEFAULT 0;`,
+      `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "invitedUserIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];`,
+      `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "partyInviteCode" TEXT;`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS "EscrowOrder_partyInviteCode_key" ON "EscrowOrder"("partyInviteCode");`,
     ];
 
     for (const sql of statements) {
@@ -196,6 +209,11 @@ export class HoneyWalletService implements OnModuleInit {
           freeHoneyExpiryDays: Number(raw.freeHoneyExpiryDays ?? 60),
           dailyFreeGiftLimit: Number(raw.dailyFreeGiftLimit ?? 5000),
           singleSettlementRate: Number(raw.singleSettlementRate ?? 60),
+          welcomeSpinRewardHoney: Number(raw.welcomeSpinRewardHoney ?? 1000),
+          welcomeTargetHoney: Number(raw.welcomeTargetHoney ?? 2000),
+          rafflePrizeName: String(raw.rafflePrizeName || '교촌치킨 허니콤보 + 콜라 1.25L'),
+          raffleWinnerCount: Number(raw.raffleWinnerCount ?? 3),
+          monthlyEventBudgetKrw: Number(raw.monthlyEventBudgetKrw ?? 1300000),
           enabled: raw.enabled !== false,
         };
       }
@@ -208,6 +226,11 @@ export class HoneyWalletService implements OnModuleInit {
       freeHoneyExpiryDays: 60,
       dailyFreeGiftLimit: 5000,
       singleSettlementRate: 60,
+      welcomeSpinRewardHoney: 1000,
+      welcomeTargetHoney: 2000,
+      rafflePrizeName: '교촌치킨 허니콤보 + 콜라 1.25L',
+      raffleWinnerCount: 3,
+      monthlyEventBudgetKrw: 1300000,
       enabled: true,
     };
   }

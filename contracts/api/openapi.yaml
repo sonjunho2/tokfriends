@@ -2556,16 +2556,56 @@ paths:
 
   /store/rewards/referral/verify-ci:
     post:
-      summary: "휴대폰 본인인증(CI) 완료 및 친구초대 양측 보상 지급"
+      summary: "휴대폰 본인인증(CI) 완료 및 친구초대/3인 파티 공구 보상 지급"
       tags:
         - "store"
       responses:
         200:
-          description: "CI verified and referral rewarded"
+          description: "CI verified and referral/party rewarded"
       security:
         -
           bearerAuth:
 
+  /store/rewards/summary:
+    get:
+      summary: "리워드 현황, 웰컴 기프티콘 달성 게이지 및 주간 래플 요약 조회"
+      tags:
+        - "store"
+      responses:
+        200:
+          description: "Rewards summary and welcome mission status"
+  /store/rewards/welcome-spin:
+    post:
+      summary: "신규 CI 인증 회원 1회 한정 웰컴 기프티콘 스핀 룰렛 보상 지급"
+      tags:
+        - "store"
+      responses:
+        200:
+          description: "Welcome spin reward granted"
+      security:
+        -
+          bearerAuth:
+
+  /store/rewards/capsule-open:
+    post:
+      summary: "광고 시청/출석 완료 후 모꼬 캡슐 오픈(5~50 랜덤 무료 꿀떡 + 래플 응모권)"
+      tags:
+        - "store"
+      responses:
+        200:
+          description: "Capsule opened and raffle ticket awarded"
+      security:
+        -
+          bearerAuth:
+
+  /store/rewards/raffle:
+    get:
+      summary: "주간 꿀떡 래플 경품, 응모권 수, 참여자 수 및 마감 카운트다운 조회"
+      tags:
+        - "store"
+      responses:
+        200:
+          description: "Weekly raffle status"
   /store/giftishow/products:
     get:
       summary: "기프티쇼 비즈 모바일 기프티콘 교환 상품 목록 조회"

@@ -322,30 +322,94 @@ export class StoreController {
     return this.offerwallService.listPublicOfferwalls(userId, platform);
   }
 
+  private async getMonthlyEventBudgetStatus() {
+    const policies = this.honeyWallet.getPolicies();
+    const budgetKrw = Number(policies.monthlyEventBudgetKrw ?? 1300000);
+    const monthPrefix = this.honeyWallet.getKstDateString().slice(0, 7);
+    let spentKrw = 0;
+    try {
+      const agg = await this.prisma.rewardEventLog.aggregate({
+        where: { eventDate: { startsWith: monthPrefix } },
+        _sum: { pointsAwarded: true },
+      });
+      spentKrw = Number(agg._sum.pointsAwarded ?? 0);
+    } catch {
+      spentKrw = 0;
+    }
+    return {
+      budgetKrw,
+      spentKrw,
+      budgetPaused: budgetKrw > 0 && spentKrw >= budgetKrw,
+    };
+  }
+
+  private getNextSundayDrawAt(): { drawAt: string; remainingSeconds: number } {
+    const now = new Date();
+    const kstNow = new Date(now.getTime() + 9 * 60 * 60 * 1000);
+    const day = kstNow.getUTCDay(); // 0 = Sun
+    const daysUntilSun = day === 0 ? 0 : 7 - day;
+    const drawKst = new Date(kstNow);
+    drawKst.setUTCDate(kstNow.getUTCDate() + daysUntilSun);
+    drawKst.setUTCHours(23, 59, 59, 0);
+    if (drawKst.getTime() <= kstNow.getTime()) {
+      drawKst.setUTCDate(drawKst.getUTCDate() + 7);
+    }
+    const drawUtc = new Date(drawKst.getTime() - 9 * 60 * 60 * 1000);
+    return {
+      drawAt: drawUtc.toISOString(),
+      remainingSeconds: Math.max(0, Math.floor((drawUtc.getTime() - now.getTime()) / 1000)),
+    };
+  }
+
   @Public()
-  @Get('store/rewards/status')
+  @Get(['store/rewards/status', 'store/rewards/summary'])
   async getRewardsStatus(@CurrentUser() user?: any) {
     const userId = user?.id || user?.sub;
     const policies = this.honeyWallet.getPolicies();
     const balanceRes = await this.getPointBalance(user);
     const todayStr = this.honeyWallet.getKstDateString();
+    const budgetStatus = await this.getMonthlyEventBudgetStatus();
 
     let checkedInToday = false;
     let todayWatchCount = 0;
+    let todayCapsuleCount = 0;
+    let welcomeSpinClaimedAt: Date | null = null;
+    let raffleTickets = 0;
+
     if (userId) {
-      const [attCount, adCount] = await Promise.all([
+      const [attCount, adCount, capCount, dbUser] = await Promise.all([
         this.prisma.rewardEventLog
           .count({ where: { userId, eventType: 'ATTENDANCE', eventDate: todayStr } })
           .catch(() => 0),
         this.prisma.rewardEventLog
           .count({ where: { userId, eventType: { in: ['ADMOB_SSV', 'AD_REWARD'] }, eventDate: todayStr } })
           .catch(() => 0),
+        this.prisma.rewardEventLog
+          .count({ where: { userId, eventType: 'CAPSULE_OPEN', eventDate: todayStr } })
+          .catch(() => 0),
+        this.prisma.user
+          .findUnique({
+            where: { id: userId },
+            select: { welcomeSpinClaimedAt: true, raffleTickets: true },
+          })
+          .catch(() => null),
       ]);
       checkedInToday = attCount > 0;
       todayWatchCount = adCount;
+      todayCapsuleCount = capCount;
+      welcomeSpinClaimedAt = dbUser?.welcomeSpinClaimedAt ?? null;
+      raffleTickets = Number(dbUser?.raffleTickets ?? 0);
     }
 
     const dailyLimit = policies.dailyAdLimit ?? 5;
+    const freeHoneyBalance = Number((balanceRes as any).freeHoneyBalance ?? 0);
+    const ciVerified = Boolean((balanceRes as any).ciVerified);
+    const targetHoney = Number(policies.welcomeTargetHoney ?? 2000);
+    const spinRewardHoney = Number(policies.welcomeSpinRewardHoney ?? 1000);
+    const remainingHoney = Math.max(0, targetHoney - freeHoneyBalance);
+    const progressPercent = Math.min(100, Math.round((freeHoneyBalance / Math.max(1, targetHoney)) * 100));
+    const totalEligibleCapsules = (checkedInToday ? 1 : 0) + todayWatchCount;
+
     return {
       ok: true,
       data: {
@@ -362,16 +426,229 @@ export class StoreController {
         referral: {
           referralCode: (balanceRes as any).referralCode || 'MOCCO01',
           rewardPoints: policies.referralPoints ?? 50,
-          ciVerified: Boolean((balanceRes as any).ciVerified),
+          ciVerified,
         },
+        welcomeMission: {
+          isEligible: Boolean(userId && ciVerified && !welcomeSpinClaimedAt && !budgetStatus.budgetPaused),
+          ciVerified,
+          claimed: Boolean(welcomeSpinClaimedAt),
+          currentHoney: freeHoneyBalance,
+          targetHoney,
+          remainingHoney,
+          progressPercent,
+          isCompleted: freeHoneyBalance >= targetHoney,
+          spinRewardHoney,
+          budgetPaused: budgetStatus.budgetPaused,
+        },
+        raffle: {
+          tickets: raffleTickets,
+          prizeName: policies.rafflePrizeName || '교촌치킨 허니콤보 + 콜라 1.25L',
+          winnerCount: Number(policies.raffleWinnerCount ?? 3),
+        },
+        capsule: {
+          openedTodayCount: todayCapsuleCount,
+          availableCount: Math.max(0, totalEligibleCapsules - todayCapsuleCount),
+        },
+        monthlyBudget: budgetStatus,
         policies: {
           freeHoneyExpiryDays: policies.freeHoneyExpiryDays ?? 60,
           dailyFreeGiftLimit: policies.dailyFreeGiftLimit ?? 5000,
         },
         balance: balanceRes.balance,
-        freeHoneyBalance: (balanceRes as any).freeHoneyBalance ?? 0,
+        freeHoneyBalance,
         paidHoneyBalance: (balanceRes as any).paidHoneyBalance ?? 0,
         expiringSoonAmount: (balanceRes as any).expiringSoonAmount ?? 0,
+      },
+    };
+  }
+
+  @Post('store/rewards/welcome-spin')
+  async claimWelcomeSpin(@CurrentUser() user: any) {
+    const userId = user?.id || user?.sub;
+    if (!userId) {
+      throw new BadRequestException('로그인이 필요합니다.');
+    }
+
+    const budgetStatus = await this.getMonthlyEventBudgetStatus();
+    if (budgetStatus.budgetPaused) {
+      throw new BadRequestException('이번 달 웰컴 이벤트 예산이 모두 소진되어 일시 중지되었습니다.');
+    }
+
+    const dbUser = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, identityCi: true, welcomeSpinClaimedAt: true },
+    });
+    if (!dbUser) {
+      throw new BadRequestException('사용자 정보를 찾을 수 없습니다.');
+    }
+    if (!dbUser.identityCi) {
+      throw new BadRequestException('휴대폰 본인인증(CI) 완료 후 웰컴 룰렛에 참여할 수 있습니다.');
+    }
+
+    const idempotencyKey = `welcome-spin:${userId}`;
+    const alreadyLogged = await this.prisma.rewardEventLog
+      .findUnique({ where: { transactionId: idempotencyKey } })
+      .catch(() => null);
+    if (dbUser.welcomeSpinClaimedAt || alreadyLogged) {
+      throw new BadRequestException('이미 웰컴 기프티콘 룰렛 보상을 수령하셨습니다.');
+    }
+
+    const policies = this.honeyWallet.getPolicies();
+    const rewardHoney = Number(policies.welcomeSpinRewardHoney ?? 1000);
+    const targetHoney = Number(policies.welcomeTargetHoney ?? 2000);
+    const todayStr = this.honeyWallet.getKstDateString();
+
+    const walletRes = await this.honeyWallet.awardFreeHoney({
+      userId,
+      amount: rewardHoney,
+      source: 'WELCOME_SPIN',
+      kind: 'WELCOME_SPIN',
+      idempotencyKey,
+      memo: `신규 웰컴 룰렛 보상 (+${rewardHoney} 무료 꿀떡)`,
+    });
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        welcomeSpinClaimedAt: new Date(),
+        welcomeSpinAmount: rewardHoney,
+      },
+    });
+
+    await this.prisma.rewardEventLog
+      .create({
+        data: {
+          userId,
+          eventType: 'WELCOME_SPIN',
+          eventDate: todayStr,
+          pointsAwarded: rewardHoney,
+          transactionId: idempotencyKey,
+          metadata: { targetHoney },
+        },
+      })
+      .catch(() => null);
+
+    const currentHoney = Number(walletRes.freeHoneyBalance ?? 0);
+    return {
+      ok: true,
+      rewardHoney,
+      targetHoney,
+      currentHoney,
+      remainingHoney: Math.max(0, targetHoney - currentHoney),
+      isCompleted: currentHoney >= targetHoney,
+      balance: walletRes.pointBalance,
+      freeHoneyBalance: currentHoney,
+      message: `웰컴 룰렛 당첨! +${rewardHoney.toLocaleString()} 무료 꿀떡이 지급되었습니다.`,
+    };
+  }
+
+  @Post('store/rewards/capsule-open')
+  async openRewardCapsule(
+    @CurrentUser() user: any,
+    @Body() body?: { source?: string },
+  ) {
+    const userId = user?.id || user?.sub;
+    if (!userId) {
+      throw new BadRequestException('로그인이 필요합니다.');
+    }
+
+    const budgetStatus = await this.getMonthlyEventBudgetStatus();
+    if (budgetStatus.budgetPaused) {
+      throw new BadRequestException('이번 달 이벤트 예산이 소진되어 캡슐 오픈이 일시 중지되었습니다.');
+    }
+
+    const todayStr = this.honeyWallet.getKstDateString();
+    const [attCount, adCount, capCount] = await Promise.all([
+      this.prisma.rewardEventLog
+        .count({ where: { userId, eventType: 'ATTENDANCE', eventDate: todayStr } })
+        .catch(() => 0),
+      this.prisma.rewardEventLog
+        .count({ where: { userId, eventType: { in: ['ADMOB_SSV', 'AD_REWARD'] }, eventDate: todayStr } })
+        .catch(() => 0),
+      this.prisma.rewardEventLog
+        .count({ where: { userId, eventType: 'CAPSULE_OPEN', eventDate: todayStr } })
+        .catch(() => 0),
+    ]);
+
+    if (attCount + adCount <= capCount) {
+      throw new BadRequestException('출석체크 또는 보상형 광고 시청을 먼저 완료해주세요.');
+    }
+
+    const bonusPool = [5, 10, 15, 20, 30, 50];
+    const bonusHoney = bonusPool[Math.floor(Math.random() * bonusPool.length)];
+    const txId = `capsule-${userId}-${todayStr}-${capCount + 1}`;
+
+    const walletRes = await this.honeyWallet.awardFreeHoney({
+      userId,
+      amount: bonusHoney,
+      source: 'CAPSULE_OPEN',
+      kind: 'CAPSULE_OPEN',
+      idempotencyKey: txId,
+      memo: `모꼬 캡슐 보너스 (+${bonusHoney} 무료 꿀떡 + 래플 응모권 1매)`,
+    });
+
+    const updatedUser = await this.prisma.user.update({
+      where: { id: userId },
+      data: { raffleTickets: { increment: 1 } },
+      select: { raffleTickets: true },
+    });
+
+    await this.prisma.rewardEventLog
+      .create({
+        data: {
+          userId,
+          eventType: 'CAPSULE_OPEN',
+          eventDate: todayStr,
+          pointsAwarded: bonusHoney,
+          transactionId: txId,
+          metadata: { source: body?.source || 'REWARD_ACTION', ticketAwarded: 1 },
+        },
+      })
+      .catch(() => null);
+
+    return {
+      ok: true,
+      bonusHoney,
+      ticketAwarded: 1,
+      raffleTickets: updatedUser.raffleTickets,
+      balance: walletRes.pointBalance,
+      freeHoneyBalance: walletRes.freeHoneyBalance,
+      message: `모꼬 캡슐 오픈! +${bonusHoney} 무료 꿀떡과 주간 래플 응모권 1매가 적립되었습니다.`,
+    };
+  }
+
+  @Public()
+  @Get('store/rewards/raffle')
+  async getWeeklyRaffleInfo(@CurrentUser() user?: any) {
+    const userId = user?.id || user?.sub;
+    const policies = this.honeyWallet.getPolicies();
+    const { drawAt, remainingSeconds } = this.getNextSundayDrawAt();
+
+    const [participantsAgg, myUser] = await Promise.all([
+      this.prisma.user
+        .aggregate({
+          where: { raffleTickets: { gt: 0 } },
+          _count: { id: true },
+          _sum: { raffleTickets: true },
+        })
+        .catch(() => ({ _count: { id: 0 }, _sum: { raffleTickets: 0 } })),
+      userId
+        ? this.prisma.user
+            .findUnique({ where: { id: userId }, select: { raffleTickets: true } })
+            .catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
+    return {
+      ok: true,
+      data: {
+        prizeName: policies.rafflePrizeName || '교촌치킨 허니콤보 + 콜라 1.25L',
+        winnerCount: Number(policies.raffleWinnerCount ?? 3),
+        myTickets: Number(myUser?.raffleTickets ?? 0),
+        totalParticipants: Number(participantsAgg?._count?.id ?? 0),
+        totalTickets: Number(participantsAgg?._sum?.raffleTickets ?? 0),
+        drawAt,
+        remainingSeconds,
       },
     };
   }
@@ -427,7 +704,7 @@ export class StoreController {
   @Post('store/rewards/referral/verify-ci')
   async verifyCiAndRewardReferral(
     @CurrentUser() user: any,
-    @Body() body: { referralCode?: string; identityCi?: string },
+    @Body() body: { referralCode?: string; identityCi?: string; partyInviteCode?: string },
   ) {
     const userId = user?.id || user?.sub;
     if (!userId) throw new BadRequestException('로그인이 필요합니다.');
@@ -449,8 +726,40 @@ export class StoreController {
       },
     });
 
+    const partyCode = String(body.partyInviteCode || '').trim().toUpperCase();
+    let partyCompleted = false;
+    if (partyCode) {
+      const partyOrder = await this.prisma.escrowOrder.findUnique({
+        where: { partyInviteCode: partyCode },
+      });
+      if (
+        partyOrder &&
+        partyOrder.inviteRequiredCount > 0 &&
+        partyOrder.buyerId !== userId &&
+        !partyOrder.invitedUserIds.includes(userId)
+      ) {
+        const nextInvited = [...partyOrder.invitedUserIds, userId];
+        const isNowFull = nextInvited.length >= partyOrder.inviteRequiredCount;
+        partyCompleted = isNowFull;
+        await this.prisma.escrowOrder.update({
+          where: { id: partyOrder.id },
+          data: {
+            invitedUserIds: nextInvited,
+            vendorOrderStatus:
+              isNowFull && partyOrder.vendorCode ? 'PENDING_VENDOR_ORDER' : partyOrder.vendorOrderStatus,
+          },
+        });
+      }
+    }
+
     if (!code) {
-      return { ok: true, ciVerified: true, referralRewarded: false, message: '휴대폰 본인인증(CI)이 완료되었습니다.' };
+      return {
+        ok: true,
+        ciVerified: true,
+        referralRewarded: false,
+        partyCompleted,
+        message: '휴대폰 본인인증(CI)이 완료되었습니다.',
+      };
     }
 
     if (currentUser.referralRewardedAt) {

@@ -136,7 +136,22 @@ export async function claimAdReward(userId?: string, userNickname?: string) {
 }
 
 export async function getRewardsStatus() {
-  const res = await client.get('/store/rewards/status', { timeout: 5000 });
+  const res = await client.get('/store/rewards/summary', { timeout: 5000 });
+  return res?.data?.data || res?.data || {};
+}
+
+export async function claimWelcomeSpin() {
+  const res = await client.post('/store/rewards/welcome-spin', {}, { timeout: 5000 });
+  return res?.data || res;
+}
+
+export async function openRewardCapsule(source?: string) {
+  const res = await client.post('/store/rewards/capsule-open', { source }, { timeout: 5000 });
+  return res?.data || res;
+}
+
+export async function getWeeklyRaffle() {
+  const res = await client.get('/store/rewards/raffle', { timeout: 5000 });
   return res?.data?.data || res?.data || {};
 }
 
@@ -145,7 +160,11 @@ export async function claimAttendanceReward() {
   return res?.data || res;
 }
 
-export async function verifyCiAndReferral(payload: { referralCode?: string; identityCi?: string }) {
+export async function verifyCiAndReferral(payload: {
+  referralCode?: string;
+  identityCi?: string;
+  partyInviteCode?: string;
+}) {
   const res = await client.post('/store/rewards/referral/verify-ci', payload, { timeout: 5000 });
   return res?.data || res;
 }

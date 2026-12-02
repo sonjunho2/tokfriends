@@ -3380,6 +3380,9 @@ export interface AdsRewardsStats {
   totalPointsDistributed: number;
   totalEligibleUsers: number;
   activeCampaignsCount: number;
+  monthlyEventSpentKrw?: number;
+  monthlyEventBudgetKrw?: number;
+  budgetPaused?: boolean;
 }
 
 export interface AdsRewardsPolicies {
@@ -3392,6 +3395,11 @@ export interface AdsRewardsPolicies {
   freeHoneyExpiryDays: number;
   dailyFreeGiftLimit: number;
   singleSettlementRate: number;
+  welcomeSpinRewardHoney?: number;
+  welcomeTargetHoney?: number;
+  rafflePrizeName?: string;
+  raffleWinnerCount?: number;
+  monthlyEventBudgetKrw?: number;
   enabled: boolean;
 }
 
@@ -3921,6 +3929,32 @@ export interface WebRewardsStatus {
     rewardPoints: number;
     ciVerified: boolean;
   };
+  welcomeMission?: {
+    isEligible: boolean;
+    ciVerified: boolean;
+    claimed: boolean;
+    currentHoney: number;
+    targetHoney: number;
+    remainingHoney: number;
+    progressPercent: number;
+    isCompleted: boolean;
+    spinRewardHoney: number;
+    budgetPaused: boolean;
+  };
+  raffle?: {
+    tickets: number;
+    prizeName: string;
+    winnerCount: number;
+  };
+  capsule?: {
+    openedTodayCount: number;
+    availableCount: number;
+  };
+  monthlyBudget?: {
+    budgetKrw: number;
+    spentKrw: number;
+    budgetPaused: boolean;
+  };
   policies: {
     freeHoneyExpiryDays: number;
     dailyFreeGiftLimit: number;
@@ -3932,7 +3966,45 @@ export interface WebRewardsStatus {
 }
 
 export async function getWebRewardsStatus(): Promise<WebRewardsStatus> {
-  const res = await api.get('/store/rewards/status');
+  const res = await api.get('/store/rewards/summary');
+  return res.data?.data || res.data;
+}
+
+export async function claimWebWelcomeSpin(): Promise<{
+  ok: boolean;
+  rewardHoney: number;
+  targetHoney: number;
+  currentHoney: number;
+  remainingHoney: number;
+  isCompleted: boolean;
+  message: string;
+}> {
+  const res = await api.post('/store/rewards/welcome-spin', {});
+  return res.data;
+}
+
+export async function openWebRewardCapsule(source?: string): Promise<{
+  ok: boolean;
+  bonusHoney: number;
+  ticketAwarded: number;
+  raffleTickets: number;
+  freeHoneyBalance: number;
+  message: string;
+}> {
+  const res = await api.post('/store/rewards/capsule-open', { source });
+  return res.data;
+}
+
+export async function getWebWeeklyRaffle(): Promise<{
+  prizeName: string;
+  winnerCount: number;
+  myTickets: number;
+  totalParticipants: number;
+  totalTickets: number;
+  drawAt: string;
+  remainingSeconds: number;
+}> {
+  const res = await api.get('/store/rewards/raffle');
   return res.data?.data || res.data;
 }
 

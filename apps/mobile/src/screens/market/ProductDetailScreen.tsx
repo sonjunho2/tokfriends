@@ -895,6 +895,33 @@ export default function ProductDetailScreen({ route, navigation }: any) {
                   목표 {product.targetQuantity}명 중 {product.currentQuantity}명 참여 완료
                 </Text>
               </View>
+
+              {(Number((product as any).inviteRequiredCount ?? 0) > 0 || product.price <= 100) && (
+                <View style={styles.partyBox}>
+                  <Text style={styles.partyTitle}>3인 파티 특가 (친구 2명 초대 시 발송 시작)</Text>
+                  <View style={styles.partySlotsRow}>
+                    <View style={[styles.partySlot, styles.partySlotFilled]}>
+                      <Ionicons name="checkmark-circle" size={16} color="#FF3B6B" />
+                      <Text style={styles.partySlotFilledText}>나 (결제완료)</Text>
+                    </View>
+                    <View style={styles.partySlot}>
+                      <Ionicons name="person-add-outline" size={16} color="#94A3B8" />
+                      <Text style={styles.partySlotEmptyText}>빈 슬롯 1</Text>
+                    </View>
+                    <View style={styles.partySlot}>
+                      <Ionicons name="person-add-outline" size={16} color="#94A3B8" />
+                      <Text style={styles.partySlotEmptyText}>빈 슬롯 2</Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.partyShareBtn}
+                    onPress={() => void handleShareProduct()}
+                  >
+                    <Ionicons name="share-social-outline" size={15} color="#FFFFFF" />
+                    <Text style={styles.partyShareBtnText}>친구 초대 링크 공유하기</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
           )}
 
@@ -1365,6 +1392,39 @@ const styles = StyleSheet.create({
     padding: 14,
     marginBottom: 16,
   },
+  partyBox: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#FED7AA',
+    gap: 10,
+  },
+  partyTitle: { fontSize: 12, fontWeight: '700', color: '#0F172A' },
+  partySlotsRow: { flexDirection: 'row', gap: 8 },
+  partySlot: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  partySlotFilled: { borderColor: '#FF3B6B', backgroundColor: '#FFEBF0' },
+  partySlotFilledText: { fontSize: 11, fontWeight: '700', color: '#FF3B6B' },
+  partySlotEmptyText: { fontSize: 11, fontWeight: '600', color: '#64748B' },
+  partyShareBtn: {
+    backgroundColor: '#FF3B6B',
+    borderRadius: 10,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  partyShareBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
   groupDealHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',

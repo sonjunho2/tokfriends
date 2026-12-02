@@ -33,6 +33,9 @@ model User {
   referralCode       String?              @unique
   referredByUserId   String?
   referralRewardedAt DateTime?
+  welcomeSpinClaimedAt DateTime?
+  welcomeSpinAmount  Int                  @default(0)
+  raffleTickets      Int                  @default(0)
   partnerStatus      PartnerStatus        @default(NONE) // NONE | PENDING | APPROVED | REJECTED
   contractType       String?              // STREAMER | MERCHANT | AGENCY 등 계약 유형
   settlementRate     Int                  @default(60)   // 수익 꿀떡 정산 비율 (%)
@@ -332,6 +335,7 @@ model MarketProduct {
   vendorOptionId  String?
   targetQuantity  Int                @default(1) // 공구 목표 인원
   currentQuantity Int                @default(0) // 현재 참여 인원
+  inviteRequiredCount Int            @default(0) // 초대 달성형 공구 필요 인원 (예: 2명 초대 3인 파티)
   thumbnailUrl    String?            // 대표 썸네일 URL
   images          Json               // 사진 URL 배열 (최대 10장)
   detailHtml      String?            @db.Text
@@ -409,6 +413,9 @@ model EscrowOrder {
   shippingAddress String?            // 배송지 주소
   chatRoomId      String?            // 연결된 거래 톡방 ID
   disputeReason   String?
+  inviteRequiredCount Int            @default(0) // 초대 달성형 공구 필요 친구 수 (예: 2)
+  invitedUserIds  String[]           @default([]) // 초대 완료된 친구 userId 목록
+  partyInviteCode String?            @unique // 3인 파티 전용 초대 코드
   streamerId      String?            // 선택: 스트리머 방송 핀을 통해 구매가 일어난 경우
   streamerCommissionAmount Int       @default(0) // 구매확정 시 스트리머에게 정산될 커미션 원화 금액
   settlement      SellerSettlement?
