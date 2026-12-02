@@ -8971,6 +8971,26 @@ export default function CustomerWebStorefrontPage() {
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
+                    {(role === 'ADMIN' || role === 'MERCHANT' || role === 'CREATOR') && (
+                      <Button
+                        asChild
+                        size="sm"
+                        className="text-xs h-9 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold"
+                      >
+                        <Link
+                          href={
+                            role === 'ADMIN'
+                              ? '/dashboard'
+                              : role === 'MERCHANT'
+                                ? '/seller'
+                                : '/streamer'
+                          }
+                        >
+                          관리 콘솔
+                        </Link>
+                      </Button>
+                    )}
+
                     <Button
                       onClick={() => setIsProfileEditOpen(true)}
                       variant="outline"
@@ -9803,103 +9823,30 @@ export default function CustomerWebStorefrontPage() {
                 )}
               </div>
 
-              {/* [웹 전용 비즈니스 파트너스 & 크리에이터 센터 - 일반 회원을 방해하지 않도록 맨 하단 배치] */}
-              <div className="rounded-3xl bg-slate-900 text-white p-6 border border-slate-800 shadow-sm space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xl">🏢</span>
-                      <h4 className="font-extrabold text-base text-white">
-                        모꼬 비즈니스 파트너스 & 크리에이터 센터
-                      </h4>
-                      <Badge className="bg-purple-500/30 text-purple-200 border-none text-[10px] font-bold">
-                        파트너스 전용
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-slate-400 mt-1">
-                      공식 사업자 B2C 마켓 판매 및 인플루언서 라이브 커머스 제휴 수익 채널입니다.
-                    </p>
-                  </div>
-                  {role === 'ADMIN' && (
+              {role !== 'ADMIN' && role !== 'MERCHANT' && (
+                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                  {role !== 'CREATOR' && (
                     <Button
-                      asChild
-                      className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs h-8 px-3 rounded-xl shadow-sm shrink-0"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => requireAuth(() => openCreatorModal())}
+                      className="h-9 px-4 rounded-xl border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold gap-1.5"
                     >
-                      <Link href="/dashboard">
-                        <Crown className="h-3.5 w-3.5 mr-1 text-slate-950" />
-                        총괄 운영 콘솔
-                      </Link>
+                      <Mic className="h-3.5 w-3.5" />
+                      크리에이터 신청
                     </Button>
                   )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => requireAuth(() => openMerchantModal())}
+                    className="h-9 px-4 rounded-xl border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold gap-1.5"
+                  >
+                    <Building2 className="h-3.5 w-3.5" />
+                    입점사 신청
+                  </Button>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
-                  {/* (1) 입점사 카드 */}
-                  <div className="p-4 rounded-2xl bg-white/5 border border-white/10 flex flex-col justify-between space-y-3">
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-sm text-emerald-400 flex items-center gap-1.5">
-                          <Store className="h-4 w-4" />
-                          공식 입점사 (B2C 마켓)
-                        </span>
-                        {role === 'MERCHANT' ? (
-                          <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[9px] font-bold">인증 완료</Badge>
-                        ) : (
-                          <Badge className="bg-slate-700 text-slate-300 text-[9px] font-bold">사업자 전용</Badge>
-                        )}
-                      </div>
-                      <p className="text-xs text-slate-300 leading-relaxed">
-                        공식 B2C 마켓 및 공구 상품 등록, 주문 배송 관리 및 에스크로 자동 정산
-                      </p>
-                    </div>
-                    {role === 'MERCHANT' ? (
-                      <div className="flex gap-2">
-                        <Button asChild className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs h-8 rounded-xl">
-                          <Link href="/seller">셀러 콘솔 바로가기</Link>
-                        </Button>
-                        <Button onClick={() => router.push('/seller/products/new')} className="bg-emerald-800 hover:bg-emerald-700 text-white font-bold text-xs h-8 px-3 rounded-xl">
-                          + 상품 등록
-                        </Button>
-                      </div>
-                    ) : (
-                      <Button onClick={() => requireAuth(() => openMerchantModal())} className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs h-8 rounded-xl shadow-xs">
-                        <Building2 className="h-3.5 w-3.5 mr-1" />
-                        입점사 신청서 작성
-                      </Button>
-                    )}
-                  </div>
-
-                  {/* (2) 크리에이터 카드 */}
-                  <div className="p-4 rounded-2xl bg-white/5 border border-white/10 flex flex-col justify-between space-y-3">
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-sm text-purple-400 flex items-center gap-1.5">
-                          <Radio className="h-4 w-4" />
-                          공식 크리에이터 (쇼호스트)
-                        </span>
-                        {role === 'CREATOR' ? (
-                          <Badge className="bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[9px] font-bold">인증 완료</Badge>
-                        ) : (
-                          <Badge className="bg-slate-700 text-slate-300 text-[9px] font-bold">인플루언서 제휴</Badge>
-                        )}
-                      </div>
-                      <p className="text-xs text-slate-300 leading-relaxed">
-                        입점사 인기 상품을 내 방송 핀에 걸고 대신 판매하여 건당 커미션 수익 획득
-                      </p>
-                    </div>
-                    {role === 'CREATOR' ? (
-                      <Button asChild className="w-full bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs h-8 rounded-xl">
-                        <Link href="/streamer">크리에이터 스튜디오 바로가기</Link>
-                      </Button>
-                    ) : (
-                      <Button onClick={() => requireAuth(() => openCreatorModal())} className="w-full bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs h-8 rounded-xl shadow-xs">
-                        <Mic className="h-3.5 w-3.5 mr-1" />
-                        크리에이터 신청서 작성
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              </div>
+              )}
             </div>
           )}</main>
 

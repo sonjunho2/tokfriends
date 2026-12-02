@@ -16,6 +16,7 @@ export function SellerNav() {
     { label: '상품 등록 & 관리', href: '/seller/products', icon: Package },
     { label: '주문 & 배송 관리', href: '/seller/orders', icon: Truck },
     { label: '정산 내역 조회', href: '/seller/settlements', icon: CircleDollarSign },
+    { label: '방송 상품 핀', href: '/seller/live-studio', icon: Radio },
   ]
 
   const isAuthorized = role === 'MERCHANT' || role === 'ADMIN'
@@ -76,13 +77,6 @@ export function SellerNav() {
           >
             <ShoppingBag className="w-3.5 h-3.5" />
             <span>고객 웹 스토어</span>
-          </Link>
-          <Link
-            href="/streamer"
-            className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-muted/50 transition-colors"
-          >
-            <Radio className="w-3.5 h-3.5 text-rose-500" />
-            <span>스트리머 스튜디오</span>
           </Link>
           {role === 'ADMIN' && (
             <Link
