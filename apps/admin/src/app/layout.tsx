@@ -215,36 +215,6 @@ const NAV_ITEMS: AppShellNavItem[] = [
     group: '서비스 & 설정',
     icon: Settings2,
   },
-
-  // 5. 외부 콘솔
-  {
-    label: '입점사 셀러 센터',
-    href: '/seller',
-    description: '입점사 전용 콘솔',
-    group: '외부 콘솔',
-    icon: Truck,
-  },
-  {
-    label: '스트리머 스튜디오',
-    href: '/streamer',
-    description: '크리에이터 제휴 콘솔',
-    group: '외부 콘솔',
-    icon: Radio,
-  },
-  {
-    label: '고객 웹 메인',
-    href: '/',
-    description: '소비자 웹 포털',
-    group: '외부 콘솔',
-    icon: ShoppingBag,
-  },
-  {
-    label: '🔴 모꼬 LIVE 웹 플레이어',
-    href: '/web/live/live-101',
-    description: '실시간 방송 시청 & 인스트림 라이브 커머스',
-    group: '고객용 웹 바로가기',
-    icon: Tv,
-  },
 ]
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
