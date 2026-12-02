@@ -95,7 +95,7 @@ export function PartnerApprovalPanel({ title = '파트너 계약 · 정산 승�
           <div>
             <CardTitle className="text-base font-bold text-slate-900">{title}</CardTitle>
             <CardDescription className="text-xs text-slate-500 mt-0.5">
-              계약 및 세무 증빙을 확인하여 승인(APPROVED)된 파트너만 수익 꿀떡(earnedHoneyBalance) 현금 출금이 가능합니다.
+              계약 및 세무 증빙을 확인하여 승인된 파트너만 수익 꿀떡 현금 출금이 가능합니다.
             </CardDescription>
           </div>
         </div>

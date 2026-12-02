@@ -413,7 +413,6 @@ export default function MerchantsPage() {
 
   return (
     <div className="space-y-6">
-      <PartnerApprovalPanel title="입점사 · 크리에이터 파트너 정산 승인 및 정산율 설정" />
       {/* Header */}
       <div className="flex items-center justify-between border-b pb-3">
         <h1 className="text-lg font-bold tracking-tight flex items-center gap-2">
@@ -798,6 +797,9 @@ export default function MerchantsPage() {
           </Card>
         </>
       )}
+
+      {/* 파트너 계약 · 정산율 승인 관리 */}
+      <PartnerApprovalPanel title="입점사 · 크리에이터 파트너 정산 승인 및 정산율 설정" />
 
       {/* Merchant Review Dialog */}
       <Dialog open={isReviewOpen} onOpenChange={setIsReviewOpen}>

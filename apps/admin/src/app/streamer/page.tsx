@@ -35,7 +35,6 @@ import {
   Edit2,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
-import { PartnerApprovalPanel } from '@/components/partners/PartnerApprovalPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -484,9 +483,6 @@ export default function StreamerStudioPage() {
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
-      <div className="px-6 pt-4">
-        <PartnerApprovalPanel title="계약 스트리머 정산 승인 · 정산율 관리" />
-      </div>
       {!isAuthorized && (
         <div className="border-b border-amber-300 bg-amber-50 px-6 py-3 text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
           <div className="flex items-center gap-2">
@@ -545,29 +541,31 @@ export default function StreamerStudioPage() {
                 고객 웹 스토어
               </Link>
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-1.5 text-xs font-semibold border-emerald-300 text-emerald-700 bg-emerald-50"
-              asChild
-            >
-              <Link href="/seller">
-                <Truck className="w-4 h-4 text-emerald-600" />
-                입점사 셀러 센터
-              </Link>
-            </Button>
             {role === 'ADMIN' && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1.5 text-xs font-semibold border-amber-300 text-amber-700 bg-amber-50"
-                asChild
-              >
-                <Link href="/dashboard">
-                  <Crown className="w-4 h-4 text-amber-600" />
-                  본사 총괄 관리자
-                </Link>
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5 text-xs font-semibold border-emerald-300 text-emerald-700 bg-emerald-50"
+                  asChild
+                >
+                  <Link href="/seller">
+                    <Truck className="w-4 h-4 text-emerald-600" />
+                    입점사 셀러 센터
+                  </Link>
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5 text-xs font-semibold border-amber-300 text-amber-700 bg-amber-50"
+                  asChild
+                >
+                  <Link href="/dashboard">
+                    <Crown className="w-4 h-4 text-amber-600" />
+                    본사 총괄 관리자
+                  </Link>
+                </Button>
+              </>
             )}
             <Button
               variant="default"
