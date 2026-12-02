@@ -147,6 +147,41 @@ export class HoneyWalletService implements OnModuleInit {
         this.logger.warn(`ensureHoneySchema notice: ${err?.message || err}`);
       }
     }
+
+    await this.ensurePublicRlsEnabled();
+  }
+
+  /**
+   * Supabase Security Advisor 대응:
+   * public 스키마의 모든 테이블에 RLS를 활성화하고 anon/authenticated 외부 REST API 접근을 차단합니다.
+   * (백엔드 Prisma는 관리자 DB 커넥션으로 접속하므로 정상 동작합니다.)
+   */
+  async ensurePublicRlsEnabled() {
+    const rlsSql = `
+      DO $$
+      DECLARE
+        r RECORD;
+      BEGIN
+        FOR r IN
+          SELECT tablename
+          FROM pg_tables
+          WHERE schemaname = 'public'
+        LOOP
+          EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY;', r.tablename);
+          BEGIN
+            EXECUTE format('REVOKE ALL ON TABLE public.%I FROM anon, authenticated;', r.tablename);
+          EXCEPTION WHEN undefined_object THEN
+            NULL;
+          END;
+        END LOOP;
+      END $$;
+    `;
+    try {
+      await this.prisma.$executeRawUnsafe(rlsSql);
+      this.logger.log('Enabled Row-Level Security (RLS) on all public schema tables.');
+    } catch (err: any) {
+      this.logger.warn(`ensurePublicRlsEnabled notice: ${err?.message || err}`);
+    }
   }
 
   getPolicies(): HoneyPolicies {
