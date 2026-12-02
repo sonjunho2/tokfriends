@@ -139,7 +139,6 @@ export default function StoreProductsPage() {
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState<Record<string, boolean>>({})
   const [orderDirty, setOrderDirty] = useState(false)
-  const [guideExpanded, setGuideExpanded] = useState(true)
 
   // 신규 상품 등록 모달 상태
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -447,72 +446,7 @@ export default function StoreProductsPage() {
         </div>
       </div>
 
-      {/* 2. 신입 운영자를 위한 모꼬 꿀떡 상점 vs 선물 시스템 실무 가이드 (아코디언) */}
-      <Card className="border-primary/20 bg-primary/5 shadow-sm overflow-hidden">
-        <CardHeader
-          className="py-3 px-4 flex flex-row items-center justify-between cursor-pointer hover:bg-primary/10 transition-colors"
-          onClick={() => setGuideExpanded((prev) => !prev)}
-        >
-          <div className="flex items-center gap-2 text-primary font-semibold text-sm">
-            <Info className="h-4 w-4" />
-            신입 운영자를 위한 모꼬 꿀떡 상점 &amp; 선물 연동 체계 실무 가이드
-          </div>
-          <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-primary">
-            {guideExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-          </Button>
-        </CardHeader>
-
-        {guideExpanded && (
-          <CardContent className="px-4 pb-4 pt-1 text-xs text-muted-foreground leading-relaxed border-t border-primary/10 space-y-3">
-            <div className="grid gap-3 md:grid-cols-3">
-              <div className="p-3 bg-white dark:bg-slate-900 rounded-lg border border-primary/10 shadow-sm space-y-1">
-                <div className="font-semibold text-primary flex items-center gap-1">
-                  <CreditCard className="h-4 w-4" />
-                  1. 모꼬 꿀떡 상점의 본질 (현금 충전소)
-                </div>
-                <p className="text-[11px] text-foreground font-medium">
-                  순수 인앱 결제(IAP) 꿀떡 충전 패키지
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  유저가 앱에서 신용카드/카카오페이/인앱 결제로 <b>현금(원화)을 지불하고 모꼬 꿀떡을 구매</b>하는 곳입니다. Google Play / App Store 콘솔의 상품 ID와 100% 일치해야 결제창이 작동합니다.
-                </p>
-              </div>
-
-              <div className="p-3 bg-white dark:bg-slate-900 rounded-lg border border-primary/10 shadow-sm space-y-1">
-                <div className="font-semibold text-primary flex items-center gap-1">
-                  <Gift className="h-4 w-4" />
-                  2. 선물 시스템과의 연계 구조 (소비 &amp; 충전 유도)
-                </div>
-                <p className="text-[11px] text-foreground font-medium">
-                  보유 꿀떡 차감 후원 &amp; 부족 시 상점 이동
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  선물은 유저의 <b>보유 모꼬 꿀떡에서 차감</b>되어 스트리머에게 전달됩니다. 유저의 꿀떡이 부족하면 앱에서 <b>꿀떡 상점으로 자동 이동하여 충전</b>한 후 다시 선물을 보내게 됩니다.
-                </p>
-              </div>
-
-              <div className="p-3 bg-white dark:bg-slate-900 rounded-lg border border-primary/10 shadow-sm space-y-1">
-                <div className="font-semibold text-primary flex items-center gap-1">
-                  <Sparkles className="h-4 w-4" />
-                  3. 추천 상품 지정 및 순서 관리
-                </div>
-                <p className="text-[11px] text-foreground font-medium">
-                  인기/BEST 뱃지 &amp; 노출 순서 저장
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  가장 전환율이 높은 주력 패키지에 <b>[추천 상품]</b>을 켜면 모바일 상점 상단에 &apos;인기&apos; 뱃지가 붙습니다. ▲/▼로 순서를 조정한 후 반드시 <b>[순서 저장]</b>을 클릭하세요.
-                </p>
-              </div>
-            </div>
-            <div className="text-[11px] text-muted-foreground/80 flex items-center gap-1">
-              <HelpCircle className="h-3.5 w-3.5 text-primary" />
-              <span>선물 아이템(3D 이펙트) 설정은 좌측 사이드바의 <b>[선물 마스터 관리]</b> 전용 메뉴에서 별도로 분리 운영됩니다.</span>
-            </div>
-          </CardContent>
-        )}
-      </Card>
-
-      {/* 3. KPI 요약 카드 */}
+      {/* KPI 요약 카드 */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardContent className="pt-5">

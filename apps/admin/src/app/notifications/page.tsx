@@ -145,9 +145,6 @@ const FALLBACK_HISTORY: PushHistoryItem[] = [
 export default function NotificationsPage() {
   const { toast } = useToast()
 
-  // Guide accordion toggle
-  const [showGuide, setShowGuide] = useState(true)
-
   // Stats state
   const [stats, setStats] = useState<BroadcastDeviceStats>({
     totalRegisteredDevices: 14820,
@@ -292,71 +289,6 @@ export default function NotificationsPage() {
         </div>
       </div>
 
-      {/* 3단계 실무 가이드 배너 (접이식 아코디언) */}
-      <Card className="border-indigo-200 bg-gradient-to-r from-indigo-50/70 via-blue-50/40 to-white shadow-sm dark:border-indigo-900/60 dark:from-indigo-950/20 dark:via-blue-950/10 dark:to-background">
-        <CardHeader className="cursor-pointer py-3.5" onClick={() => setShowGuide((prev) => !prev)}>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-indigo-600 text-white text-xs font-bold shadow-sm">
-                💡
-              </span>
-              <div>
-                <CardTitle className="text-base font-semibold text-indigo-950 dark:text-indigo-200">
-                  신입 운영자를 위한 푸시 알림 센터 운영 3단계 실무 가이드
-                </CardTitle>
-                <p className="text-xs text-indigo-700/80 dark:text-indigo-400">
-                  법적 정보통신망법 준수 및 클릭률(CTR) 극대화를 위한 전송 매뉴얼
-                </p>
-              </div>
-            </div>
-            <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-indigo-600">
-              {showGuide ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
-            </Button>
-          </div>
-        </CardHeader>
-        {showGuide && (
-          <CardContent className="border-t border-indigo-100/80 pt-3 pb-4 text-xs text-muted-foreground dark:border-indigo-900/40">
-            <div className="grid gap-4 md:grid-cols-3">
-              <div className="rounded-lg border border-indigo-100 bg-white/80 p-3 shadow-2xs dark:border-indigo-900/40 dark:bg-card">
-                <div className="flex items-center gap-2 font-semibold text-indigo-900 dark:text-indigo-300">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-100 text-indigo-700 font-bold dark:bg-indigo-900/60 dark:text-indigo-300">
-                    1
-                  </span>
-                  야간 푸시 제한 & 정보통신망법 준수 (필수)
-                </div>
-                <p className="mt-1.5 leading-relaxed text-slate-600 dark:text-slate-400">
-                  광고성 푸시는 <strong>오후 9시 ~ 익일 오전 8시</strong> 사이 전송이 법적으로 금지됩니다. 광고성 프로모션일 경우 반드시 <strong>[광고성 정보 토글]</strong>을 켜서 <code>(광고)</code> 표기 및 수신거부 문구를 포함하세요.
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-blue-100 bg-white/80 p-3 shadow-2xs dark:border-blue-900/40 dark:bg-card">
-                <div className="flex items-center gap-2 font-semibold text-blue-900 dark:text-blue-300">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-100 text-blue-700 font-bold dark:bg-blue-900/60 dark:text-blue-300">
-                    2
-                  </span>
-                  타깃 세그먼트 분리 및 인앱 딥링크 매핑
-                </div>
-                <p className="mt-1.5 leading-relaxed text-slate-600 dark:text-slate-400">
-                  불특정 전체 발송은 알림 피로도를 유발하므로 <strong>호스트/일반회원/휴면회원</strong>을 구분하여 타깃팅하세요. 클릭 시 해당 화면으로 즉시 이동하도록 <code>mocco://live</code>, <code>dagaon://store</code> 등의 딥링크를 반드시 지정합니다.
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-purple-100 bg-white/80 p-3 shadow-2xs dark:border-purple-900/40 dark:bg-card">
-                <div className="flex items-center gap-2 font-semibold text-purple-900 dark:text-purple-300">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-purple-100 text-purple-700 font-bold dark:bg-purple-900/60 dark:text-purple-300">
-                    3
-                  </span>
-                  실시간 스마트폰 알림바 미리보기 검증
-                </div>
-                <p className="mt-1.5 leading-relaxed text-slate-600 dark:text-slate-400">
-                  우측의 <strong>스마트폰 알림 카드 미리보기</strong>를 통해 모바일 화면에서 제목과 본문이 말줄임표(...)로 잘리지 않는지 글자 수를 최종 확인한 뒤 전송 승인을 진행합니다.
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        )}
-      </Card>
-
       {/* 4대 핵심 KPI 카드 */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card className="border-l-4 border-l-blue-500 shadow-2xs">
@@ -427,7 +359,7 @@ export default function NotificationsPage() {
                 <Badge variant="outline" className="text-xs">FCM v1 High-Priority</Badge>
               </CardTitle>
               <p className="text-xs text-muted-foreground">
-                원클릭 템플릿을 선택하거나 직접 제목과 내용을 작성하여 타깃 세그먼트로 전송합니다.
+                템플릿을 선택하거나 제목과 내용을 직접 작성하여 대상 그룹으로 발송합니다.
               </p>
             </CardHeader>
             <CardContent className="space-y-4 text-xs">
@@ -481,8 +413,8 @@ export default function NotificationsPage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="IMMEDIATE">⚡ 즉시 발송 (Now)</SelectItem>
-                      <SelectItem value="SCHEDULED">⏰ 예약 발송 (Scheduled)</SelectItem>
+                      <SelectItem value="IMMEDIATE">즉시 발송</SelectItem>
+                      <SelectItem value="SCHEDULED">예약 발송</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -511,7 +443,7 @@ export default function NotificationsPage() {
                   <span className="text-[11px] text-muted-foreground">{title.length} / 40자 권장</span>
                 </div>
                 <Input
-                  placeholder="예: 🔥 지금 접속자가 가장 많은 시간! 새로운 인연을 만나보세요"
+                  placeholder="예: 지금 접속자가 가장 많은 시간! 새로운 인연을 만나보세요"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   className="h-9 text-xs"

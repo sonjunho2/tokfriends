@@ -143,9 +143,6 @@ type LiveFilterTab = 'ALL' | 'ACTIVE' | 'PUBLIC' | 'PRIVATE' | 'FLAGGED' | 'ENDE
 export default function LivePage() {
   const { toast } = useToast()
 
-  // 가이드 열기/닫기
-  const [showGuide, setShowGuide] = useState(true)
-
   // Stream Delivery Config
   const [streamConfig, setStreamConfig] = useState<AdminLiveStreamConfig | null>(null)
   const [streamConfigLoading, setStreamConfigLoading] = useState(false)
@@ -357,54 +354,7 @@ export default function LivePage() {
         </Button>
       </div>
 
-      {/* 2. 신입 운영자를 위한 라이브 방송 관제 3단계 실무 가이드 */}
-      <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <Info className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-            신입 운영자를 위한 라이브 방송 관제 3단계 실무 가이드
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setShowGuide(!showGuide)}
-            className="h-7 text-xs text-amber-700 hover:text-amber-900 dark:text-amber-300"
-          >
-            {showGuide ? '가이드 접기' : '가이드 보기'}
-          </Button>
-        </div>
-
-        {showGuide && (
-          <div className="mt-3 grid gap-3 text-xs sm:grid-cols-3">
-            <div className="rounded-md border border-amber-200/80 bg-white/60 p-3 shadow-sm dark:border-amber-900/40 dark:bg-black/20">
-              <span className="inline-block rounded bg-amber-200 px-1.5 py-0.5 font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">
-                1단계: 방송 유형 & 이상 징후 확인
-              </span>
-              <p className="mt-1.5 text-muted-foreground">
-                상단 탭에서 <b>[1:N 다자간 방송]</b>과 <b>[1:1 프라이빗 방송]</b>을 구분하고, <b>[AI 감지 의심]</b> 뱃지가 달린 방을 우선 확인합니다.
-              </p>
-            </div>
-            <div className="rounded-md border border-amber-200/80 bg-white/60 p-3 shadow-sm dark:border-amber-900/40 dark:bg-black/20">
-              <span className="inline-block rounded bg-amber-200 px-1.5 py-0.5 font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">
-                2단계: 채팅 및 선물 후원 모니터링
-              </span>
-              <p className="mt-1.5 text-muted-foreground">
-                방송 카드의 <b>[채팅/선물 로그]</b>를 클릭하여 시청자와 호스트 간 실시간 대화 흐름 및 비정상적인 금전 요구 여부를 확인합니다.
-              </p>
-            </div>
-            <div className="rounded-md border border-amber-200/80 bg-white/60 p-3 shadow-sm dark:border-amber-900/40 dark:bg-black/20">
-              <span className="inline-block rounded bg-amber-200 px-1.5 py-0.5 font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">
-                3단계: 신속 제재 (경고 / 강제 종료)
-              </span>
-              <p className="mt-1.5 text-muted-foreground">
-                경미한 위반 시 <b>[경고 발송]</b>을, 음란물/사기 등 중대 위반 시 <b>[방송 즉시 강제 종료]</b>를 클릭하여 방을 즉시 폐쇄합니다.
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* 3. 라이브 송출 아키텍처 배너 (Agora RTC vs CDN HLS) */}
+      {/* 라이브 송출 아키텍처 배너 (Agora RTC vs CDN HLS) */}
       <Card
         className={cn(
           'border shadow-sm transition-all',

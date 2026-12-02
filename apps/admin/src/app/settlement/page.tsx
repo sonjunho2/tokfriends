@@ -248,9 +248,6 @@ export default function SettlementPage() {
   const { toast } = useToast()
   const [isMounted, setIsMounted] = useState(false)
 
-  // Onboarding Guide Accordion
-  const [showGuide, setShowGuide] = useState(true)
-
   // Overview Summary
   const [summary, setSummary] = useState<SettlementSummary | null>(FALLBACK_SUMMARY)
   const [summaryLoading, setSummaryLoading] = useState(false)
@@ -715,53 +712,6 @@ export default function SettlementPage() {
           {summaryLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCcw className="mr-1.5 h-3.5 w-3.5" />}
           새로고침
         </Button>
-      </div>
-
-      {/* 신입 운영자를 위한 정산 & 환불 관리 3단계 실무 가이드 */}
-      <div className="rounded-lg border border-indigo-200 bg-indigo-50/70 p-4 text-indigo-950 dark:border-indigo-900/60 dark:bg-indigo-950/20 dark:text-indigo-200">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm font-semibold text-indigo-900 dark:text-indigo-300">
-            <Info className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-            신입 운영자를 위한 정산 & 환불 관리 3단계 실무 가이드
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setShowGuide(!showGuide)}
-            className="h-7 text-xs text-indigo-700 hover:text-indigo-900 dark:text-indigo-300"
-          >
-            {showGuide ? '가이드 접기' : '가이드 보기'}
-          </Button>
-        </div>
-
-        {showGuide && (
-          <div className="mt-3 grid gap-3 text-xs sm:grid-cols-3">
-            <div className="rounded-md border border-indigo-200/80 bg-white/70 p-3 shadow-xs dark:border-indigo-900/40 dark:bg-black/20">
-              <span className="inline-block rounded bg-indigo-100 px-1.5 py-0.5 font-bold text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200">
-                1단계: 원천징수세(3.3%) & 플랫폼 수수료 검증
-              </span>
-              <p className="mt-1.5 text-muted-foreground">
-                크리에이터 등급별 환전 단가(<b>루키 60원 / 베스트 70원 / 파트너 80원</b>)와 플랫폼 수익(100원 - 단가)을 확인하고, 3.3% 사업소득 원천징수세를 정확히 제하고 실지급액을 송금 승인합니다.
-              </p>
-            </div>
-            <div className="rounded-md border border-indigo-200/80 bg-white/70 p-3 shadow-xs dark:border-indigo-900/40 dark:bg-black/20">
-              <span className="inline-block rounded bg-indigo-100 px-1.5 py-0.5 font-bold text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200">
-                2단계: 인앱 결제 환불 심사 & 꿀떡 즉시 회수
-              </span>
-              <p className="mt-1.5 text-muted-foreground">
-                충전 후 사용하지 않은 정상적인 실수 결제 건만 <b>[환불 승인]</b>하며, 이미 라이브나 통화에서 소진한 건은 어뷰징 방지를 위해 <b>[환불 거절]</b>합니다. 승인 시 잔여 꿀떡은 자동 회수됩니다.
-              </p>
-            </div>
-            <div className="rounded-md border border-indigo-200/80 bg-white/70 p-3 shadow-xs dark:border-indigo-900/40 dark:bg-black/20">
-              <span className="inline-block rounded bg-indigo-100 px-1.5 py-0.5 font-bold text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200">
-                3단계: 지갑 원장(Wallet Ledger) 대사 & 멱등성 보장
-              </span>
-              <p className="mt-1.5 text-muted-foreground">
-                모든 입출금은 고유 멱등성 키(Idempotency Key)와 함께 불변 원장에 기록되어 이중 지급이 원천 차단됩니다. 출금 반려 시 대기 꿀떡은 크리에이터 지갑으로 100% 자동 환원됩니다.
-              </p>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Summary KPI Cards */}

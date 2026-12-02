@@ -197,9 +197,6 @@ const FALLBACK_INHOUSE_ADS: AdminAdvertisementItem[] = [
 export default function AdsRewardsPage() {
   const { toast } = useToast()
 
-  // Onboarding Guide Accordion
-  const [showGuide, setShowGuide] = useState(true)
-
   const [loading, setLoading] = useState(false)
   const [data, setData] = useState<AdsRewardsOverviewResponse | null>(FALLBACK_OVERVIEW)
 
@@ -409,53 +406,6 @@ export default function AdsRewardsPage() {
           {loading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCcw className="mr-1.5 h-3.5 w-3.5" />}
           새로고침
         </Button>
-      </div>
-
-      {/* 신입 운영자를 위한 광고 & 리워드 운영 3단계 실무 가이드 */}
-      <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4 text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm font-semibold text-amber-900 dark:text-amber-300">
-            <Info className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-            💡 신입 운영자를 위한 광고 & 리워드 운영 3단계 실무 가이드
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setShowGuide(!showGuide)}
-            className="h-7 text-xs text-amber-700 hover:text-amber-900 dark:text-amber-300"
-          >
-            {showGuide ? '가이드 접기' : '가이드 보기'}
-          </Button>
-        </div>
-
-        {showGuide && (
-          <div className="mt-3 grid gap-3 text-xs sm:grid-cols-3">
-            <div className="rounded-md border border-amber-200/80 bg-white/70 p-3 shadow-xs dark:border-amber-900/40 dark:bg-black/20">
-              <span className="inline-block rounded bg-amber-100 px-1.5 py-0.5 font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">
-                1단계: Google AdMob 연동 & 리워드 단가 설정
-              </span>
-              <p className="mt-1.5 text-muted-foreground">
-                Google AdMob 앱 ID(`ca-app-pub-...`)와 보상형 비디오 단위 ID를 정확히 매핑하고, <b>일일 시청 한도(권장 5회)</b> 및 <b>시청당 지급 꿀떡(권장 10 꿀떡)</b>을 설정하여 수익 대비 코인 인플레이션을 방지합니다.
-              </p>
-            </div>
-            <div className="rounded-md border border-amber-200/80 bg-white/70 p-3 shadow-xs dark:border-amber-900/40 dark:bg-black/20">
-              <span className="inline-block rounded bg-amber-100 px-1.5 py-0.5 font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">
-                2단계: 서비스 자체 배너 등록 & 노출 채널(Placement) 관리
-              </span>
-              <p className="mt-1.5 text-muted-foreground">
-                신규 이벤트나 제휴 프로모션은 <b>[자체 배너 등록]</b>을 통해 홈 화면(`HOME_BANNER`), 무료 충전소(`SHOP_BANNER`), 라이브 방송(`LIVE_BANNER`)에 분리 노출하며, 우선순위(Priority) 숫자가 높을수록 앞서 롤링됩니다.
-              </p>
-            </div>
-            <div className="rounded-md border border-amber-200/80 bg-white/70 p-3 shadow-xs dark:border-amber-900/40 dark:bg-black/20">
-              <span className="inline-block rounded bg-amber-100 px-1.5 py-0.5 font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">
-                3단계: 출석체크 & 친구초대 리워드 원장 대사
-              </span>
-              <p className="mt-1.5 text-muted-foreground">
-                매일 자정(KST) 자동 갱신되는 <b>출석 보상(5 꿀떡)</b>과 <b>친구 초대 보상(50 꿀떡)</b>의 지급 내역은 [리워드 지급 로그]에서 실시간으로 대사할 수 있으며, 모든 보상은 불변 원장에 기록되어 이중 수령을 차단합니다.
-              </p>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Summary KPI Cards */}

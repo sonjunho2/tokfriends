@@ -235,9 +235,6 @@ const PAGE_SIZE = 20
 export default function ReportsSafetyPage() {
   const { toast } = useToast()
 
-  // 3-step practical guide toggle
-  const [showGuide, setShowGuide] = useState(true)
-
   // Reports state
   const [reports, setReports] = useState<ReportItem[]>(FALLBACK_REPORTS)
   const [stats, setStats] = useState<ReportStats>(FALLBACK_STATS)
@@ -502,71 +499,6 @@ export default function ReportsSafetyPage() {
           새로고침
         </Button>
       </div>
-
-      {/* 3단계 실무 가이드 배너 (접이식 아코디언) */}
-      <Card className="border-rose-200 bg-gradient-to-r from-rose-50/70 via-amber-50/40 to-white shadow-sm dark:border-rose-900/60 dark:from-rose-950/20 dark:via-amber-950/10 dark:to-background">
-        <CardHeader className="cursor-pointer py-3.5" onClick={() => setShowGuide((prev) => !prev)}>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-800 text-white text-xs font-bold shadow-xs">
-                <Info className="h-4 w-4" />
-              </span>
-              <div>
-                <CardTitle className="text-base font-semibold text-rose-950 dark:text-rose-200">
-                  신입 운영자를 위한 신고 처리 및 이용 제재 3단계 실무 가이드
-                </CardTitle>
-                <p className="text-xs text-rose-700/80 dark:text-rose-400">
-                  피해 회원 신속 보호와 공정한 비례 제재 원칙을 지키는 표준 운영 가이드라인
-                </p>
-              </div>
-            </div>
-            <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-rose-600">
-              {showGuide ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
-            </Button>
-          </div>
-        </CardHeader>
-        {showGuide && (
-          <CardContent className="border-t border-rose-100/80 pt-3 pb-4 text-xs text-muted-foreground dark:border-rose-900/40">
-            <div className="grid gap-4 md:grid-cols-3">
-              <div className="rounded-lg border border-rose-100 bg-white/80 p-3 shadow-2xs dark:border-rose-900/40 dark:bg-card">
-                <div className="flex items-center gap-2 font-semibold text-rose-900 dark:text-rose-300">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-rose-100 text-rose-700 font-bold dark:bg-rose-900/60 dark:text-rose-300">
-                    1
-                  </span>
-                  채증 증거 & AI 위험도 검토 (필수)
-                </div>
-                <p className="mt-1.5 leading-relaxed text-slate-600 dark:text-slate-400">
-                  신고 카드의 <strong>[아고라 채증 스냅샷]</strong>과 음성/채팅 로그를 즉시 대조합니다. AI 위험도 스코어가 <strong>80점 이상</strong>인 긴급 건(불법 촬영, 협박, 성착취)은 15분 이내 우선 심사 착수가 원칙입니다.
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-amber-100 bg-white/80 p-3 shadow-2xs dark:border-amber-900/40 dark:bg-card">
-                <div className="flex items-center gap-2 font-semibold text-amber-900 dark:text-amber-300">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-100 text-amber-700 font-bold dark:bg-amber-900/60 dark:text-amber-300">
-                    2
-                  </span>
-                  비례 제재 원칙 적용 (단계별 이용 제한)
-                </div>
-                <p className="mt-1.5 leading-relaxed text-slate-600 dark:text-slate-400">
-                  피신고자의 누적 경고 이력에 따라 <strong>1차 경고 ➔ 2차 7일 정지 ➔ 3차 30일 정지 ➔ 영구 제재</strong>를 원칙으로 합니다. 단, 사기/금융 스팸/중대 성범죄는 적발 즉시 원클릭 [영구 차단]을 집행합니다.
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-emerald-100 bg-white/80 p-3 shadow-2xs dark:border-emerald-900/40 dark:bg-card">
-                <div className="flex items-center gap-2 font-semibold text-emerald-900 dark:text-emerald-300">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 font-bold dark:bg-emerald-900/60 dark:text-emerald-300">
-                    3
-                  </span>
-                  유해 콘텐츠/수다방 영구 파기 및 사유 기록
-                </div>
-                <p className="mt-1.5 leading-relaxed text-slate-600 dark:text-slate-400">
-                  불법 매물이나 음란/사기 1:1 수다방은 <strong>[방 강제 종료 및 삭제]</strong> 버튼으로 즉시 폐쇄하고, 제재 사유 및 관리자 메모를 남겨 향후 이의제기 소명 심사 시 근거 자료로 활용합니다.
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        )}
-      </Card>
 
       {/* 4대 핵심 KPI 카드 */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

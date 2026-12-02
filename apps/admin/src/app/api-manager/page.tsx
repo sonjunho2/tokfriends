@@ -91,9 +91,8 @@ const MODULE_OPTIONS = [
 export default function ApiManagerPage() {
   const { toast } = useToast()
 
-  // Tab & guide state
+  // Tab state
   const [activeTab, setActiveTab] = useState<'endpoints' | 'health' | 'logs' | 'wholesale'>('endpoints')
-  const [guideOpen, setGuideOpen] = useState(true)
   const [isLoading, setIsLoading] = useState(true)
 
   // Wholesale configs state
@@ -475,77 +474,7 @@ export default function ApiManagerPage() {
         </div>
       </div>
 
-      {/* 2. 신입 운영자를 위한 3단계 실무 가이드 배너 (Collapsible) */}
-      <Card className="overflow-hidden border-cyan-200/70 bg-gradient-to-r from-cyan-50/80 via-blue-50/50 to-indigo-50/80 shadow-2xs dark:border-cyan-900/40 dark:from-cyan-950/20">
-        <CardHeader
-          onClick={() => setGuideOpen(!guideOpen)}
-          className="cursor-pointer pb-3 hover:opacity-90 transition-opacity"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-cyan-100 text-cyan-700">
-                <Sparkles className="h-5 w-5" />
-              </div>
-              <div>
-                <CardTitle className="text-sm font-bold text-cyan-950 flex items-center gap-2">
-                  신입 운영자를 위한 API 모니터링 & 트래픽 제어 3단계 실무 가이드
-                  <Badge className="bg-cyan-100 text-cyan-700 border-cyan-200 text-[10px] px-1.5 py-0 font-medium">운영 매뉴얼</Badge>
-                </CardTitle>
-                <p className="text-xs text-cyan-700/80">
-                  과도한 트래픽 유입이나 분산 디도스(DDoS) 공격 시 서비스를 안전하게 방어하는 실무 수칙입니다.
-                </p>
-              </div>
-            </div>
-            <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-cyan-600">
-              {guideOpen ? '접기' : '펼치기'}
-            </Button>
-          </div>
-        </CardHeader>
-
-        {guideOpen && (
-          <CardContent className="border-t border-cyan-100/80 pt-3 pb-4 text-xs text-muted-foreground">
-            <div className="grid gap-4 md:grid-cols-3">
-              <div className="rounded-lg border border-cyan-100 bg-white/80 p-3 shadow-2xs">
-                <div className="flex items-center gap-2 font-semibold text-cyan-900">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-cyan-100 text-cyan-700 font-bold">
-                    1
-                  </span>
-                  핵심 API 가용성 & 응답속도 점검 (평균 42ms)
-                </div>
-                <p className="mt-1.5 leading-relaxed text-slate-600">
-                  1:1 통화 토큰 발급(`/calls/private/token`), 꿀떡 결제 검증(`/store/charge/verify`) 등 핵심 비즈니스 API의 <strong>지연시간(100ms 미만 유지)</strong>과 정상 응답 상태를 상시 점검합니다.
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-blue-100 bg-white/80 p-3 shadow-2xs">
-                <div className="flex items-center gap-2 font-semibold text-blue-900">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-100 text-blue-700 font-bold">
-                    2
-                  </span>
-                  비정상 트래픽 탐지 & Rate Limit 즉시 조정
-                </div>
-                <p className="mt-1.5 leading-relaxed text-slate-600">
-                  특정 IP나 악의적인 크롤링으로 단시간 내 비정상 호출이 폭증할 경우, 해당 엔드포인트의 <strong>req/min(분당 호출 한도)</strong>을 즉시 낮추어 백엔드 DB 과부하를 원천 방어합니다.
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-rose-100 bg-white/80 p-3 shadow-2xs">
-                <div className="flex items-center gap-2 font-semibold text-rose-900">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-rose-100 text-rose-700 font-bold">
-                    3
-                  </span>
-                  장애 발생 시 긴급 킬스위치(Kill-Switch) 가동
-                </div>
-                <p className="mt-1.5 leading-relaxed text-slate-600">
-                  특정 기능(예: 결제사 점검 또는 라이브 방송 장애) 발생 시 토글 스위치를 꺼서 <strong>503 긴급 점검 상태</strong>로 전환하여 결제 유실이나 앱 강제 종료 크래시를 사전 예방합니다.
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        )}
-      </Card>
-
-      {/* 3. 4대 핵심 KPI 카드 */}
+      {/* 4대 핵심 KPI 카드 */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {/* 24시간 총 요청량 */}
         <Card className="border-l-4 border-l-blue-500 shadow-2xs">

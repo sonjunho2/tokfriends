@@ -215,9 +215,6 @@ const INITIAL_TICKETS: EngagementTicket[] = [
 export default function ContentAndSupportPage() {
   const { toast } = useToast()
 
-  // Guide accordion toggle
-  const [showGuide, setShowGuide] = useState(true)
-
   // Active tab: announcements | faqs | tickets
   const [activeTab, setActiveTab] = useState<'announcements' | 'faqs' | 'tickets'>('announcements')
 
@@ -561,50 +558,7 @@ export default function ContentAndSupportPage() {
         </div>
       </div>
 
-      {/* 2. Operational Guide Banner */}
-      <Card className="border-slate-200 bg-slate-50/70">
-        <CardHeader className="py-3 px-4 flex flex-row items-center justify-between cursor-pointer" onClick={() => setShowGuide(!showGuide)}>
-          <div className="flex items-center gap-2">
-            <Info className="h-4 w-4 text-slate-600" />
-            <CardTitle className="text-xs font-bold text-slate-900">
-              신입 운영자를 위한 공지 및 고객센터 3단계 실무 가이드
-            </CardTitle>
-          </div>
-          <Button variant="ghost" size="sm" className="h-6 px-1.5 text-xs text-slate-700">
-            {showGuide ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-          </Button>
-        </CardHeader>
-        {showGuide && (
-          <CardContent className="pt-0 pb-3.5 px-4 text-xs text-slate-700 grid grid-cols-1 md:grid-cols-3 gap-3 border-t border-indigo-100/60">
-            <div className="p-2.5 rounded-xl bg-white border border-indigo-100/80 space-y-1">
-              <span className="font-extrabold text-indigo-900 flex items-center gap-1">
-                <span>1</span> 앱 시작 팝업 배너 적극 활용
-              </span>
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
-                긴급 점검 공지나 주요 꿀떡 프로모션은 <strong>[팝업 노출 ON]</strong>을 설정하여 모든 유저의 첫 접속 시 확실하게 안내합니다.
-              </p>
-            </div>
-            <div className="p-2.5 rounded-xl bg-white border border-indigo-100/80 space-y-1">
-              <span className="font-extrabold text-indigo-900 flex items-center gap-1">
-                <span>2</span> 모꼬 4대 영역 FAQ 최신화
-              </span>
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
-                꿀떡 충전, 크리에이터 정산(3.3%), 마켓 에스크로, 1:1 수다방 등 반복 인입되는 문의는 FAQ에 등록해 고객센터 인입을 사전 예방합니다.
-              </p>
-            </div>
-            <div className="p-2.5 rounded-xl bg-white border border-indigo-100/80 space-y-1">
-              <span className="font-extrabold text-indigo-900 flex items-center gap-1">
-                <span>3</span> 1:1 고객 문의 24시간 내 답변
-              </span>
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
-                접수된 1:1 CS 문의는 [대기] 상태에서 신속하게 사유를 확인하고 친절한 안내 답변을 등록하여 회원 신뢰도를 높입니다.
-              </p>
-            </div>
-          </CardContent>
-        )}
-      </Card>
-
-      {/* 3. 4대 실시간 메트릭 카드 */}
+      {/* 실시간 메트릭 카드 */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Card className="p-3.5 space-y-1">
           <p className="text-xs text-muted-foreground font-medium">전체 공식 공지사항</p>

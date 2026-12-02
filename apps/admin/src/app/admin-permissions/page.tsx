@@ -84,7 +84,6 @@ export default function AdminPermissionsPage() {
 
   // Tabs & Navigation
   const [activeTab, setActiveTab] = useState<'approvals' | 'profiles' | 'audit'>('approvals')
-  const [guideOpen, setGuideOpen] = useState(true)
   const [isLoading, setIsLoading] = useState(false)
 
   // Tab 1: Approvals State
@@ -388,77 +387,7 @@ export default function AdminPermissionsPage() {
         </div>
       </div>
 
-      {/* 2. 신입 운영자를 위한 3단계 실무 가이드 배너 (Collapsible) */}
-      <Card className="overflow-hidden border-purple-200/70 bg-gradient-to-r from-purple-50/80 via-indigo-50/50 to-blue-50/80 shadow-2xs dark:border-purple-900/40 dark:from-purple-950/20">
-        <CardHeader
-          onClick={() => setGuideOpen(!guideOpen)}
-          className="cursor-pointer pb-3 hover:opacity-90 transition-opacity"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-purple-100 text-purple-700">
-                <Sparkles className="h-5 w-5" />
-              </div>
-              <div>
-                <CardTitle className="text-sm font-bold text-purple-950 flex items-center gap-2">
-                  신입 운영자를 위한 관리자 권한 & 2인 결재(Dual-Approval) 3단계 실무 가이드
-                  <Badge className="bg-purple-100 text-purple-700 border-purple-200 text-[10px] px-1.5 py-0 font-medium">운영 매뉴얼</Badge>
-                </CardTitle>
-                <p className="text-xs text-purple-700/80">
-                  플랫폼 내부 횡령, 부정 조작, 독단적 계정 파기를 방지하기 위한 핵심 내부 통제 거버넌스 규정입니다.
-                </p>
-              </div>
-            </div>
-            <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-purple-600">
-              {guideOpen ? '접기' : '펼치기'}
-            </Button>
-          </div>
-        </CardHeader>
-
-        {guideOpen && (
-          <CardContent className="border-t border-purple-100/80 pt-3 pb-4 text-xs text-muted-foreground">
-            <div className="grid gap-4 md:grid-cols-3">
-              <div className="rounded-lg border border-purple-100 bg-white/80 p-3 shadow-2xs">
-                <div className="flex items-center gap-2 font-semibold text-purple-900">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-purple-100 text-purple-700 font-bold">
-                    1
-                  </span>
-                  최소 권한 부여 원칙 (Least Privilege)
-                </div>
-                <p className="mt-1.5 leading-relaxed text-slate-600">
-                  직무에 반드시 필요한 권한만 부여합니다. 단순 상담원은 <code>reports.view</code>만 보유하며, 환불 및 시스템 설정 수정 권한은 <code>SUPER_ADMIN</code> 및 <code>MANAGER</code>로 제한합니다.
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-amber-100 bg-white/80 p-3 shadow-2xs">
-                <div className="flex items-center gap-2 font-semibold text-amber-900">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-100 text-amber-700 font-bold">
-                    2
-                  </span>
-                  고위험 작업 2인 교차 결재 (Dual-Approval)
-                </div>
-                <p className="mt-1.5 leading-relaxed text-slate-600">
-                  10만원 이상 고액 환불, 영구 이용 정지(BANNED), 권한 승격 등은 1인이 상신하고 타 관리자가 승인해야 최종 집행됩니다. <strong>상신자 본인의 셀프 결재는 시스템적으로 원천 차단</strong>됩니다.
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-emerald-100 bg-white/80 p-3 shadow-2xs">
-                <div className="flex items-center gap-2 font-semibold text-emerald-900">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 font-bold">
-                    3
-                  </span>
-                  감사 로그 영구 보존 & 2FA 의무화
-                </div>
-                <p className="mt-1.5 leading-relaxed text-slate-600">
-                  모든 관리자 행위(권한 변경, 결재 승인/반려, 제재 집행)는 IP/일시와 함께 <strong>감사 로그(Audit Trail)</strong>에 영구 보존되며, 관리자 계정은 2단계 인증(2FA) 활성화가 필수입니다.
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        )}
-      </Card>
-
-      {/* 3. 4대 핵심 KPI 카드 */}
+      {/* 4대 핵심 KPI 카드 */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {/* 총 등록 관리자 */}
         <Card className="border-l-4 border-l-purple-500 shadow-2xs">

@@ -322,7 +322,6 @@ export default function ChatsPage() {
   const [activeTab, setActiveTab] = useState<'MONITOR' | 'POLICY'>('MONITOR')
   const [filterTab, setFilterTab] = useState<FilterTab>('ALL')
   const [searchKeyword, setSearchKeyword] = useState('')
-  const [showGuide, setShowGuide] = useState(true)
 
   const [isLoading, setIsLoading] = useState(false)
   const [rooms, setRooms] = useState<DetailedChatRoom[]>(FALLBACK_1ON1_ROOMS)
@@ -767,55 +766,7 @@ export default function ChatsPage() {
         </div>
       </div>
 
-      {/* 2. 신입 직원을 위한 3단계 실무 가이드 (접기/펼치기 가능) */}
-      <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <Info className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-            신입 운영자를 위한 1:1 대화 검토 3단계 실무 가이드
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setShowGuide(!showGuide)}
-            className="h-7 text-xs text-amber-700 hover:text-amber-900 dark:text-amber-300"
-          >
-            {showGuide ? '가이드 접기' : '가이드 보기'}
-          </Button>
-        </div>
-
-        {showGuide && (
-          <div className="mt-3 grid gap-3 text-xs sm:grid-cols-3">
-            <div className="rounded-md border border-amber-200/80 bg-white/60 p-3 shadow-sm dark:border-amber-900/40 dark:bg-black/20">
-              <span className="inline-block rounded bg-amber-200 px-1.5 py-0.5 font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">
-                1단계: 이상 대화 선택
-              </span>
-              <p className="mt-1.5 text-muted-foreground">
-                좌측 목록에서 <b>[이상/신고]</b> 탭을 클릭하여 빨간색/주황색 의심 배지가 달린 1:1 대화 세션을 확인합니다.
-              </p>
-            </div>
-            <div className="rounded-md border border-amber-200/80 bg-white/60 p-3 shadow-sm dark:border-amber-900/40 dark:bg-black/20">
-              <span className="inline-block rounded bg-amber-200 px-1.5 py-0.5 font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">
-                2단계: 대화 맥락 검토
-              </span>
-              <p className="mt-1.5 text-muted-foreground">
-                우측 카카오톡 스타일 화면에서 <b>노란색 AI 하이라이트 문장</b>과 이전/이후 대화 흐름, 선물(하트) 내역을 확인합니다.
-              </p>
-            </div>
-            <div className="rounded-md border border-amber-200/80 bg-white/60 p-3 shadow-sm dark:border-amber-900/40 dark:bg-black/20">
-              <span className="inline-block rounded bg-amber-200 px-1.5 py-0.5 font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">
-                3단계: 원클릭 신속 조치
-              </span>
-              <p className="mt-1.5 text-muted-foreground">
-                하단의 <b>[경고장 발송]</b>, <b>[24시간 채팅 정지]</b>, <b>[계정 영구 정지]</b>, <b>[무혐의 종결]</b> 버튼 중 하나를
-                클릭합니다.
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* 3. 탭 1: 1:1 대화 모니터링 & 신고 심사 */}
+      {/* 탭 1: 1:1 대화 모니터링 & 신고 심사 */}
       {activeTab === 'MONITOR' && (
         <div className="grid gap-6 lg:grid-cols-[400px_1fr]">
           {/* 좌측: 1:1 대화 세션 목록 & 신고 큐 */}
@@ -1243,7 +1194,7 @@ export default function ChatsPage() {
                   </div>
                 </CardContent>
 
-                {/* 하단: 신입 직원도 1초 만에 이해하는 원클릭 제재 조치 패널 */}
+                {/* 하단: 제재 조치 컨트롤 */}
                 <div className="border-t p-4 bg-card space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 font-bold text-xs text-foreground">
@@ -1458,7 +1409,7 @@ export default function ChatsPage() {
                   안전팀 인수인계 & 운영 메모
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  교대 근무자 및 신입 운영자가 숙지해야 할 오늘의 공지사항을 기록합니다.
+                  운영팀 교대 근무 시 공유할 특이사항 및 공지 메모를 기록합니다.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">

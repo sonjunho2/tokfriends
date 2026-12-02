@@ -201,7 +201,6 @@ const PAGE_SIZE = 15
 export default function UsersPage() {
   const { toast } = useToast()
 
-  const [showGuide, setShowGuide] = useState(true)
   const [searchKeyword, setSearchKeyword] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilterTab>('ALL')
   const [sortOption, setSortOption] = useState<SortOption>('createdAt_desc')
@@ -367,54 +366,7 @@ export default function UsersPage() {
         </Button>
       </div>
 
-      {/* 2. 신입 운영자를 위한 회원 관리 3단계 실무 가이드 */}
-      <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <Info className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-            신입 운영자를 위한 회원 관리 3단계 실무 가이드
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setShowGuide(!showGuide)}
-            className="h-7 text-xs text-amber-700 hover:text-amber-900 dark:text-amber-300"
-          >
-            {showGuide ? '가이드 접기' : '가이드 보기'}
-          </Button>
-        </div>
-
-        {showGuide && (
-          <div className="mt-3 grid gap-3 text-xs sm:grid-cols-3">
-            <div className="rounded-md border border-amber-200/80 bg-white/60 p-3 shadow-sm dark:border-amber-900/40 dark:bg-black/20">
-              <span className="inline-block rounded bg-amber-200 px-1.5 py-0.5 font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">
-                1단계: 회원 검색 & 세그먼트 필터
-              </span>
-              <p className="mt-1.5 text-muted-foreground">
-                닉네임, 전화번호, 이메일로 검색하거나 상단 탭에서 <b>[심사 대기]</b> 또는 <b>[본인인증 대기]</b>를 선택해 집중 모니터링합니다.
-              </p>
-            </div>
-            <div className="rounded-md border border-amber-200/80 bg-white/60 p-3 shadow-sm dark:border-amber-900/40 dark:bg-black/20">
-              <span className="inline-block rounded bg-amber-200 px-1.5 py-0.5 font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">
-                2단계: 신원 정보 & 신고 이력 검토
-              </span>
-              <p className="mt-1.5 text-muted-foreground">
-                프로필 사진, 나이/성별, 거주 지역, 보유 꿀떡 자산, 그리고 <b>누적 신고 접수 횟수</b>를 확인하여 위험도를 파악합니다.
-              </p>
-            </div>
-            <div className="rounded-md border border-amber-200/80 bg-white/60 p-3 shadow-sm dark:border-amber-900/40 dark:bg-black/20">
-              <span className="inline-block rounded bg-amber-200 px-1.5 py-0.5 font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">
-                3단계: 신속 제재 & 상세 보기
-              </span>
-              <p className="mt-1.5 text-muted-foreground">
-                경미한 위반 시 <b>[경고 발송]</b>, 중대 위반 시 <b>[상태 변경 ➔ 이용 정지]</b>를 원클릭 집행하며, 필요 시 <b>[상세 보기]</b>로 이동합니다.
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* 3. 회원 상태 요약 지표 카드 */}
+      {/* 회원 상태 요약 지표 카드 */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {/* 전체 회원 */}
         <Card className="border-border shadow-xs">

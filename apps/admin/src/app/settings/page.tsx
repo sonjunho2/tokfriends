@@ -232,7 +232,6 @@ export default function SettingsPage() {
   const [callRate, setCallRate] = useState<CallRateSetting | null>(null)
 
   const [activeSection, setActiveSection] = useState<SettingsSection>('overview')
-  const [guideOpen, setGuideOpen] = useState(true)
 
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [isPermissionDialogOpen, setIsPermissionDialogOpen] = useState(false)
@@ -787,76 +786,6 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      {/* 💡 신입 운영자를 위한 3단계 실무 가이드 배너 */}
-      <Card className="overflow-hidden border-cyan-200/70 bg-gradient-to-r from-cyan-50/80 via-blue-50/50 to-indigo-50/80 shadow-2xs dark:border-cyan-900/40 dark:from-cyan-950/20">
-        <CardHeader
-          onClick={() => setGuideOpen(!guideOpen)}
-          className="cursor-pointer pb-3 hover:opacity-90 transition-opacity"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-cyan-100 text-cyan-700">
-                <Sparkles className="h-5 w-5" />
-              </div>
-              <div>
-                <CardTitle className="text-sm font-bold text-cyan-950 flex items-center gap-2">
-                  신입 운영자를 위한 시스템 설정 & 사업자 API 키 연동 3단계 실무 가이드
-                  <Badge className="bg-cyan-100 text-cyan-700 border-cyan-200 text-[10px] px-1.5 py-0 font-medium">운영 매뉴얼</Badge>
-                </CardTitle>
-                <p className="text-xs text-cyan-700/80">
-                  Agora 영상 스트리밍, Toss/PortOne 결제키, Gemini AI 및 1:1 통화 단가를 무중단 실시간 설정하는 지침입니다.
-                </p>
-              </div>
-            </div>
-            <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-cyan-600">
-              {guideOpen ? '접기' : '펼치기'}
-            </Button>
-          </div>
-        </CardHeader>
-
-        {guideOpen && (
-          <CardContent className="border-t border-cyan-100/80 pt-3 pb-4 text-xs text-muted-foreground">
-            <div className="grid gap-4 md:grid-cols-3">
-              <div className="rounded-lg border border-cyan-100 bg-white/80 p-3 shadow-2xs">
-                <div className="flex items-center gap-2 font-semibold text-cyan-900">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-cyan-100 text-cyan-700 font-bold">
-                    1
-                  </span>
-                  사업자 동적 API 키 연동 (Agora, Toss, Gemini)
-                </div>
-                <p className="mt-1.5 leading-relaxed text-slate-600">
-                  외부 연동 탭에서 <strong>Agora App ID</strong>, <strong>토스/포트원 결제키</strong>, <strong>Gemini API Key</strong>, <strong>Supabase 키</strong>를 입력 후 저장하면 백엔드가 DB를 우선 조회하여 서버 재빌드 없이 즉시 반영합니다.
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-indigo-100 bg-white/80 p-3 shadow-2xs">
-                <div className="flex items-center gap-2 font-semibold text-indigo-900">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-100 text-indigo-700 font-bold">
-                    2
-                  </span>
-                  비즈니스 과금 정책 설정 (1:1 통화 요금 & 수수료)
-                </div>
-                <p className="mt-1.5 leading-relaxed text-slate-600">
-                  <strong>1:1 프라이빗 통화 분당 요금(기본 1,500 꿀떡)</strong>과 <strong>플랫폼 수수료율(30%)</strong>, 채팅방 생성 꿀떡 소모량을 조정합니다. 변경 즉시 모바일 앱의 1:1 통화 신청 팝업에 동기화됩니다.
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-emerald-100 bg-white/80 p-3 shadow-2xs">
-                <div className="flex items-center gap-2 font-semibold text-emerald-900">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 font-bold">
-                    3
-                  </span>
-                  실서비스 환경변수 (.env.production) 원클릭 추출
-                </div>
-                <p className="mt-1.5 leading-relaxed text-slate-600">
-                  신규 본서버(Render / Vercel / 자체 도커) 배포 시 <strong>[.env.production 복사]</strong> 버튼을 눌러 전체 환경변수 템플릿을 추출하고 클라우드 콘솔에 즉시 주입할 수 있습니다.
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        )}
-      </Card>
-
     <section id="settings-overview">
       <Card className="border-primary/40 bg-primary/5">
         <CardHeader className="space-y-2">

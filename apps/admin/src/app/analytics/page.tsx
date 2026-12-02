@@ -149,7 +149,6 @@ export default function AnalyticsPage() {
 
   // State
   const [activeTab, setActiveTab] = useState<'cohort' | 'funnel' | 'reports'>('cohort')
-  const [guideOpen, setGuideOpen] = useState(true)
   const [isLoading, setIsLoading] = useState(false)
 
   // Data states
@@ -361,77 +360,7 @@ export default function AnalyticsPage() {
         </div>
       </div>
 
-      {/* 2. 신입 운영자를 위한 3단계 실무 가이드 배너 (Collapsible) */}
-      <Card className="overflow-hidden border-indigo-200/70 bg-gradient-to-r from-indigo-50/80 via-blue-50/50 to-purple-50/80 shadow-2xs dark:border-indigo-900/40 dark:from-indigo-950/20">
-        <CardHeader
-          onClick={() => setGuideOpen(!guideOpen)}
-          className="cursor-pointer pb-3 hover:opacity-90 transition-opacity"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700">
-                <Sparkles className="h-5 w-5" />
-              </div>
-              <div>
-                <CardTitle className="text-sm font-bold text-indigo-950 flex items-center gap-2">
-                  신입 운영자를 위한 지표 분석 & 코호트 3단계 실무 가이드
-                  <Badge className="bg-indigo-100 text-indigo-700 border-indigo-200 text-[10px] px-1.5 py-0 font-medium">운영 매뉴얼</Badge>
-                </CardTitle>
-                <p className="text-xs text-indigo-700/80">
-                  플랫폼 성장 지표와 코호트 잔존율, 정기 리포트 발송을 정확하게 판독하고 조치하는 가이드라인입니다.
-                </p>
-              </div>
-            </div>
-            <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-indigo-600">
-              {guideOpen ? '접기' : '펼치기'}
-            </Button>
-          </div>
-        </CardHeader>
-
-        {guideOpen && (
-          <CardContent className="border-t border-indigo-100/80 pt-3 pb-4 text-xs text-muted-foreground">
-            <div className="grid gap-4 md:grid-cols-3">
-              <div className="rounded-lg border border-indigo-100 bg-white/80 p-3 shadow-2xs">
-                <div className="flex items-center gap-2 font-semibold text-indigo-900">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-100 text-indigo-700 font-bold">
-                    1
-                  </span>
-                  핵심 성장 지표 모니터링 (DAU/MAU)
-                </div>
-                <p className="mt-1.5 leading-relaxed text-slate-600">
-                  매일 아침 09시 <strong>DAU(4.8만명)</strong>와 <strong>유료 결제 전환율(8.7%)</strong> 추이를 확인합니다. 전주 대비 10% 이상 급감 시 푸시 알림 및 서버 접속 장애를 즉시 점검하십시오.
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-blue-100 bg-white/80 p-3 shadow-2xs">
-                <div className="flex items-center gap-2 font-semibold text-blue-900">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-100 text-blue-700 font-bold">
-                    2
-                  </span>
-                  코호트 잔존율 & 행동 퍼널 진단
-                </div>
-                <p className="mt-1.5 leading-relaxed text-slate-600">
-                  가입 주차별 <strong>D+1(목표 70%)</strong> 및 <strong>D+7(목표 40%)</strong> 잔존율을 분석하고, 탐색 ➔ 1:1 통화 단계의 이탈률을 모니터링하여 온보딩 혜택(신규 온 지급)을 조정합니다.
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-purple-100 bg-white/80 p-3 shadow-2xs">
-                <div className="flex items-center gap-2 font-semibold text-purple-900">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-purple-100 text-purple-700 font-bold">
-                    3
-                  </span>
-                  정기 다이제스트 & 원장 추출
-                </div>
-                <p className="mt-1.5 leading-relaxed text-slate-600">
-                  경영진용 <strong>Daily Slack 다이제스트</strong>가 정상 전송 중인지 확인하고, 월말 회계/세무 정산 및 투자자 보고 시 <strong>[즉시 원장 추출]</strong>을 통해 CSV/엑셀 파일을 다운로드합니다.
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        )}
-      </Card>
-
-      {/* 3. 4대 핵심 KPI 카드 */}
+      {/* 4대 핵심 KPI 카드 */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {/* DAU */}
         <Card className="border-l-4 border-l-blue-500 shadow-2xs">
