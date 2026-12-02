@@ -16,6 +16,8 @@ import CommunityFeedScreen from '../screens/community/CommunityFeedScreen';
 import PostDetailScreen from '../screens/community/PostDetailScreen';
 import SettlementScreen from '../screens/my/SettlementScreen';
 import PointChargeScreen from '../screens/my/PointChargeScreen';
+import FreeHoneyStationScreen from '../screens/my/FreeHoneyStationScreen';
+import GiftishowExchangeScreen from '../screens/my/GiftishowExchangeScreen';
 import WishlistScreen from '../screens/my/WishlistScreen';
 import MySalesScreen from '../screens/my/MySalesScreen';
 import MyOrdersScreen from '../screens/my/MyOrdersScreen';
@@ -83,6 +85,16 @@ export function HomeStack() {
       <HomeStackNav.Screen
         name="PointCharge"
         component={PointChargeScreen}
+        options={{ animation: 'slide_from_right' }}
+      />
+      <HomeStackNav.Screen
+        name="FreeHoneyStation"
+        component={FreeHoneyStationScreen}
+        options={{ animation: 'slide_from_right' }}
+      />
+      <HomeStackNav.Screen
+        name="GiftishowExchange"
+        component={GiftishowExchangeScreen}
         options={{ animation: 'slide_from_right' }}
       />
       <HomeStackNav.Screen
@@ -290,6 +302,16 @@ export function MyPageStack() {
       <MyPageStackNav.Screen
         name="PointCharge"
         component={PointChargeScreen}
+        options={{ animation: 'slide_from_right' }}
+      />
+      <MyPageStackNav.Screen
+        name="FreeHoneyStation"
+        component={FreeHoneyStationScreen}
+        options={{ animation: 'slide_from_right' }}
+      />
+      <MyPageStackNav.Screen
+        name="GiftishowExchange"
+        component={GiftishowExchangeScreen}
         options={{ animation: 'slide_from_right' }}
       />
       <MyPageStackNav.Screen
