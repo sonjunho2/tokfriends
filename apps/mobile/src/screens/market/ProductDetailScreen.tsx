@@ -58,6 +58,10 @@ export default function ProductDetailScreen({ route, navigation }: any) {
   const [isLiked, setIsLiked] = useState<boolean>(false);
   const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
   const [showPgBottomSheet, setShowPgBottomSheet] = useState<boolean>(false);
+  const [partySuccessInfo, setPartySuccessInfo] = useState<{
+    orderNumber: string;
+    title: string;
+  } | null>(null);
   const [cartCount, setCartCount] = useState<number>(0);
   const [cartModalVisible, setCartModalVisible] = useState<boolean>(false);
   const [cartItems, setCartItems] = useState<any[]>([]);
@@ -734,8 +738,18 @@ export default function ProductDetailScreen({ route, navigation }: any) {
           onClose={() => setShowPgBottomSheet(false)}
           onSuccess={(orderId, orderNumber) => {
             setShowPgBottomSheet(false);
+            const isPartyDeal =
+              Number((normalProduct as any)?.inviteRequiredCount ?? 0) > 0 ||
+              Number((normalProduct as any)?.effectivePrice ?? (normalProduct as any)?.priceKrw ?? 999999) <= 100;
+            if (isPartyDeal) {
+              setPartySuccessInfo({
+                orderNumber,
+                title: (normalProduct as any)?.name || '100원 팀원 공구',
+              });
+              return;
+            }
             Alert.alert(
-              '🎉 안전결제(에스크로) 승인 완료',
+              '안전결제(에스크로) 승인 완료',
               `주문번호: ${orderNumber}\n\n입점사에서 확인 후 신속하게 발송을 시작합니다. 배송 현황은 마이페이지에서 확인하실 수 있습니다.`,
               [
                 {
@@ -1017,8 +1031,18 @@ export default function ProductDetailScreen({ route, navigation }: any) {
         onClose={() => setShowPgBottomSheet(false)}
         onSuccess={(orderId, orderNumber) => {
           setShowPgBottomSheet(false);
+          const isPartyDeal =
+            Number((product as any)?.inviteRequiredCount ?? 0) > 0 ||
+            Number(product?.price ?? 999999) <= 100;
+          if (isPartyDeal) {
+            setPartySuccessInfo({
+              orderNumber,
+              title: product.title,
+            });
+            return;
+          }
           Alert.alert(
-            '🎉 안전결제(에스크로) 완료',
+            '안전결제(에스크로) 완료',
             `주문번호: ${orderNumber}\n대금이 안전하게 예치되었습니다. 물품 수령 후 [구매 확정]을 진행해주세요.`,
             [
               {
@@ -1042,6 +1066,58 @@ export default function ProductDetailScreen({ route, navigation }: any) {
           );
         }}
       />
+
+      {/* 100원 3인 파티 결제 직후 자동 친구 초대 모달 */}
+      <Modal
+        visible={Boolean(partySuccessInfo)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPartySuccessInfo(null)}
+      >
+        <View style={styles.partyModalOverlay}>
+          <View style={styles.partyModalCard}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="people" size={18} color="#FF3B6B" />
+                <Text style={{ fontSize: 16, fontWeight: '800', color: '#0F172A' }}>
+                  내 3인 파티 보드 오픈
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setPartySuccessInfo(null)}>
+                <Ionicons name="close" size={22} color="#475569" />
+              </TouchableOpacity>
+            </View>
+            <Text style={{ fontSize: 12, color: '#475569', lineHeight: 18 }}>
+              {partySuccessInfo?.title} 결제가 완료되었습니다. 친구 2명이 초대 링크로 가입 후 본인인증(CI)을 완료하면 즉시 발송이 시작됩니다.
+            </Text>
+            <View style={styles.partySlotsRow}>
+              <View style={[styles.partySlot, styles.partySlotFilled]}>
+                <Ionicons name="checkmark-circle" size={16} color="#FF3B6B" />
+                <Text style={styles.partySlotFilledText}>나 (결제완료)</Text>
+              </View>
+              <View style={styles.partySlot}>
+                <Ionicons name="person-add-outline" size={16} color="#94A3B8" />
+                <Text style={styles.partySlotEmptyText}>빈 슬롯 1</Text>
+              </View>
+              <View style={styles.partySlot}>
+                <Ionicons name="person-add-outline" size={16} color="#94A3B8" />
+                <Text style={styles.partySlotEmptyText}>빈 슬롯 2</Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              style={styles.partyShareBtn}
+              onPress={() => {
+                void Share.share({
+                  message: `[모꼬 100원 팀원 공구] ${partySuccessInfo?.title} 파티에 참여해주세요! 주문번호 [${partySuccessInfo?.orderNumber}]`,
+                }).catch(() => {});
+              }}
+            >
+              <Ionicons name="share-social-outline" size={16} color="#FFFFFF" />
+              <Text style={styles.partyShareBtnText}>친구 초대 링크 즉시 공유하기</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1425,6 +1501,23 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   partyShareBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  partyModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  partyModalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 20,
+    gap: 14,
+  },
   groupDealHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',

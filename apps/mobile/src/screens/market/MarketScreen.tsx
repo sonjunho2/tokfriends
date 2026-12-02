@@ -4,6 +4,7 @@ import {
   Text,
   TouchableOpacity,
   FlatList,
+  ScrollView,
   Image,
   StyleSheet,
   ActivityIndicator,
@@ -27,6 +28,7 @@ import {
   NormalProduct,
   MARKET_CATEGORIES,
   fetchMarketProducts,
+  fetchMyOrders,
   fetchNormalProducts,
   toggleProductLike,
   resolveMobileImageUrl,
@@ -47,9 +49,12 @@ const CARD_WIDTH = (width - SCREEN_PADDING * 2 - CARD_GAP) / 2;
 type MarketTabType = 'C2C_USED' | 'B2C_NORMAL' | 'B2C_GROUP';
 type NormalSortType = 'recent' | 'priceAsc' | 'priceDesc' | 'popular';
 
-export default function MarketScreen({ navigation }: any) {
+export default function MarketScreen({ navigation, route }: any) {
   const insets = useSafeAreaInsets();
-  const [selectedType, setSelectedType] = useState<MarketTabType>('C2C_USED');
+  const [selectedType, setSelectedType] = useState<MarketTabType>(
+    route?.params?.initialTab || 'C2C_USED',
+  );
+  const [activePartyOrder, setActivePartyOrder] = useState<any>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedSort, setSelectedSort] = useState<NormalSortType>('recent');
   const [salesTypeFilter, setSalesTypeFilter] = useState<'ALL' | 'GROUP_BUY' | 'GENERAL'>('ALL');
@@ -73,6 +78,28 @@ export default function MarketScreen({ navigation }: any) {
   const bannerFlatListRef = useRef<FlatList>(null);
   const seenImpressionRef = useRef<Set<string>>(new Set());
   const lastScrollY = useRef<number>(0);
+
+  useEffect(() => {
+    const nextTab = route?.params?.initialTab as MarketTabType | undefined;
+    if (nextTab) {
+      setSelectedType(nextTab);
+    }
+  }, [route?.params?.initialTab]);
+
+  useEffect(() => {
+    fetchMyOrders()
+      .then((orders) => {
+        if (Array.isArray(orders)) {
+          const pending = orders.find(
+            (o: any) =>
+              Number(o?.inviteRequiredCount ?? 0) > 0 &&
+              (o?.invitedUserIds?.length ?? 0) < Number(o?.inviteRequiredCount ?? 0),
+          );
+          setActivePartyOrder(pending || null);
+        }
+      })
+      .catch(() => {});
+  }, [selectedType]);
 
   // 1. 광고 배너 데이터 로드
   useEffect(() => {
@@ -687,6 +714,77 @@ export default function MarketScreen({ navigation }: any) {
   };
 
   // 검색어에 따른 실시간 필터링
+  const partyDealItems = useMemo(() => {
+    const all = [...products, ...normalProducts] as any[];
+    return all.filter((item) => {
+      if (item?.isStandby) return false;
+      const inviteReq = Number(item?.inviteRequiredCount ?? 0);
+      const effPrice = Number(item?.price ?? item?.effectivePrice ?? item?.salePriceKrw ?? item?.priceKrw ?? 999999);
+      return inviteReq > 0 || (effPrice > 0 && effPrice <= 100);
+    });
+  }, [products, normalProducts]);
+
+  const renderPartyDealsSection = () => {
+    if (partyDealItems.length === 0) return null;
+    return (
+      <View style={styles.partySection}>
+        <View style={styles.partySectionHeader}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Ionicons name="people" size={16} color="#FF3B6B" />
+            <Text style={styles.partySectionTitle}>친구 2명 모으면 100원! 3인 팀원 공구</Text>
+          </View>
+          <Text style={styles.partySectionSub}>초대 달성 시 즉시 발송</Text>
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 14 }}>
+          {partyDealItems.map((item) => {
+            const title = item.title || item.name || '100원 팀원 공구';
+            const price = Number(item.price ?? item.effectivePrice ?? item.salePriceKrw ?? item.priceKrw ?? 100);
+            const rawImg = Array.isArray(item.images) ? item.images[0] : item.thumbnailUrl;
+            return (
+              <TouchableOpacity
+                key={`party-${item.id}`}
+                activeOpacity={0.88}
+                style={styles.partyCard}
+                onPress={() =>
+                  navigation.navigate('ProductDetail', {
+                    productId: item.id,
+                    product: item,
+                  })
+                }
+              >
+                <Image
+                  source={{ uri: resolveMobileImageUrl(rawImg) }}
+                  style={styles.partyCardImg}
+                  resizeMode="cover"
+                />
+                <View style={styles.partyBadge}>
+                  <Text style={styles.partyBadgeText}>친구초대 100원</Text>
+                </View>
+                <View style={styles.partyCardBody}>
+                  <Text style={styles.partyCardTitle} numberOfLines={1}>{title}</Text>
+                  <Text style={styles.partyCardPrice}>{price.toLocaleString()}원</Text>
+                  <View style={styles.partyMiniSlots}>
+                    <View style={[styles.miniSlot, styles.miniSlotActive]}>
+                      <Text style={styles.miniSlotActiveText}>나</Text>
+                    </View>
+                    <Ionicons name="remove" size={10} color="#CBD5E1" />
+                    <View style={styles.miniSlot}>
+                      <Text style={styles.miniSlotText}>빈1</Text>
+                    </View>
+                    <Ionicons name="remove" size={10} color="#CBD5E1" />
+                    <View style={styles.miniSlot}>
+                      <Text style={styles.miniSlotText}>빈2</Text>
+                    </View>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+    );
+  };
+
   const trimmedQuery = searchQuery.trim().toLowerCase();
 
   const filteredProducts = products.filter((p) => {
@@ -996,7 +1094,14 @@ export default function MarketScreen({ navigation }: any) {
           numColumns={2}
           contentContainerStyle={styles.gridContent}
           columnWrapperStyle={styles.gridRow}
-          ListHeaderComponent={!trimmedQuery ? renderAdBannerSection : null}
+          ListHeaderComponent={
+            !trimmedQuery ? (
+              <View>
+                {renderPartyDealsSection()}
+                {renderAdBannerSection()}
+              </View>
+            ) : null
+          }
           renderItem={
             selectedType === 'B2C_NORMAL'
               ? (renderNormalProductItem as any)
@@ -1043,6 +1148,22 @@ export default function MarketScreen({ navigation }: any) {
           onPress={() => navigation.navigate('MarketCreate')}
         />
       )}
+
+      {activePartyOrder ? (
+        <TouchableOpacity
+          activeOpacity={0.92}
+          onPress={() => navigation.navigate('My', { screen: 'MyOrders' })}
+          style={styles.floatingPartyBar}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+            <Ionicons name="people" size={16} color="#FF3B6B" />
+            <Text style={styles.floatingPartyBarText} numberOfLines={1}>
+              진행 중인 100원 공구 파티 ({1 + (activePartyOrder?.invitedUserIds?.length ?? 0)}/3명) — 친구 더 초대하고 배송받기
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color="#FF3B6B" />
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 }
@@ -1052,6 +1173,77 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#FFFFFF',
   },
+  partySection: {
+    paddingVertical: 12,
+    backgroundColor: '#F8FAFC',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    marginBottom: 8,
+  },
+  partySectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    marginBottom: 10,
+  },
+  partySectionTitle: { fontSize: 14, fontWeight: '800', color: '#0F172A' },
+  partySectionSub: { fontSize: 11, fontWeight: '600', color: '#FF3B6B' },
+  partyCard: {
+    width: 152,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  partyCardImg: { width: '100%', height: 104, backgroundColor: '#F1F5F9' },
+  partyBadge: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    backgroundColor: '#FF3B6B',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+  },
+  partyBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '700' },
+  partyCardBody: { padding: 10, gap: 4 },
+  partyCardTitle: { fontSize: 12, fontWeight: '700', color: '#0F172A' },
+  partyCardPrice: { fontSize: 14, fontWeight: '800', color: '#FF3B6B' },
+  partyMiniSlots: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 4 },
+  miniSlot: {
+    flex: 1,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    paddingVertical: 3,
+    alignItems: 'center',
+  },
+  miniSlotActive: { borderColor: '#FF3B6B', backgroundColor: '#FFEBF0' },
+  miniSlotActiveText: { fontSize: 9, fontWeight: '700', color: '#FF3B6B' },
+  miniSlotText: { fontSize: 9, fontWeight: '600', color: '#64748B' },
+  floatingPartyBar: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    bottom: 86,
+    backgroundColor: '#0F172A',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#FF3B6B',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    shadowColor: '#000',
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  floatingPartyBarText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700', flex: 1 },
   header: {
     height: 56,
     flexDirection: 'row',

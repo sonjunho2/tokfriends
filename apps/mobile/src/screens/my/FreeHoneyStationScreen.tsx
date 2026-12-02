@@ -375,6 +375,31 @@ export default function FreeHoneyStationScreen({ navigation }: any) {
             </View>
           </View>
 
+          {/* 보너스 이벤트: 친구 2명 초대 100원 공구 교차 연결 */}
+          <TouchableOpacity
+            style={styles.card}
+            activeOpacity={0.85}
+            onPress={() =>
+              navigation.navigate('Market', {
+                screen: 'MarketMain',
+                params: { initialTab: 'B2C_GROUP' },
+              })
+            }
+          >
+            <View style={styles.cardRow}>
+              <View style={[styles.iconBox, { backgroundColor: '#FFEBF0' }]}>
+                <Ionicons name="people" size={20} color="#FF3B6B" />
+              </View>
+              <View style={styles.cardBody}>
+                <Text style={styles.cardTitle}>[보너스 이벤트] 친구 2명 초대 100원 공구</Text>
+                <Text style={styles.cardDesc}>
+                  생필품을 100원에 결제하고 친구 2명 초대 시 즉시 발송됩니다.
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color="#FF3B6B" />
+            </View>
+          </TouchableOpacity>
+
           {/* 1. AdMob 보상형 동영상 광고 */}
           <View style={styles.card}>
             <View style={styles.cardRow}>

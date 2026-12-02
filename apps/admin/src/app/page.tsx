@@ -1,4 +1,4 @@
-/* eslint-disable @next/next/no-img-element */
+﻿/* eslint-disable @next/next/no-img-element */
 'use client'
 
 import React, { useState, useEffect, useRef, useCallback } from 'react'
@@ -640,6 +640,14 @@ export interface NeighborFriendItem {
 // ==========================================
 
 const INITIAL_HERO_BANNERS = [
+  {
+    id: 'hero-party-100',
+    badge: '100원 팀원 공구',
+    title: '신규 친구 2명 초대하면 생필품이 100원! (선착순 3인 파티 공구)',
+    desc: '결제 후 친구 2명만 초대하면 100원 특가 상품이 즉시 발송됩니다.',
+    image: 'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=1200',
+    linkTab: 'MARKET' as const,
+  },
   {
     id: 'hero-1',
     badge: '산지직송 핫딜',
@@ -3633,12 +3641,26 @@ export default function CustomerWebStorefrontPage() {
     }
   }
 
+  const [webPartyModalInfo, setWebPartyModalInfo] = useState<{
+    title: string
+    orderNumber: string
+  } | null>(null)
+
   // Handle Buy Product in Detail Modal
   const handleBuyProductInModal = (prod: MarketProductDetail, qty: number) => {
     requireAuth(() => {
       const totalCost = (prod.price * qty) + (prod.isFreeShipping ? 0 : 3000)
+      const isPartyDeal = Number((prod as any).inviteRequiredCount ?? 0) > 0 || prod.price <= 100
+      if (isPartyDeal) {
+        setSelectedProductDetail(null)
+        setWebPartyModalInfo({
+          title: prod.name,
+          orderNumber: `PARTY-${Date.now().toString().slice(-6)}`,
+        })
+        return
+      }
       toast({
-        title: '🛡️ 토스페이먼츠 PG 에스크로 안전결제 완료',
+        title: 'PG 에스크로 안전결제 완료',
         description: `${prod.name} (${qty}개) 총 ${totalCost.toLocaleString()}원이 에스크로 계좌에 안전하게 예치되었습니다. 수령 후 [구매확정]을 눌러주세요.`,
       })
       setSelectedProductDetail(null)
@@ -5438,6 +5460,61 @@ export default function CustomerWebStorefrontPage() {
                 </div>
               </div>
 
+              {/* 1.5) 홈 퀵 이벤트 숏컷 바 */}
+              <div className="grid grid-cols-3 gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMarketSubTab('B2C_GROUP')
+                    setActiveTab('MARKET')
+                  }}
+                  className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between hover:border-[#FF3B6B]/50 transition-colors text-left"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-[#FFF0F5] flex items-center justify-center shrink-0">
+                      <Users className="w-4 h-4 text-[#FF3B6B]" />
+                    </div>
+                    <div>
+                      <div className="text-xs sm:text-sm font-bold text-slate-900">100원 팀원 공구</div>
+                      <div className="text-[11px] text-slate-500 hidden sm:block">친구 2명 초대 시 특가</div>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 hidden sm:block" />
+                </button>
+
+                <Link
+                  href="/web/rewards"
+                  className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between hover:border-[#FF3B6B]/50 transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-[#FFF0F5] flex items-center justify-center shrink-0">
+                      <Gift className="w-4 h-4 text-[#FF3B6B]" />
+                    </div>
+                    <div>
+                      <div className="text-xs sm:text-sm font-bold text-slate-900">웰컴 룰렛</div>
+                      <div className="text-[11px] text-slate-500 hidden sm:block">첫 가입 1,000 꿀떡</div>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 hidden sm:block" />
+                </Link>
+
+                <Link
+                  href="/web/rewards"
+                  className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between hover:border-[#FF3B6B]/50 transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
+                      <Trophy className="w-4 h-4 text-[#FF3B6B]" />
+                    </div>
+                    <div>
+                      <div className="text-xs sm:text-sm font-bold text-slate-900">주간 래플</div>
+                      <div className="text-[11px] text-slate-500 hidden sm:block">매주 치킨·커피 추첨</div>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 hidden sm:block" />
+                </Link>
+              </div>
+
               {/* 2) 🔴 인기 라이브 & 🏆 랭킹 (좌우 높이 및 수직 비율 완벽 동기화 레이아웃) */}
               <section className="space-y-4">
                 <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-stretch">
@@ -6324,6 +6401,78 @@ export default function CustomerWebStorefrontPage() {
                   ))}
                 </div>
               </div>
+
+              {/* 1.5) 친구 2명 모으면 100원! 3인 팀원 공구 전용 섹션 */}
+              {(() => {
+                const partyItems = marketProducts.filter(
+                  (p) => Number((p as any).inviteRequiredCount ?? 0) > 0 || (p.price > 0 && p.price <= 100),
+                )
+                if (partyItems.length === 0) return null
+                return (
+                  <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Users className="w-5 h-5 text-[#FF3B6B]" />
+                        <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                          친구 2명 모으면 100원! 3인 팀원 공구
+                        </h3>
+                      </div>
+                      <span className="text-xs font-semibold text-[#FF3B6B]">초대 달성 시 즉시 발송</span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                      {partyItems.map((item) => (
+                        <div
+                          key={`web-party-${item.id}`}
+                          onClick={() => {
+                            setSelectedProductDetail({
+                              id: item.id,
+                              name: item.title,
+                              price: item.price,
+                              originalPrice: item.originalPrice || item.price,
+                              category: item.category || 'GROUP_BUY',
+                              images: Array.isArray(item.images) ? item.images : [],
+                              description: item.description || '',
+                              sellerName: item.sellerName || '모꼬 공식',
+                              isFreeShipping: true,
+                              stock: 100,
+                              inviteRequiredCount: Number((item as any).inviteRequiredCount ?? 2),
+                            } as any)
+                          }}
+                          className="group cursor-pointer rounded-2xl border border-slate-200 bg-white overflow-hidden hover:border-[#FF3B6B]/60 transition-all"
+                        >
+                          <div className="relative aspect-square bg-slate-100">
+                            <img
+                              src={item.images?.[0] || 'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=600'}
+                              alt={item.title}
+                              className="w-full h-full object-cover"
+                            />
+                            <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-[#FF3B6B] text-white text-[11px] font-bold">
+                              친구초대 100원
+                            </span>
+                          </div>
+                          <div className="p-3.5 space-y-2">
+                            <div className="text-sm font-semibold text-slate-900 line-clamp-1">{item.title}</div>
+                            <div className="text-base font-extrabold text-[#FF3B6B]">
+                              {item.price.toLocaleString()}원
+                            </div>
+                            <div className="grid grid-cols-3 gap-1 pt-1">
+                              <div className="rounded-md border border-[#FF3B6B] bg-[#FFF0F5] py-1 text-center text-[10px] font-bold text-[#FF3B6B]">
+                                나
+                              </div>
+                              <div className="rounded-md border border-slate-200 bg-slate-50 py-1 text-center text-[10px] font-semibold text-slate-500">
+                                빈 슬롯 1
+                              </div>
+                              <div className="rounded-md border border-slate-200 bg-slate-50 py-1 text-center text-[10px] font-semibold text-slate-500">
+                                빈 슬롯 2
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )
+              })()}
 
               {/* 2) Market Sub-nav Header (좌측 대형 탭: 중고거래 / 마켓상품 / 공동구매) */}
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b pb-4">
@@ -13242,6 +13391,59 @@ export default function CustomerWebStorefrontPage() {
           setMyPoints(newBalance);
         }}
       />
+
+      {webPartyModalInfo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Users className="w-5 h-5 text-[#FF3B6B]" />
+                <h3 className="text-base font-bold text-slate-900">내 3인 파티 보드 오픈</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWebPartyModalInfo(null)}
+                className="text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              {webPartyModalInfo.title} 결제가 완료되었습니다. 친구 2명이 초대 링크로 가입 후 본인인증(CI)을 완료하면 즉시 발송이 시작됩니다.
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              <div className="rounded-xl border border-[#FF3B6B] bg-[#FFF0F5] py-3 text-center text-xs font-bold text-[#FF3B6B]">
+                나 (결제완료)
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 py-3 text-center text-xs font-semibold text-slate-500">
+                빈 슬롯 1
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 py-3 text-center text-xs font-semibold text-slate-500">
+                빈 슬롯 2
+              </div>
+            </div>
+            <Button
+              type="button"
+              onClick={async () => {
+                const url = `${typeof window !== 'undefined' ? window.location.origin : 'https://tokfriends.vercel.app'}/web/rewards?party=${webPartyModalInfo.orderNumber}`
+                try {
+                  await navigator.clipboard.writeText(url)
+                  toast({
+                    title: '친구 초대 링크 복사 완료',
+                    description: '카카오톡 등에 붙여넣어 친구 2명을 초대해주세요.',
+                  })
+                } catch {
+                  toast({ title: '복사 실패', variant: 'destructive' })
+                }
+              }}
+              className="w-full h-11 rounded-xl bg-[#FF3B6B] hover:bg-[#E02956] text-white font-bold text-sm gap-2"
+            >
+              <Share2 className="w-4 h-4" />
+              친구 초대 링크 복사하기
+            </Button>
+          </div>
+        </div>
+      )}
 
       <RoleSwitcherFloating />
     </div>

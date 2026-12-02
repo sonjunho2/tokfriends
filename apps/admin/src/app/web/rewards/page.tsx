@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
   ArrowLeft,
+  ArrowRight,
   CalendarCheck2,
   Check,
   Coins,
@@ -464,6 +465,28 @@ export default function WebRewardsPage() {
             </CardContent>
           </Card>
         </div>
+
+        {/* 보너스 이벤트: 100원 팀원 공구 교차 연결 */}
+        <Link href="/?tab=MARKET" className="block">
+          <Card className="border-slate-200 bg-white shadow-xs hover:border-[#FF3B6B]/50 transition-colors">
+            <CardContent className="py-4 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#FFF0F5] flex items-center justify-center shrink-0">
+                  <Users className="w-5 h-5 text-[#FF3B6B]" />
+                </div>
+                <div>
+                  <div className="text-sm font-bold text-slate-900">
+                    [보너스 이벤트] 친구 2명 초대하고 생필품 100원 공구 받기
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    3인 팀원 공구에서 100원 특가 상품을 결제하고 친구 2명을 초대하면 즉시 발송됩니다.
+                  </p>
+                </div>
+              </div>
+              <ArrowRight className="w-4 h-4 text-[#FF3B6B] shrink-0" />
+            </CardContent>
+          </Card>
+        </Link>
 
         {/* 1. 현재 보유 꿀떡 현황 (3원화 분리 표시) */}
         <Card className="border-slate-200 bg-white shadow-xs">
