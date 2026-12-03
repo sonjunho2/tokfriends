@@ -25,7 +25,7 @@ import { tokens } from '../../theme/tokens';
 import { UserAvatar } from '../../components/common';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../api/client';
-import { claimAdReward } from '../../services/adsService';
+import { claimAdReward, getActiveEvents } from '../../services/adsService';
 import {
   INITIAL_MARKET_PRODUCTS,
   fetchWishlist,
@@ -38,6 +38,13 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 export default function MyPageScreen({ navigation }) {
   const { user, isGuest, exitGuestToLogin, logout, refreshMe } = useAuth();
   const userProfile = user?.profile ?? {};
+  const [activeEventCount, setActiveEventCount] = useState(0);
+
+  useEffect(() => {
+    getActiveEvents(false)
+      .then((list) => setActiveEventCount(Array.isArray(list) ? list.length : 0))
+      .catch(() => {});
+  }, []);
 
   // 프로필 기본 정보 (나이 및 성별 포함)
   const nickname = user?.nickname || userProfile?.nickname || user?.displayName || '모꼬이웃';
@@ -865,6 +872,82 @@ export default function MyPageScreen({ navigation }) {
             <Ionicons name="chevron-forward" size={14} color="#CBD5E1" style={{ marginLeft: 'auto' }} />
           </TouchableOpacity>
         </View>
+
+        {/* 4.5 모꼬 진행 중 이벤트 허브 배너 (마켓 & 중고거래 관리 위) */}
+        <TouchableOpacity
+          style={{
+            marginHorizontal: 16,
+            marginBottom: 10,
+            borderRadius: 14,
+            borderWidth: 1,
+            borderColor: '#E2E8F0',
+            backgroundColor: '#FFFFFF',
+            paddingHorizontal: 14,
+            paddingVertical: 12,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+          onPress={() => navigation.navigate('Events')}
+          activeOpacity={0.85}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, gap: 10 }}>
+            <View
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 10,
+                backgroundColor: '#FFF0F5',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Ionicons name="gift-outline" size={18} color="#FF3B6B" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A' }}>
+                  모꼬 진행 중 이벤트
+                </Text>
+                {activeEventCount > 0 && (
+                  <View
+                    style={{
+                      backgroundColor: '#FFF0F5',
+                      borderWidth: 1,
+                      borderColor: '#FECDD3',
+                      borderRadius: 999,
+                      paddingHorizontal: 6,
+                      paddingVertical: 1,
+                    }}
+                  >
+                    <Text style={{ fontSize: 10, fontWeight: '800', color: '#FF3B6B' }}>
+                      {activeEventCount}건
+                    </Text>
+                  </View>
+                )}
+              </View>
+              <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }} numberOfLines={1}>
+                룰렛 · 3인 파티 공구 · 주간 래플 혜택을 한곳에서 확인하세요.
+              </Text>
+            </View>
+          </View>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 2,
+              paddingHorizontal: 10,
+              paddingVertical: 6,
+              borderRadius: 999,
+              borderWidth: 1,
+              borderColor: '#E2E8F0',
+              backgroundColor: '#F8FAFC',
+            }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: '700', color: '#FF3B6B' }}>전체 이벤트</Text>
+            <Ionicons name="arrow-forward" size={12} color="#FF3B6B" />
+          </View>
+        </TouchableOpacity>
 
         {/* 5. 중고거래 & 마켓거래 종합 관리 섹션 (관심목록, 판매관리, 구매/예약내역) */}
         <View style={styles.tradeManagementCard}>

@@ -1,4 +1,4 @@
-﻿/* eslint-disable @next/next/no-img-element */
+/* eslint-disable @next/next/no-img-element */
 'use client'
 
 import React, { useState, useEffect, useRef, useCallback } from 'react'
@@ -9216,6 +9216,35 @@ export default function CustomerWebStorefrontPage() {
                     <ChevronRight className="h-4 w-4 text-amber-600 shrink-0" />
                   </Link>
                 </div>
+
+                {/* 모꼬 진행 중 이벤트 허브 배너 (마켓 & 중고거래 관리 위) */}
+                <Link
+                  href="/web/events"
+                  className="rounded-2xl border border-slate-200 bg-white px-4 py-3 hover:border-[#FF3B6B]/60 transition-all flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-[#FFF0F5] flex items-center justify-center shrink-0">
+                      <Gift className="h-4 w-4 text-[#FF3B6B]" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-extrabold text-slate-900">모꼬 진행 중 이벤트</span>
+                        {activeHomeEvents.length > 0 && (
+                          <span className="inline-flex items-center rounded-full border border-pink-200 bg-[#FFF0F5] px-2 py-0.5 text-[10px] font-bold text-[#FF3B6B]">
+                            진행 중 {activeHomeEvents.length}건
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500 truncate mt-0.5">
+                        룰렛 · 3인 파티 공구 · 주간 래플 혜택을 한곳에서 확인하세요.
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-[#FF3B6B] shrink-0">
+                    전체 이벤트 보기
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
+                </Link>
 
               </div>
 
