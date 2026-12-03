@@ -64,15 +64,15 @@ export class HoneyWalletService implements OnModuleInit {
           SELECT 1 FROM information_schema.columns
           WHERE table_schema = 'public' AND table_name = 'User' AND column_name = 'interests' AND data_type = 'jsonb'
         ) THEN
-          ALTER TABLE "User" ALTER COLUMN "interests" DROP DEFAULT;
-          ALTER TABLE "User"
-            ALTER COLUMN "interests" TYPE TEXT[]
-            USING CASE
-              WHEN "interests" IS NULL THEN ARRAY[]::TEXT[]
-              WHEN jsonb_typeof("interests") = 'array' THEN ARRAY(SELECT jsonb_array_elements_text("interests"))
-              ELSE ARRAY[]::TEXT[]
-            END;
-          ALTER TABLE "User" ALTER COLUMN "interests" SET DEFAULT ARRAY[]::TEXT[];
+          ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "interests_tmp" TEXT[] DEFAULT ARRAY[]::TEXT[];
+          UPDATE "User"
+          SET "interests_tmp" = CASE
+            WHEN "interests" IS NOT NULL AND jsonb_typeof("interests") = 'array'
+              THEN ARRAY(SELECT jsonb_array_elements_text("interests"))
+            ELSE ARRAY[]::TEXT[]
+          END;
+          ALTER TABLE "User" DROP COLUMN "interests";
+          ALTER TABLE "User" RENAME COLUMN "interests_tmp" TO "interests";
         END IF;
       END $$;`,
       `CREATE UNIQUE INDEX IF NOT EXISTS "User_referralCode_key" ON "User"("referralCode");`,
