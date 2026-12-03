@@ -24,6 +24,7 @@ export interface HoneyPolicies {
 export class HoneyWalletService implements OnModuleInit {
   private readonly logger = new Logger(HoneyWalletService.name);
   private readonly policyFile = path.join(process.cwd(), 'data', 'reward-policies.json');
+  private schemaEnsurePromise: Promise<void> | null = null;
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -32,20 +33,48 @@ export class HoneyWalletService implements OnModuleInit {
   }
 
   async ensureHoneySchema() {
+    if (!this.schemaEnsurePromise) {
+      this.schemaEnsurePromise = this.runEnsureHoneySchema().catch((err) => {
+        this.schemaEnsurePromise = null;
+        throw err;
+      });
+    }
+    return this.schemaEnsurePromise;
+  }
+
+  private async runEnsureHoneySchema() {
     const statements = [
       `DO $$ BEGIN CREATE TYPE "PartnerStatus" AS ENUM ('NONE', 'PENDING', 'APPROVED', 'REJECTED'); EXCEPTION WHEN duplicate_object THEN null; END $$;`,
       `DO $$ BEGIN CREATE TYPE "HoneyBucketType" AS ENUM ('FREE', 'PAID', 'EARNED'); EXCEPTION WHEN duplicate_object THEN null; END $$;`,
-      `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "freeHoneyBalance" INTEGER NOT NULL DEFAULT 0;`,
-      `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "paidHoneyBalance" INTEGER NOT NULL DEFAULT 0;`,
-      `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "earnedHoneyBalance" INTEGER NOT NULL DEFAULT 0;`,
-      `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "identityCi" TEXT;`,
-      `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "ciVerifiedAt" TIMESTAMP(3);`,
-      `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "referralCode" TEXT;`,
-      `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "referredByUserId" TEXT;`,
-      `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "referralRewardedAt" TIMESTAMP(3);`,
-      `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "partnerStatus" "PartnerStatus" NOT NULL DEFAULT 'NONE';`,
-      `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "contractType" TEXT;`,
-      `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "settlementRate" INTEGER NOT NULL DEFAULT 60;`,
+      `ALTER TABLE "User"
+        ADD COLUMN IF NOT EXISTS "freeHoneyBalance" INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS "paidHoneyBalance" INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS "earnedHoneyBalance" INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS "identityCi" TEXT,
+        ADD COLUMN IF NOT EXISTS "ciVerifiedAt" TIMESTAMP(3),
+        ADD COLUMN IF NOT EXISTS "referralCode" TEXT,
+        ADD COLUMN IF NOT EXISTS "referredByUserId" TEXT,
+        ADD COLUMN IF NOT EXISTS "referralRewardedAt" TIMESTAMP(3),
+        ADD COLUMN IF NOT EXISTS "partnerStatus" "PartnerStatus" NOT NULL DEFAULT 'NONE',
+        ADD COLUMN IF NOT EXISTS "contractType" TEXT,
+        ADD COLUMN IF NOT EXISTS "settlementRate" INTEGER NOT NULL DEFAULT 60;`,
+      `DO $$
+      BEGIN
+        IF EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'User' AND column_name = 'interests' AND data_type = 'jsonb'
+        ) THEN
+          ALTER TABLE "User" ALTER COLUMN "interests" DROP DEFAULT;
+          ALTER TABLE "User"
+            ALTER COLUMN "interests" TYPE TEXT[]
+            USING CASE
+              WHEN "interests" IS NULL THEN ARRAY[]::TEXT[]
+              WHEN jsonb_typeof("interests") = 'array' THEN ARRAY(SELECT jsonb_array_elements_text("interests"))
+              ELSE ARRAY[]::TEXT[]
+            END;
+          ALTER TABLE "User" ALTER COLUMN "interests" SET DEFAULT ARRAY[]::TEXT[];
+        END IF;
+      END $$;`,
       `CREATE UNIQUE INDEX IF NOT EXISTS "User_referralCode_key" ON "User"("referralCode");`,
       `CREATE TABLE IF NOT EXISTS "HoneyLot" (
         "id" TEXT NOT NULL,
