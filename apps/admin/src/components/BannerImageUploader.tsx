@@ -7,24 +7,33 @@ import { Input } from '@/components/ui/input'
 import { useToast } from '@/components/ui/use-toast'
 import { uploadImageFile, validateImageFile } from '@/lib/uploadHelper'
 
-export type BannerSpecPreset = 'HERO_BANNER' | 'SQUARE_CARD' | 'STRIP_BANNER'
+export type BannerSpecPreset = 'HERO_BANNER' | 'SQUARE_CARD' | 'STRIP_BANNER' | 'ROULETTE_ICON'
 
-const SPEC_GUIDES: Record<BannerSpecPreset, { label: string; guideText: string; aspectClass: string }> = {
+const SPEC_GUIDES: Record<BannerSpecPreset, { label: string; guideText: string; aspectClass: string; maxBytes: number }> = {
   HERO_BANNER: {
     label: '홈 히어로 & 이벤트 메인 배너',
     guideText:
       '권장 해상도: 1200 × 600px (2:1 비율) · 지원 형식: JPG, PNG, WEBP · 최대 용량: 5MB 이하 (중요 텍스트는 중앙 80% 안전 영역 내 배치 권장)',
     aspectClass: 'aspect-[2/1]',
+    maxBytes: 5 * 1024 * 1024,
   },
   SQUARE_CARD: {
     label: '정사각 경품·상품 썸네일',
     guideText: '권장 해상도: 800 × 800px (1:1 비율) · 지원 형식: JPG, PNG, WEBP · 최대 용량: 5MB 이하',
     aspectClass: 'aspect-square max-w-[180px]',
+    maxBytes: 5 * 1024 * 1024,
   },
   STRIP_BANNER: {
     label: '프로모션 띠배너',
     guideText: '권장 해상도: 1200 × 300px (4:1 비율) · 지원 형식: JPG, PNG, WEBP · 최대 용량: 5MB 이하',
     aspectClass: 'aspect-[4/1]',
+    maxBytes: 5 * 1024 * 1024,
+  },
+  ROULETTE_ICON: {
+    label: '룰렛 칸 아이콘',
+    guideText: '권장 해상도: 200 × 200px (1:1 정사각형, 배경 투명 PNG 권장) · 지원 형식: PNG, WEBP, JPG · 최대 용량: 2MB 이하',
+    aspectClass: 'aspect-square max-w-[100px]',
+    maxBytes: 2 * 1024 * 1024,
   },
 }
 
@@ -59,6 +68,14 @@ export function BannerImageUploader({
         variant: 'destructive',
         title: '이미지 업로드 불가',
         description: err,
+      })
+      return
+    }
+    if (file.size > spec.maxBytes) {
+      toast({
+        variant: 'destructive',
+        title: '이미지 용량 초과',
+        description: `이 영역의 최대 허용 용량은 ${Math.round(spec.maxBytes / (1024 * 1024))}MB 이하입니다.`,
       })
       return
     }

@@ -19,18 +19,14 @@ import {
   Users,
 } from 'lucide-react'
 import WebLoginModal from '@/components/auth/WebLoginModal'
+import { RouletteWheelModal } from '@/components/RouletteWheelModal'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { useToast } from '@/components/ui/use-toast'
 import {
   adStepEventCampaign,
+  chargeAdSpinCampaign,
   claimEventCampaign,
   getActiveEvents,
   getEndedEvents,
@@ -118,9 +114,6 @@ export default function WebEventsHubPage() {
 
   // Pure roulette modal state
   const [spinModalEvent, setSpinModalEvent] = useState<EventCampaignItem | null>(null)
-  const [spinning, setSpinning] = useState(false)
-  const [spinDeg, setSpinDeg] = useState(0)
-  const [spinResultText, setSpinResultText] = useState<string | null>(null)
 
   // Raffle & reward status
   const [rewardStatus, setRewardStatus] = useState<WebRewardsStatus | null>(null)
@@ -188,38 +181,49 @@ export default function WebEventsHubPage() {
 
   const handleOpenSpinModal = (ev: EventCampaignItem) => {
     requireLogin(() => {
-      setSpinResultText(null)
       setSpinModalEvent(ev)
     })
   }
 
   const handleRunPureSpin = async () => {
-    if (!spinModalEvent || spinning) return
-    setSpinning(true)
-    setSpinDeg((prev) => prev + 1440)
+    if (!spinModalEvent) return null
     try {
       const res = await spinEventCampaign(spinModalEvent.id)
-      setTimeout(async () => {
-        const added = Number(res?.addedPercent ?? 50)
-        setSpinResultText(res?.alreadyDone ? res.message : `+${added}% 게이지 획득!`)
-        if (res?.progress) {
-          setProgressMap((prev) => ({ ...prev, [spinModalEvent.id]: res.progress }))
-        }
-        setSpinning(false)
-      }, 1050)
+      if (res?.progress) {
+        setProgressMap((prev) => ({ ...prev, [spinModalEvent.id]: res.progress }))
+      }
+      return res
     } catch (err: any) {
-      setSpinning(false)
       toast({
         title: '스핀 안내',
         description: err?.response?.data?.message || '룰렛 스핀을 진행할 수 없습니다.',
         variant: 'destructive',
       })
+      throw err
+    }
+  }
+
+  const handleChargeAdSpin = async () => {
+    if (!spinModalEvent) return null
+    try {
+      const res = await chargeAdSpinCampaign(spinModalEvent.id)
+      if (res?.progress) {
+        setProgressMap((prev) => ({ ...prev, [spinModalEvent.id]: res.progress }))
+      }
+      toast({ title: '스핀 충전 완료', description: res?.message || '스핀 기회가 충전되었습니다.' })
+      return res
+    } catch (err: any) {
+      toast({
+        title: '충전 안내',
+        description: err?.response?.data?.message || '광고 스핀 충전을 진행할 수 없습니다.',
+        variant: 'destructive',
+      })
+      throw err
     }
   }
 
   const handleCloseSpinModal = async () => {
     setSpinModalEvent(null)
-    setSpinResultText(null)
     await loadAll()
   }
 
@@ -431,11 +435,15 @@ export default function WebEventsHubPage() {
                                 </div>
                                 <Button
                                   size="sm"
-                                  disabled={Boolean(prog?.spinDone)}
+                                  disabled={(prog?.remainingSpins ?? 1) <= 0 && !prog?.canChargeAdSpin}
                                   onClick={() => handleOpenSpinModal(ev)}
                                   className="h-8 text-xs font-bold bg-[#FF3B6B] hover:bg-[#E02956] text-white disabled:bg-slate-200 disabled:text-slate-500"
                                 >
-                                  {prog?.spinDone ? '완료됨' : '룰렛 돌리기'}
+                                  {(prog?.remainingSpins ?? 1) > 0
+                                    ? `룰렛 돌리기 (${prog?.remainingSpins ?? 1}회)`
+                                    : prog?.canChargeAdSpin
+                                    ? '광고로 스핀 충전'
+                                    : '완료됨'}
                                 </Button>
                               </div>
                             )}
@@ -604,52 +612,14 @@ export default function WebEventsHubPage() {
         )}
       </main>
 
-      {/* Pure Roulette Spin Modal */}
-      <Dialog open={Boolean(spinModalEvent)} onOpenChange={() => void handleCloseSpinModal()}>
-        <DialogContent className="max-w-sm bg-white border-slate-200 text-center">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold text-slate-900">
-              {spinModalEvent?.title || '행운 룰렛'}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="py-4 space-y-5 flex flex-col items-center">
-            <div
-              className="w-40 h-40 rounded-full border-4 border-[#FF3B6B] bg-[#FFF0F5] flex items-center justify-center transition-transform duration-1000 ease-out"
-              style={{ transform: `rotate(${spinDeg}deg)` }}
-            >
-              <div className="text-center">
-                <Disc3 className="w-7 h-7 text-[#FF3B6B] mx-auto mb-1" />
-                <div className="text-xl font-extrabold text-[#FF3B6B]">
-                  +{Number(spinModalEvent?.configJson?.spinPercent ?? 50)}%
-                </div>
-                <div className="text-[11px] font-bold text-slate-700">게이지 부스트</div>
-              </div>
-            </div>
-
-            {spinResultText ? (
-              <div className="w-full space-y-3">
-                <div className="rounded-xl border border-pink-200 bg-[#FFF0F5] p-3 text-sm font-bold text-[#E02956]">
-                  {spinResultText}
-                </div>
-                <Button
-                  onClick={() => void handleCloseSpinModal()}
-                  className="w-full h-10 bg-slate-900 hover:bg-slate-800 text-white font-bold"
-                >
-                  확인
-                </Button>
-              </div>
-            ) : (
-              <Button
-                onClick={() => void handleRunPureSpin()}
-                disabled={spinning}
-                className="w-full h-10 bg-[#FF3B6B] hover:bg-[#E02956] text-white font-bold"
-              >
-                {spinning ? '룰렛 회전 중...' : '룰렛 돌리기'}
-              </Button>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
+      {/* Multi-Sector Roulette Wheel Modal */}
+      <RouletteWheelModal
+        event={spinModalEvent}
+        progress={spinModalEvent ? progressMap[spinModalEvent.id] ?? null : null}
+        onClose={() => void handleCloseSpinModal()}
+        onSpin={handleRunPureSpin}
+        onChargeAdSpin={handleChargeAdSpin}
+      />
     </div>
   )
 }

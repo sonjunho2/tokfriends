@@ -218,6 +218,11 @@ export class HoneyWalletService implements OnModuleInit {
       );`,
       `CREATE UNIQUE INDEX IF NOT EXISTS "EventCampaignProgress_campaignId_userId_key" ON "EventCampaignProgress"("campaignId", "userId");`,
       `CREATE INDEX IF NOT EXISTS "EventCampaignProgress_userId_idx" ON "EventCampaignProgress"("userId");`,
+      `ALTER TABLE "EventCampaignProgress"
+        ADD COLUMN IF NOT EXISTS "spinCount" INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS "bonusSpins" INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS "dailyAdSpinCount" INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS "lastAdSpinDate" TEXT;`,
     ];
 
     for (const sql of statements) {

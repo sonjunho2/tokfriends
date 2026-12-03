@@ -805,18 +805,22 @@ model EventCampaign {
 }
 
 model EventCampaignProgress {
-  id           String    @id @default(uuid())
-  campaignId   String
-  userId       String
-  progressPct  Int       @default(0)
-  spinDone     Boolean   @default(false)
-  spinPct      Int       @default(0)
-  adViewsCount Int       @default(0)
-  inviteCount  Int       @default(0)
-  claimedAt    DateTime?
-  rewardedText String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id               String    @id @default(uuid())
+  campaignId       String
+  userId           String
+  progressPct      Int       @default(0)
+  spinDone         Boolean   @default(false)
+  spinPct          Int       @default(0)
+  spinCount        Int       @default(0)
+  bonusSpins       Int       @default(0)
+  dailyAdSpinCount Int       @default(0)
+  lastAdSpinDate   String?
+  adViewsCount     Int       @default(0)
+  inviteCount      Int       @default(0)
+  claimedAt        DateTime?
+  rewardedText     String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   @@unique([campaignId, userId])
   @@index([userId])

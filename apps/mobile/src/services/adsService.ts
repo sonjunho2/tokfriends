@@ -283,10 +283,36 @@ export async function getEndedEvents(): Promise<EventCampaignItem[]> {
   }
 }
 
+export interface RouletteSlotConfig {
+  index: number;
+  label: string;
+  slotType: 'REWARD' | 'LOSE';
+  valuePercent: number;
+  valuePoint: number;
+  probability: number;
+  dailyWinLimit?: number | null;
+  iconType?: 'NONE' | 'COIN' | 'GIFT' | 'LOSE_BADGE';
+  customImageUrl?: string;
+  bgColor?: string;
+}
+
 export interface EventProgressItem {
   campaignId: string;
   progressPct: number;
   spinDone: boolean;
+  spinCount: number;
+  bonusSpins: number;
+  dailyAdSpinCount: number;
+  remainingSpins: number;
+  canChargeAdSpin: boolean;
+  remainingAdChargesToday: number;
+  rouletteMode: 'PROBABILITY' | 'SEQUENCE';
+  rouletteSlots: RouletteSlotConfig[];
+  rouletteSequence: number[];
+  maxSpinsPerUser: number;
+  enableAdSpin: boolean;
+  adSpinsPerAdView: number;
+  maxAdSpinsPerDay: number;
   adViewsCount: number;
   inviteCount: number;
   claimedAt: string | null;
@@ -319,6 +345,11 @@ export async function getEventProgress(id: string): Promise<EventProgressItem | 
 
 export async function spinEventCampaign(id: string) {
   const res = await client.post(`/events/${id}/spin`, {}, { timeout: 6000 });
+  return res?.data || res;
+}
+
+export async function chargeAdSpinCampaign(id: string) {
+  const res = await client.post(`/events/${id}/ad-spin-charge`, {}, { timeout: 6000 });
   return res?.data || res;
 }
 

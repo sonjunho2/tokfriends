@@ -18,8 +18,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '../../context/AuthContext';
+import { RouletteWheelModal } from '../../components/RouletteWheelModal';
 import {
   adStepEventCampaign,
+  chargeAdSpinCampaign,
   claimEventCampaign,
   getActiveEvents,
   getEndedEvents,
@@ -126,9 +128,6 @@ export default function EventsScreen({ navigation }: any) {
 
   // Pure roulette modal
   const [spinModalEvent, setSpinModalEvent] = useState<EventCampaignItem | null>(null);
-  const [spinning, setSpinning] = useState(false);
-  const [spinResultText, setSpinResultText] = useState<string | null>(null);
-  const spinAnim = useRef(new Animated.Value(0)).current;
 
   // Raffle / reward status
   const [rewardStatus, setRewardStatus] = useState<any>(null);
@@ -185,44 +184,40 @@ export default function EventsScreen({ navigation }: any) {
   }, [countdownSec]);
 
   const handleOpenSpinModal = (ev: EventCampaignItem) => {
-    setSpinResultText(null);
-    spinAnim.setValue(0);
     setSpinModalEvent(ev);
   };
 
   const handleRunPureSpin = async () => {
-    if (!spinModalEvent || spinning) return;
-    setSpinning(true);
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-
-    spinAnim.setValue(0);
-    Animated.timing(spinAnim, {
-      toValue: 1,
-      duration: 1050,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-
+    if (!spinModalEvent) return null;
     try {
       const res = await spinEventCampaign(spinModalEvent.id);
-      setTimeout(() => {
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        const added = Number(res?.addedPercent ?? 50);
-        setSpinResultText(res?.alreadyDone ? res.message : `+${added}% 게이지 획득!`);
-        if (res?.progress) {
-          setProgressMap((prev) => ({ ...prev, [spinModalEvent.id]: res.progress }));
-        }
-        setSpinning(false);
-      }, 1100);
+      if (res?.progress) {
+        setProgressMap((prev) => ({ ...prev, [spinModalEvent.id]: res.progress }));
+      }
+      return res;
     } catch (err: any) {
-      setSpinning(false);
       Alert.alert('스핀 안내', err?.response?.data?.message || '룰렛 스핀을 진행할 수 없습니다.');
+      throw err;
+    }
+  };
+
+  const handleChargeAdSpin = async () => {
+    if (!spinModalEvent) return null;
+    try {
+      const res = await chargeAdSpinCampaign(spinModalEvent.id);
+      if (res?.progress) {
+        setProgressMap((prev) => ({ ...prev, [spinModalEvent.id]: res.progress }));
+      }
+      Alert.alert('스핀 충전 완료', res?.message || '스핀 기회가 충전되었습니다.');
+      return res;
+    } catch (err: any) {
+      Alert.alert('충전 안내', err?.response?.data?.message || '광고 스핀 충전을 진행할 수 없습니다.');
+      throw err;
     }
   };
 
   const handleCloseSpinModal = async () => {
     setSpinModalEvent(null);
-    setSpinResultText(null);
     await loadAll();
   };
 
@@ -279,11 +274,6 @@ export default function EventsScreen({ navigation }: any) {
       setOpeningCapsule(false);
     }
   };
-
-  const spinInterpolate = spinAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '1440deg'],
-  });
 
   const displayList = tab === 'ACTIVE' ? activeList : endedList;
 
@@ -393,12 +383,24 @@ export default function EventsScreen({ navigation }: any) {
                               </View>
                             </View>
                             <TouchableOpacity
-                              disabled={Boolean(prog?.spinDone)}
+                              disabled={(prog?.remainingSpins ?? 1) <= 0 && !prog?.canChargeAdSpin}
                               onPress={() => handleOpenSpinModal(ev)}
-                              style={[styles.stepBtn, prog?.spinDone && styles.stepBtnDone]}
+                              style={[
+                                styles.stepBtn,
+                                (prog?.remainingSpins ?? 1) <= 0 && !prog?.canChargeAdSpin && styles.stepBtnDone,
+                              ]}
                             >
-                              <Text style={[styles.stepBtnText, prog?.spinDone && styles.stepBtnTextDone]}>
-                                {prog?.spinDone ? '완료됨' : '룰렛 돌리기'}
+                              <Text
+                                style={[
+                                  styles.stepBtnText,
+                                  (prog?.remainingSpins ?? 1) <= 0 && !prog?.canChargeAdSpin && styles.stepBtnTextDone,
+                                ]}
+                              >
+                                {(prog?.remainingSpins ?? 1) > 0
+                                  ? `룰렛 돌리기 (${prog?.remainingSpins ?? 1}회)`
+                                  : prog?.canChargeAdSpin
+                                  ? '광고로 스핀 충전'
+                                  : '완료됨'}
                               </Text>
                             </TouchableOpacity>
                           </View>
@@ -534,42 +536,14 @@ export default function EventsScreen({ navigation }: any) {
         </ScrollView>
       )}
 
-      {/* Pure Roulette Spin Modal */}
-      <Modal
-        visible={Boolean(spinModalEvent)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => void handleCloseSpinModal()}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>{spinModalEvent?.title || '행운 룰렛'}</Text>
-
-            <Animated.View style={[styles.wheelCircle, { transform: [{ rotate: spinInterpolate }] }]}>
-              <Ionicons name="disc-outline" size={28} color="#FF3B6B" />
-              <Text style={styles.wheelAmount}>+{Number(spinModalEvent?.configJson?.spinPercent ?? 50)}%</Text>
-              <Text style={styles.wheelUnit}>게이지 부스트</Text>
-            </Animated.View>
-
-            {spinResultText ? (
-              <View style={styles.resultBox}>
-                <Text style={styles.resultText}>{spinResultText}</Text>
-                <TouchableOpacity style={styles.confirmBtn} onPress={() => void handleCloseSpinModal()}>
-                  <Text style={styles.primaryBtnText}>확인</Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <TouchableOpacity
-                style={styles.primaryBtn}
-                disabled={spinning}
-                onPress={() => void handleRunPureSpin()}
-              >
-                <Text style={styles.primaryBtnText}>{spinning ? '룰렛 회전 중...' : '룰렛 돌리기'}</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        </View>
-      </Modal>
+      {/* Multi-Sector Roulette Wheel Modal */}
+      <RouletteWheelModal
+        event={spinModalEvent}
+        progress={spinModalEvent ? progressMap[spinModalEvent.id] ?? null : null}
+        onClose={() => void handleCloseSpinModal()}
+        onSpin={handleRunPureSpin}
+        onChargeAdSpin={handleChargeAdSpin}
+      />
     </SafeAreaView>
   );
 }

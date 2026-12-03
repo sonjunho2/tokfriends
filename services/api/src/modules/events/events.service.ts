@@ -2,6 +2,19 @@ import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleIni
 import { PrismaService } from 'nestjs-prisma';
 import { HoneyWalletService } from '../honey-wallet/honey-wallet.service';
 
+export interface RouletteSlotConfig {
+  index: number;
+  label: string;
+  slotType: 'REWARD' | 'LOSE';
+  valuePercent: number;
+  valuePoint: number;
+  probability: number;
+  dailyWinLimit?: number | null;
+  iconType: 'NONE' | 'COIN' | 'GIFT' | 'LOSE_BADGE';
+  customImageUrl: string;
+  bgColor: string;
+}
+
 export type EventEngineType =
   | 'WELCOME_SPIN'
   | 'PARTY_GROUP_BUY'
@@ -222,7 +235,7 @@ export class EventsService implements OnModuleInit {
         const inviteCount = Math.max(Number(existing?.inviteCount ?? 0) + 1, actualInvites);
         const progressPct = this.computeProgressPct(
           cfg,
-          Boolean(existing?.spinDone),
+          Number(existing?.spinPct ?? 0) || Boolean(existing?.spinDone),
           Number(existing?.adViewsCount ?? 0),
           inviteCount,
         );
@@ -337,6 +350,18 @@ export class EventsService implements OnModuleInit {
     });
   }
 
+  private buildDefaultRouletteSlots(spinPercent: number): RouletteSlotConfig[] {
+    const pct = Math.max(10, Math.min(100, spinPercent || 50));
+    return [
+      { index: 0, label: `+${pct}% 게이지`, slotType: 'REWARD' as const, valuePercent: pct, valuePoint: 0, probability: 20, dailyWinLimit: null, iconType: 'GIFT' as const, customImageUrl: '', bgColor: '#FF3B6B' },
+      { index: 1, label: '다음 기회에', slotType: 'LOSE' as const, valuePercent: 0, valuePoint: 0, probability: 25, dailyWinLimit: null, iconType: 'LOSE_BADGE' as const, customImageUrl: '', bgColor: '#F1F5F9' },
+      { index: 2, label: '100 꿀떡', slotType: 'REWARD' as const, valuePercent: 15, valuePoint: 100, probability: 15, dailyWinLimit: 100, iconType: 'COIN' as const, customImageUrl: '', bgColor: '#FFF0F5' },
+      { index: 3, label: '+20% 게이지', slotType: 'REWARD' as const, valuePercent: 20, valuePoint: 0, probability: 20, dailyWinLimit: null, iconType: 'GIFT' as const, customImageUrl: '', bgColor: '#FFFFFF' },
+      { index: 4, label: '꽝', slotType: 'LOSE' as const, valuePercent: 0, valuePoint: 0, probability: 15, dailyWinLimit: null, iconType: 'LOSE_BADGE' as const, customImageUrl: '', bgColor: '#F8FAFC' },
+      { index: 5, label: '300 꿀떡', slotType: 'REWARD' as const, valuePercent: 30, valuePoint: 300, probability: 5, dailyWinLimit: 30, iconType: 'COIN' as const, customImageUrl: '', bgColor: '#FFE4E6' },
+    ];
+  }
+
   private parseCampaignConfig(campaign: any) {
     const raw = (campaign?.configJson && typeof campaign.configJson === 'object' ? campaign.configJson : {}) as Record<string, any>;
     const enableSpin = raw.enableSpin !== false;
@@ -353,6 +378,30 @@ export class EventsService implements OnModuleInit {
     const productId = String(raw.productId ?? raw.linkedProductId ?? '').trim();
     const productName = String(raw.productName ?? raw.prizeName ?? '').trim();
     const productImageUrl = String(raw.productImageUrl ?? '').trim();
+
+    const rouletteMode: 'PROBABILITY' | 'SEQUENCE' = raw.rouletteMode === 'SEQUENCE' ? 'SEQUENCE' : 'PROBABILITY';
+    const rawSlots: RouletteSlotConfig[] = Array.isArray(raw.rouletteSlots) && raw.rouletteSlots.length >= 4
+      ? raw.rouletteSlots.map((s: any, idx: number) => ({
+          index: Number(s.index ?? idx),
+          label: String(s.label || `칸 ${idx + 1}`),
+          slotType: (s.slotType === 'LOSE' ? 'LOSE' : 'REWARD') as 'REWARD' | 'LOSE',
+          valuePercent: Math.max(0, Number(s.valuePercent ?? 0)),
+          valuePoint: Math.max(0, Number(s.valuePoint ?? 0)),
+          probability: Math.max(0, Number(s.probability ?? 0)),
+          dailyWinLimit: s.dailyWinLimit ? Number(s.dailyWinLimit) : null,
+          iconType: (['NONE', 'COIN', 'GIFT', 'LOSE_BADGE'].includes(s.iconType) ? s.iconType : 'NONE') as 'NONE' | 'COIN' | 'GIFT' | 'LOSE_BADGE',
+          customImageUrl: String(s.customImageUrl ?? ''),
+          bgColor: String(s.bgColor || (idx % 2 === 0 ? '#FFF0F5' : '#FFFFFF')),
+        }))
+      : this.buildDefaultRouletteSlots(spinPercent);
+    const rouletteSequence = Array.isArray(raw.rouletteSequence)
+      ? raw.rouletteSequence.map((v: any) => Math.max(0, Math.min(rawSlots.length - 1, Number(v || 0))))
+      : [0, 2, 3];
+    const maxSpinsPerUser = Math.max(0, Math.min(5, Number(raw.maxSpinsPerUser ?? 1)));
+    const enableAdSpin = Boolean(raw.enableAdSpin);
+    const adSpinsPerAdView = Math.max(1, Math.min(5, Number(raw.adSpinsPerAdView ?? 1)));
+    const maxAdSpinsPerDay = Math.max(1, Math.min(20, Number(raw.maxAdSpinsPerDay ?? 3)));
+
     return {
       enableSpin,
       spinPercent,
@@ -368,17 +417,26 @@ export class EventsService implements OnModuleInit {
       productId,
       productName,
       productImageUrl,
+      rouletteMode,
+      rouletteSlots: rawSlots,
+      rouletteSequence,
+      maxSpinsPerUser,
+      enableAdSpin,
+      adSpinsPerAdView,
+      maxAdSpinsPerDay,
     };
   }
 
   private computeProgressPct(
     cfg: ReturnType<EventsService['parseCampaignConfig']>,
-    spinDone: boolean,
+    spinPctOrDone: number | boolean,
     adViewsCount: number,
     inviteCount: number,
   ) {
     let pct = 0;
-    if (cfg.enableSpin && spinDone) pct += cfg.spinPercent;
+    if (cfg.enableSpin) {
+      pct += typeof spinPctOrDone === 'number' ? spinPctOrDone : spinPctOrDone ? cfg.spinPercent : 0;
+    }
     if (cfg.enableAdMission && cfg.requiredAds > 0) {
       pct += Math.min(adViewsCount, cfg.requiredAds) * cfg.adPercentPerView;
     }
@@ -398,6 +456,12 @@ export class EventsService implements OnModuleInit {
         campaignId,
         progressPct: 0,
         spinDone: false,
+        spinCount: 0,
+        bonusSpins: 0,
+        dailyAdSpinCount: 0,
+        remainingSpins: cfg.maxSpinsPerUser,
+        canChargeAdSpin: cfg.enableAdSpin,
+        remainingAdChargesToday: cfg.enableAdSpin ? cfg.maxAdSpinsPerDay : 0,
         adViewsCount: 0,
         inviteCount: 0,
         claimedAt: null,
@@ -416,22 +480,95 @@ export class EventsService implements OnModuleInit {
       }),
     ]);
 
-    const spinDone = Boolean(row?.spinDone);
+    const todayStr = this.honeyWallet.getKstDateString();
+    const spinCount = Number(row?.spinCount ?? (row?.spinDone ? 1 : 0));
+    const bonusSpins = Number(row?.bonusSpins ?? 0);
+    const effectiveDailyAdSpinCount = row?.lastAdSpinDate === todayStr ? Number(row?.dailyAdSpinCount ?? 0) : 0;
+    const remainingSpins = Math.max(0, cfg.maxSpinsPerUser + bonusSpins - spinCount);
+    const remainingAdChargesToday = cfg.enableAdSpin ? Math.max(0, cfg.maxAdSpinsPerDay - effectiveDailyAdSpinCount) : 0;
+    const canChargeAdSpin = cfg.enableAdSpin && remainingAdChargesToday > 0;
+
+    const spinDone = Boolean(row?.spinDone) || spinCount > 0;
+    const effectiveSpinPct = Number(row?.spinPct ?? 0) || (row?.spinDone ? cfg.spinPercent : 0);
     const adViewsCount = Number(row?.adViewsCount ?? 0);
     const inviteCount = Math.max(Number(row?.inviteCount ?? 0), actualInvites);
-    const progressPct = this.computeProgressPct(cfg, spinDone, adViewsCount, inviteCount);
+    const progressPct = this.computeProgressPct(cfg, effectiveSpinPct, adViewsCount, inviteCount);
     const claimedAt = row?.claimedAt ?? null;
 
     return {
       campaignId,
       progressPct,
       spinDone,
+      spinCount,
+      bonusSpins,
+      dailyAdSpinCount: effectiveDailyAdSpinCount,
+      remainingSpins,
+      canChargeAdSpin,
+      remainingAdChargesToday,
       adViewsCount,
       inviteCount,
       claimedAt,
       rewardedText: row?.rewardedText ?? null,
       canClaim: progressPct >= 100 && !claimedAt,
       ...cfg,
+    };
+  }
+
+  async chargeAdSpin(campaignId: string, userId: string) {
+    const campaign = await this.prisma.eventCampaign.findUnique({ where: { id: campaignId } });
+    if (!campaign) throw new NotFoundException('이벤트 캠페인을 찾을 수 없습니다.');
+    const cfg = this.parseCampaignConfig(campaign);
+    if (!cfg.enableAdSpin) {
+      throw new BadRequestException('이 이벤트는 광고 시청 스핀 충전이 비활성화되어 있습니다.');
+    }
+
+    const todayStr = this.honeyWallet.getKstDateString();
+    const existing = await this.prisma.eventCampaignProgress.findUnique({
+      where: { campaignId_userId: { campaignId, userId } },
+    });
+
+    const currentDaily = existing?.lastAdSpinDate === todayStr ? Number(existing?.dailyAdSpinCount ?? 0) : 0;
+    if (currentDaily >= cfg.maxAdSpinsPerDay) {
+      throw new BadRequestException(`오늘의 광고 스핀 충전 한도(${cfg.maxAdSpinsPerDay}회)를 모두 사용했습니다.`);
+    }
+
+    const nextBonusSpins = Number(existing?.bonusSpins ?? 0) + cfg.adSpinsPerAdView;
+    const nextDaily = currentDaily + 1;
+
+    await this.prisma.eventCampaignProgress.upsert({
+      where: { campaignId_userId: { campaignId, userId } },
+      update: {
+        bonusSpins: nextBonusSpins,
+        dailyAdSpinCount: nextDaily,
+        lastAdSpinDate: todayStr,
+      },
+      create: {
+        campaignId,
+        userId,
+        bonusSpins: nextBonusSpins,
+        dailyAdSpinCount: nextDaily,
+        lastAdSpinDate: todayStr,
+      },
+    });
+
+    await this.prisma.rewardEventLog
+      .create({
+        data: {
+          userId,
+          eventType: `EVENT_AD_SPIN:${campaignId}`,
+          eventDate: todayStr,
+          pointsAwarded: 0,
+          metadata: { campaignId, chargedSpins: cfg.adSpinsPerAdView },
+        },
+      })
+      .catch(() => null);
+
+    const progress = await this.getCampaignProgress(campaignId, userId);
+    return {
+      ok: true,
+      chargedSpins: cfg.adSpinsPerAdView,
+      message: `광고 시청 완료! 스핀 +${cfg.adSpinsPerAdView}회 충전되었습니다.`,
+      progress,
     };
   }
 
@@ -443,47 +580,132 @@ export class EventsService implements OnModuleInit {
       throw new BadRequestException('이 이벤트는 룰렛 스핀 단계가 비활성화되어 있습니다.');
     }
 
+    const currentProg = await this.getCampaignProgress(campaignId, userId);
+    if (currentProg.remainingSpins <= 0) {
+      throw new BadRequestException('남은 룰렛 스핀 기회가 없습니다.');
+    }
+
+    const todayStr = this.honeyWallet.getKstDateString();
+    const spinCount = currentProg.spinCount;
+    const slots = cfg.rouletteSlots;
+
+    let wonSlotIndex = 0;
+    if (cfg.rouletteMode === 'SEQUENCE') {
+      const seqIdx = cfg.rouletteSequence[spinCount] ?? cfg.rouletteSequence[cfg.rouletteSequence.length - 1] ?? 0;
+      wonSlotIndex = Math.max(0, Math.min(slots.length - 1, Number(seqIdx)));
+    } else {
+      const eligible: RouletteSlotConfig[] = [];
+      for (const s of slots) {
+        if (s.dailyWinLimit && s.dailyWinLimit > 0) {
+          const winsToday = await this.prisma.rewardEventLog.count({
+            where: { eventType: `EVENT_ROULETTE_WIN:${campaignId}:${s.index}`, eventDate: todayStr },
+          });
+          if (winsToday >= s.dailyWinLimit) continue;
+        }
+        eligible.push(s);
+      }
+      const pool = eligible.length > 0 ? eligible : slots;
+      const totalProb = pool.reduce((acc, s) => acc + Math.max(0, s.probability), 0);
+      if (totalProb <= 0) {
+        wonSlotIndex = pool[Math.floor(Math.random() * pool.length)].index;
+      } else {
+        let roll = Math.random() * totalProb;
+        wonSlotIndex = pool[pool.length - 1].index;
+        for (const s of pool) {
+          roll -= Math.max(0, s.probability);
+          if (roll <= 0) {
+            wonSlotIndex = s.index;
+            break;
+          }
+        }
+      }
+    }
+
+    const wonSlot = slots.find((s) => s.index === wonSlotIndex) || slots[0];
+    const isLose = wonSlot.slotType === 'LOSE';
+    const gainedPercent = isLose ? 0 : Math.max(0, Number(wonSlot.valuePercent ?? 0));
+    const gainedPoint = isLose ? 0 : Math.max(0, Number(wonSlot.valuePoint ?? 0));
+
     const existing = await this.prisma.eventCampaignProgress.findUnique({
       where: { campaignId_userId: { campaignId, userId } },
     });
-    if (existing?.spinDone) {
-      const progress = await this.getCampaignProgress(campaignId, userId);
-      return {
-        ok: true,
-        alreadyDone: true,
-        addedPercent: 0,
-        message: '이미 룰렛 스핀을 완료했습니다.',
-        progress,
-      };
-    }
-
+    const nextSpinCount = spinCount + 1;
+    const prevSpinPct = Number(existing?.spinPct ?? 0);
+    const nextSpinPct = Math.min(100, prevSpinPct + gainedPercent);
     const actualInvites = await this.prisma.user.count({
       where: { referredByUserId: userId, ciVerifiedAt: { not: null } },
     });
     const adViewsCount = Number(existing?.adViewsCount ?? 0);
     const inviteCount = Math.max(Number(existing?.inviteCount ?? 0), actualInvites);
-    const progressPct = this.computeProgressPct(cfg, true, adViewsCount, inviteCount);
+    const progressPct = this.computeProgressPct(cfg, nextSpinPct, adViewsCount, inviteCount);
 
     await this.prisma.eventCampaignProgress.upsert({
       where: { campaignId_userId: { campaignId, userId } },
-      update: { spinDone: true, spinPct: cfg.spinPercent, inviteCount, progressPct },
+      update: {
+        spinDone: true,
+        spinCount: nextSpinCount,
+        spinPct: nextSpinPct,
+        inviteCount,
+        progressPct,
+      },
       create: {
         campaignId,
         userId,
         spinDone: true,
-        spinPct: cfg.spinPercent,
+        spinCount: nextSpinCount,
+        spinPct: nextSpinPct,
         adViewsCount: 0,
         inviteCount,
         progressPct,
       },
     });
 
+    if (gainedPoint > 0) {
+      await this.honeyWallet.awardFreeHoney({
+        userId,
+        amount: gainedPoint,
+        source: 'EVENT_ROULETTE',
+        kind: 'EVENT_ROULETTE_REWARD',
+        referenceId: campaignId,
+        idempotencyKey: `event-spin:${campaignId}:${userId}:${nextSpinCount}`,
+        memo: `${campaign.title} 룰렛 당첨 (${wonSlot.label})`,
+      });
+    }
+
+    await this.prisma.rewardEventLog
+      .create({
+        data: {
+          userId,
+          eventType: `EVENT_ROULETTE_WIN:${campaignId}:${wonSlot.index}`,
+          eventDate: todayStr,
+          pointsAwarded: gainedPoint,
+          metadata: { campaignId, slotIndex: wonSlot.index, label: wonSlot.label, isLose },
+        },
+      })
+      .catch(() => null);
+
     const progress = await this.getCampaignProgress(campaignId, userId);
+    const msg = isLose
+      ? '아쉽지만 꽝입니다! 광고 시청이나 친구 초대로 다시 도전해보세요.'
+      : gainedPoint > 0 && gainedPercent > 0
+      ? `${wonSlot.label} 당첨! +${gainedPercent}% 게이지 & +${gainedPoint} 무료 꿀떡 지급!`
+      : gainedPoint > 0
+      ? `${wonSlot.label} 당첨! +${gainedPoint} 무료 꿀떡이 지급되었습니다!`
+      : `${wonSlot.label} 당첨! +${gainedPercent}% 게이지가 채워졌습니다!`;
+
     return {
       ok: true,
       alreadyDone: false,
-      addedPercent: cfg.spinPercent,
-      message: `+${cfg.spinPercent}% 게이지가 채워졌습니다!`,
+      wonSlotIndex: wonSlot.index,
+      wonSlot,
+      isLose,
+      gainedPercent,
+      gainedPoint,
+      addedPercent: gainedPercent,
+      remainingSpins: progress.remainingSpins,
+      canChargeAdSpin: progress.canChargeAdSpin,
+      remainingAdChargesToday: progress.remainingAdChargesToday,
+      message: msg,
       progress,
     };
   }
@@ -516,7 +738,12 @@ export class EventsService implements OnModuleInit {
       where: { referredByUserId: userId, ciVerifiedAt: { not: null } },
     });
     const inviteCount = Math.max(Number(existing?.inviteCount ?? 0), actualInvites);
-    const progressPct = this.computeProgressPct(cfg, Boolean(existing?.spinDone), nextAds, inviteCount);
+    const progressPct = this.computeProgressPct(
+      cfg,
+      Number(existing?.spinPct ?? 0) || Boolean(existing?.spinDone),
+      nextAds,
+      inviteCount,
+    );
 
     await this.prisma.eventCampaignProgress.upsert({
       where: { campaignId_userId: { campaignId, userId } },

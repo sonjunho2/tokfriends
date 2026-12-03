@@ -35,6 +35,13 @@ export class EventsController {
     return this.eventsService.executeSpin(id, userId);
   }
 
+  @Post('events/:id/ad-spin-charge')
+  async chargeAdSpin(@Param('id') id: string, @Req() req: any) {
+    const userId = req?.user?.id || req?.user?.sub;
+    if (!userId) throw new UnauthorizedException('로그인이 필요합니다.');
+    return this.eventsService.chargeAdSpin(id, userId);
+  }
+
   @Post('events/:id/ad-step')
   async adStepEvent(@Param('id') id: string, @Req() req: any) {
     const userId = req?.user?.id || req?.user?.sub;

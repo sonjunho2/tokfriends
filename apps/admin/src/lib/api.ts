@@ -4239,10 +4239,36 @@ export async function duplicateAdminEvent(
   return res.data?.item || res.data;
 }
 
+export interface RouletteSlotConfig {
+  index: number;
+  label: string;
+  slotType: 'REWARD' | 'LOSE';
+  valuePercent: number;
+  valuePoint: number;
+  probability: number;
+  dailyWinLimit?: number | null;
+  iconType?: 'NONE' | 'COIN' | 'GIFT' | 'LOSE_BADGE';
+  customImageUrl?: string;
+  bgColor?: string;
+}
+
 export interface EventProgressItem {
   campaignId: string;
   progressPct: number;
   spinDone: boolean;
+  spinCount: number;
+  bonusSpins: number;
+  dailyAdSpinCount: number;
+  remainingSpins: number;
+  canChargeAdSpin: boolean;
+  remainingAdChargesToday: number;
+  rouletteMode: 'PROBABILITY' | 'SEQUENCE';
+  rouletteSlots: RouletteSlotConfig[];
+  rouletteSequence: number[];
+  maxSpinsPerUser: number;
+  enableAdSpin: boolean;
+  adSpinsPerAdView: number;
+  maxAdSpinsPerDay: number;
   adViewsCount: number;
   inviteCount: number;
   claimedAt: string | null;
@@ -4271,6 +4297,11 @@ export async function getEventProgress(id: string): Promise<EventProgressItem> {
 
 export async function spinEventCampaign(id: string) {
   const res = await api.post(`/events/${id}/spin`);
+  return res.data;
+}
+
+export async function chargeAdSpinCampaign(id: string) {
+  const res = await api.post(`/events/${id}/ad-spin-charge`);
   return res.data;
 }
 

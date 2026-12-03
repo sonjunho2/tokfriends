@@ -1,7 +1,7 @@
 {
   "metadata": {
-    "generatedAt": "2026-12-03T06:24:33.483841Z",
-    "endpointCount": 123,
+    "generatedAt": "2026-12-03T06:56:11.589708Z",
+    "endpointCount": 124,
     "authentication": {
       "default": "bearer",
       "publicEndpoints": [
@@ -3802,6 +3802,22 @@
       "responses": {
         "201": {
           "description": "Spin result and updated progress"
+        }
+      }
+    },
+    {
+      "path": "/events/{id}/ad-spin-charge",
+      "method": "POST",
+      "summary": "보상형 광고 시청 후 룰렛 스핀 기회 충전",
+      "tags": [
+        "events"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "201": {
+          "description": "Charged bonus spins and updated progress"
         }
       }
     },

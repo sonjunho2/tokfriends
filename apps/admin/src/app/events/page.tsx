@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { BannerImageUploader } from '@/components/BannerImageUploader'
+import { RouletteConfigBuilder, createDefaultSlots } from '@/components/RouletteConfigBuilder'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -51,6 +52,7 @@ import {
   updateAdminEvent,
   type EventCampaignItem,
   type EventEngineType,
+  type RouletteSlotConfig,
 } from '@/lib/api'
 
 const ENGINE_LABELS: Record<EventEngineType, string> = {
@@ -112,6 +114,13 @@ export default function AdminEventsPage() {
   const [bonusMin, setBonusMin] = useState('5')
   const [bonusMax, setBonusMax] = useState('50')
   const [targetUrl, setTargetUrl] = useState('')
+  const [rouletteMode, setRouletteMode] = useState<'PROBABILITY' | 'SEQUENCE'>('PROBABILITY')
+  const [rouletteSlots, setRouletteSlots] = useState<RouletteSlotConfig[]>(() => createDefaultSlots(6, 50))
+  const [rouletteSequence, setRouletteSequence] = useState<number[]>([0, 2, 3])
+  const [maxSpinsPerUser, setMaxSpinsPerUser] = useState(1)
+  const [enableAdSpin, setEnableAdSpin] = useState(false)
+  const [adSpinsPerAdView, setAdSpinsPerAdView] = useState(1)
+  const [maxAdSpinsPerDay, setMaxAdSpinsPerDay] = useState(3)
 
   const loadEvents = useCallback(async () => {
     setLoading(true)
@@ -169,6 +178,13 @@ export default function AdminEventsPage() {
     setBonusMin('5')
     setBonusMax('50')
     setTargetUrl('')
+    setRouletteMode('PROBABILITY')
+    setRouletteSlots(createDefaultSlots(6, 50))
+    setRouletteSequence([0, 2, 3])
+    setMaxSpinsPerUser(1)
+    setEnableAdSpin(false)
+    setAdSpinsPerAdView(1)
+    setMaxAdSpinsPerDay(3)
     setDialogOpen(true)
   }
 
@@ -211,6 +227,17 @@ export default function AdminEventsPage() {
     setBonusMin(String(cfg.bonusMin ?? 5))
     setBonusMax(String(cfg.bonusMax ?? 50))
     setTargetUrl(String(cfg.targetUrl ?? ''))
+    setRouletteMode(cfg.rouletteMode === 'SEQUENCE' ? 'SEQUENCE' : 'PROBABILITY')
+    setRouletteSlots(
+      Array.isArray(cfg.rouletteSlots) && cfg.rouletteSlots.length >= 4
+        ? cfg.rouletteSlots
+        : createDefaultSlots(6, Number(cfg.spinPercent ?? 50)),
+    )
+    setRouletteSequence(Array.isArray(cfg.rouletteSequence) ? cfg.rouletteSequence : [0, 2, 3])
+    setMaxSpinsPerUser(Number(cfg.maxSpinsPerUser ?? 1))
+    setEnableAdSpin(Boolean(cfg.enableAdSpin))
+    setAdSpinsPerAdView(Number(cfg.adSpinsPerAdView ?? 1))
+    setMaxAdSpinsPerDay(Number(cfg.maxAdSpinsPerDay ?? 3))
     setDialogOpen(true)
   }
 
@@ -248,6 +275,13 @@ export default function AdminEventsPage() {
         enableInviteMission,
         requiredInvites: Number(requiredInvites || 0),
         invitePercentPerUser: Number(invitePercentPerUser || 0),
+        rouletteMode,
+        rouletteSlots,
+        rouletteSequence,
+        maxSpinsPerUser,
+        enableAdSpin,
+        adSpinsPerAdView,
+        maxAdSpinsPerDay,
       }
     }
     if (engineType === 'PARTY_GROUP_BUY') {
@@ -280,6 +314,17 @@ export default function AdminEventsPage() {
     if (!title.trim() || !subtitle.trim()) {
       toast({ title: '입력 오류', description: '이벤트명과 한 줄 요약을 입력해주세요.', variant: 'destructive' })
       return
+    }
+    if (engineType === 'WELCOME_SPIN' && enableSpin && rouletteMode === 'PROBABILITY') {
+      const probSum = rouletteSlots.reduce((acc, s) => acc + Number(s.probability || 0), 0)
+      if (probSum !== 100) {
+        toast({
+          title: '확률 합계 오류',
+          description: `전체 룰렛 칸의 당첨 확률 합계가 100%여야 합니다. (현재 ${probSum}%)`,
+          variant: 'destructive',
+        })
+        return
+      }
     }
     setSaving(true)
     try {
@@ -724,11 +769,29 @@ export default function AdminEventsPage() {
                       <Switch checked={enableSpin} onCheckedChange={setEnableSpin} />
                     </div>
                     {enableSpin && (
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="space-y-1">
-                          <Label className="text-[11px] text-slate-500">첫 스핀 충전 비율 (%)</Label>
-                          <Input type="number" value={spinPercent} onChange={(e) => setSpinPercent(e.target.value)} className="h-8 text-xs" />
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="space-y-1">
+                            <Label className="text-[11px] text-slate-500">기본 스핀 기준 비율 (%)</Label>
+                            <Input type="number" value={spinPercent} onChange={(e) => setSpinPercent(e.target.value)} className="h-8 text-xs" />
+                          </div>
                         </div>
+                        <RouletteConfigBuilder
+                          rouletteMode={rouletteMode}
+                          onChangeMode={setRouletteMode}
+                          rouletteSlots={rouletteSlots}
+                          onChangeSlots={setRouletteSlots}
+                          rouletteSequence={rouletteSequence}
+                          onChangeSequence={setRouletteSequence}
+                          maxSpinsPerUser={maxSpinsPerUser}
+                          onChangeMaxSpinsPerUser={setMaxSpinsPerUser}
+                          enableAdSpin={enableAdSpin}
+                          onChangeEnableAdSpin={setEnableAdSpin}
+                          adSpinsPerAdView={adSpinsPerAdView}
+                          onChangeAdSpinsPerAdView={setAdSpinsPerAdView}
+                          maxAdSpinsPerDay={maxAdSpinsPerDay}
+                          onChangeMaxAdSpinsPerDay={setMaxAdSpinsPerDay}
+                        />
                       </div>
                     )}
                   </div>

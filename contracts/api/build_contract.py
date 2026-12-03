@@ -1647,6 +1647,14 @@ endpoints = [
         "responses": {"201": {"description": "Spin result and updated progress"}},
     },
     {
+        "path": "/events/{id}/ad-spin-charge",
+        "method": "post",
+        "summary": "보상형 광고 시청 후 룰렛 스핀 기회 충전",
+        "tags": ["events"],
+        "public": False,
+        "responses": {"201": {"description": "Charged bonus spins and updated progress"}},
+    },
+    {
         "path": "/events/{id}/ad-step",
         "method": "post",
         "summary": "이벤트 캠페인 2단계 광고 시청 미션 적립",
