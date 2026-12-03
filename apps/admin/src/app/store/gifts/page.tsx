@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
+import { BannerImageUploader } from '@/components/BannerImageUploader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -967,76 +968,16 @@ export default function AdminGiftsPage() {
 
             {/* 썸네일 이미지 업로드 섹션 */}
             <div className="p-3 bg-muted/30 rounded-lg space-y-2 border">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-semibold flex items-center gap-1.5">
-                  <ImageIcon className="h-4 w-4 text-primary" />
-                  썸네일 / 아이콘 이미지
-                </Label>
-                <input
-                  type="file"
-                  ref={thumbnailInputRef}
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleThumbnailUpload}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-7 text-xs gap-1"
-                  onClick={() => thumbnailInputRef.current?.click()}
-                  disabled={uploadingThumbnail}
-                >
-                  {uploadingThumbnail ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <Upload className="h-3 w-3" />
-                  )}
-                  {uploadingThumbnail ? '업로드 중...' : '내 PC에서 이미지 파일 선택'}
-                </Button>
-              </div>
-
-              {/* 썸네일 미리보기 */}
-              {formThumbnailUrl && (
-                <div className="flex items-center gap-3 p-2 bg-background rounded border">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={formThumbnailUrl}
-                    alt="미리보기"
-                    className="h-12 w-12 rounded object-cover border"
-                  />
-                  <div className="min-w-0 flex-1 text-xs">
-                    <div className="font-medium truncate flex items-center gap-1 text-emerald-600">
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                      {thumbnailFileName || '선물 아이콘 등록됨'}
-                    </div>
-                    <div className="text-[11px] text-muted-foreground truncate">{formThumbnailUrl}</div>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-6 w-6 text-muted-foreground hover:text-destructive"
-                    onClick={() => {
-                      setFormThumbnailUrl('')
-                      setThumbnailFileName('')
-                    }}
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              )}
-
-              {/* URL 직접 입력 fallback */}
-              <div className="space-y-1">
-                <Input
-                  id="thumbnailUrl"
-                  value={formThumbnailUrl}
-                  onChange={(e) => setFormThumbnailUrl(e.target.value)}
-                  placeholder="이미지 URL 직접 입력 (https://.../thumbnail.png)"
-                  className="font-mono text-xs"
-                />
-              </div>
+              <Label className="text-xs font-semibold flex items-center gap-1.5">
+                <ImageIcon className="h-4 w-4 text-primary" />
+                썸네일 / 아이콘 이미지
+              </Label>
+              <BannerImageUploader
+                value={formThumbnailUrl}
+                onChange={setFormThumbnailUrl}
+                specPreset="SQUARE_CARD"
+                emptyTitle="선물 썸네일 이미지를 드래그하거나 클릭하여 업로드하세요"
+              />
             </div>
 
             {/* 3D MP4 영상 및 애니메이션 이펙트 설정 섹션 */}

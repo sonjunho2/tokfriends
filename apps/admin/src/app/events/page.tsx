@@ -434,6 +434,7 @@ export default function AdminEventsPage() {
                 <TableHead className="text-[11px] font-semibold text-slate-500">정렬</TableHead>
                 <TableHead className="text-[11px] font-semibold text-slate-500">이벤트명 / 요약</TableHead>
                 <TableHead className="text-[11px] font-semibold text-slate-500">엔진 유형</TableHead>
+                <TableHead className="text-[11px] font-semibold text-slate-500">참여 / 소진 현황</TableHead>
                 <TableHead className="text-[11px] font-semibold text-slate-500">운영 기간</TableHead>
                 <TableHead className="text-[11px] font-semibold text-slate-500 text-center">진행 (ON/OFF)</TableHead>
                 <TableHead className="text-[11px] font-semibold text-slate-500 text-center">홈 배너</TableHead>
@@ -452,6 +453,16 @@ export default function AdminEventsPage() {
                     <Badge variant="outline" className="text-[11px] font-semibold border-slate-200 bg-slate-50 text-slate-700">
                       {ENGINE_LABELS[item.engineType] || item.engineType}
                     </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge variant="outline" className="text-[11px] font-mono border-slate-200 bg-white text-slate-700">
+                        참여 {(item.participantCount ?? 0).toLocaleString()}명 · 완료 {(item.completedCount ?? 0).toLocaleString()}명
+                      </Badge>
+                      <Badge variant="outline" className="text-[11px] font-mono border-pink-200 bg-[#FFF0F5] text-[#FF3B6B]">
+                        소진 {(item.spentBudget ?? 0).toLocaleString()}
+                      </Badge>
+                    </div>
                   </TableCell>
                   <TableCell className="text-xs text-slate-600 font-mono">
                     <div className="flex items-center gap-1">
@@ -503,7 +514,7 @@ export default function AdminEventsPage() {
               ))}
               {items.length === 0 && !loading && (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-10 text-xs text-slate-400">
+                  <TableCell colSpan={8} className="text-center py-10 text-xs text-slate-400">
                     등록된 이벤트 캠페인이 없습니다.
                   </TableCell>
                 </TableRow>

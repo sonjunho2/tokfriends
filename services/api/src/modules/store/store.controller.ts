@@ -830,6 +830,8 @@ export class StoreController {
       },
     });
 
+    await this.eventsService.syncInviterEventProgress(inviter.id);
+
     await this.prisma.rewardEventLog.create({
       data: {
         userId,

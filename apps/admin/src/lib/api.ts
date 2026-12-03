@@ -4187,6 +4187,9 @@ export interface EventCampaignItem {
   startAt: string;
   endAt: string;
   monthlyBudgetLimit?: number | null;
+  participantCount?: number;
+  completedCount?: number;
+  spentBudget?: number;
   createdAt: string;
   updatedAt: string;
 }

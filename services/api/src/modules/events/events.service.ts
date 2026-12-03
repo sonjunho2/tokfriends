@@ -167,9 +167,83 @@ export class EventsService implements OnModuleInit {
   }
 
   async listAllAdmin() {
-    return this.prisma.eventCampaign.findMany({
-      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+    const [campaigns, progressRows] = await Promise.all([
+      this.prisma.eventCampaign.findMany({
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+      }),
+      this.prisma.eventCampaignProgress.findMany({
+        select: { campaignId: true, progressPct: true, claimedAt: true },
+      }),
+    ]);
+
+    const statsMap = new Map<string, { participantCount: number; completedCount: number }>();
+    for (const row of progressRows) {
+      const cur = statsMap.get(row.campaignId) ?? { participantCount: 0, completedCount: 0 };
+      cur.participantCount += 1;
+      if (row.claimedAt || row.progressPct >= 100) {
+        cur.completedCount += 1;
+      }
+      statsMap.set(row.campaignId, cur);
+    }
+
+    return campaigns.map((c) => {
+      const st = statsMap.get(c.id) ?? { participantCount: 0, completedCount: 0 };
+      const cfg = this.parseCampaignConfig(c);
+      const unitValue = cfg.rewardType === 'POINT' ? cfg.rewardHoney : Number((c.configJson as any)?.dealPriceKrw ?? 0);
+      const spentBudget = st.completedCount * unitValue;
+      return {
+        ...c,
+        participantCount: st.participantCount,
+        completedCount: st.completedCount,
+        spentBudget,
+      };
     });
+  }
+
+  async syncInviterEventProgress(inviterId: string) {
+    try {
+      const now = new Date();
+      const [activeCampaigns, actualInvites] = await Promise.all([
+        this.prisma.eventCampaign.findMany({
+          where: { isActive: true, startAt: { lte: now }, endAt: { gte: now } },
+        }),
+        this.prisma.user.count({
+          where: { referredByUserId: inviterId, ciVerifiedAt: { not: null } },
+        }),
+      ]);
+
+      for (const campaign of activeCampaigns) {
+        const cfg = this.parseCampaignConfig(campaign);
+        if (!cfg.enableInviteMission) continue;
+
+        const existing = await this.prisma.eventCampaignProgress.findUnique({
+          where: { campaignId_userId: { campaignId: campaign.id, userId: inviterId } },
+        });
+        const inviteCount = Math.max(Number(existing?.inviteCount ?? 0) + 1, actualInvites);
+        const progressPct = this.computeProgressPct(
+          cfg,
+          Boolean(existing?.spinDone),
+          Number(existing?.adViewsCount ?? 0),
+          inviteCount,
+        );
+
+        await this.prisma.eventCampaignProgress.upsert({
+          where: { campaignId_userId: { campaignId: campaign.id, userId: inviterId } },
+          update: { inviteCount, progressPct },
+          create: {
+            campaignId: campaign.id,
+            userId: inviterId,
+            spinDone: false,
+            spinPct: 0,
+            adViewsCount: 0,
+            inviteCount,
+            progressPct,
+          },
+        });
+      }
+    } catch (err: any) {
+      this.logger.warn(`syncInviterEventProgress notice: ${err?.message || err}`);
+    }
   }
 
   async create(dto: UpsertEventCampaignDto) {

@@ -11,6 +11,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { Public } from '../auth/public.decorator';
 import type { Request, Response } from 'express';
 import * as fs from 'fs';
@@ -20,10 +21,34 @@ import * as path from 'path';
 export class MediaController {
   private readonly logger = new Logger(MediaController.name);
   private readonly uploadDir = path.join(process.cwd(), 'data', 'uploads');
+  private readonly s3Client: S3Client | null;
+  private readonly s3Bucket: string;
+  private readonly s3PublicUrl: string;
 
   constructor() {
     if (!fs.existsSync(this.uploadDir)) {
       fs.mkdirSync(this.uploadDir, { recursive: true });
+    }
+
+    const bucket = (process.env.S3_BUCKET || process.env.R2_BUCKET || '').trim();
+    const accessKeyId = (process.env.S3_ACCESS_KEY_ID || process.env.R2_ACCESS_KEY_ID || '').trim();
+    const secretAccessKey = (process.env.S3_SECRET_ACCESS_KEY || process.env.R2_SECRET_ACCESS_KEY || '').trim();
+    const endpoint = (process.env.S3_ENDPOINT || process.env.R2_ENDPOINT || '').trim();
+    const region = (process.env.S3_REGION || 'auto').trim();
+
+    this.s3Bucket = bucket;
+    this.s3PublicUrl = (process.env.S3_PUBLIC_URL || process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+
+    if (bucket && accessKeyId && secretAccessKey) {
+      this.s3Client = new S3Client({
+        region,
+        ...(endpoint ? { endpoint } : {}),
+        credentials: { accessKeyId, secretAccessKey },
+        forcePathStyle: Boolean(endpoint),
+      });
+      this.logger.log(`Cloud object storage enabled (bucket=${bucket})`);
+    } else {
+      this.s3Client = null;
     }
   }
 
@@ -56,6 +81,35 @@ export class MediaController {
         }
         filename = `media_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`;
       }
+
+      // 1) S3-compatible Cloud Object Storage (AWS S3 / Cloudflare R2) 우선 업로드
+      if (this.s3Client && this.s3Bucket) {
+        try {
+          const objectKey = `uploads/${filename}`;
+          await this.s3Client.send(
+            new PutObjectCommand({
+              Bucket: this.s3Bucket,
+              Key: objectKey,
+              Body: file.buffer,
+              ContentType: file.mimetype || 'image/jpeg',
+              CacheControl: 'public, max-age=31536000, immutable',
+            }),
+          );
+          const cloudUrl = this.s3PublicUrl
+            ? `${this.s3PublicUrl}/${objectKey}`
+            : `https://${this.s3Bucket}.s3.amazonaws.com/${objectKey}`;
+          this.logger.log(`Uploaded media to S3/R2: ${objectKey}`);
+          return {
+            ok: true,
+            url: cloudUrl,
+            data: { url: cloudUrl, filename, storage: 's3' },
+          };
+        } catch (err: any) {
+          this.logger.warn(`S3 upload failed, falling back to local storage: ${err?.message || err}`);
+        }
+      }
+
+      // 2) Fallback: Local disk storage
       fs.writeFileSync(path.join(this.uploadDir, filename), file.buffer);
       this.logger.log(`Uploaded media file saved: ${filename} (${file.size || file.buffer.length} bytes)`);
     } else if (body?.url || body?.uri || body?.imageUrl) {
@@ -78,6 +132,7 @@ export class MediaController {
       data: {
         url: fileUrl,
         filename,
+        storage: 'local',
       },
     };
   }
