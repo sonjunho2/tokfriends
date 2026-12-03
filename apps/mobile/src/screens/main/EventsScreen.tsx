@@ -368,129 +368,141 @@ export default function EventsScreen({ navigation }: any) {
                             : `보상 수령까지 ${100 - pct}% 남았습니다.`}
                         </Text>
 
-                        {/* Step 1: Spin */}
-                        {(prog?.enableSpin ?? cfg.enableSpin !== false) && (
-                          <View style={styles.stepRow}>
-                            <View style={styles.stepLeft}>
-                              <Ionicons
-                                name={prog?.spinDone ? 'checkmark-circle' : 'disc-outline'}
-                                size={18}
-                                color={prog?.spinDone ? '#10B981' : '#FF3B6B'}
-                              />
-                              <View>
-                                <Text style={styles.stepTitle}>STEP 1. 룰렛 돌리기</Text>
-                                <Text style={styles.stepSub}>+{prog?.spinPercent ?? cfg.spinPercent ?? 50}% 게이지</Text>
-                              </View>
-                            </View>
-                            <TouchableOpacity
-                              disabled={(prog?.remainingSpins ?? 1) <= 0 && !prog?.canChargeAdSpin}
-                              onPress={() => handleOpenSpinModal(ev)}
-                              style={[
-                                styles.stepBtn,
-                                (prog?.remainingSpins ?? 1) <= 0 && !prog?.canChargeAdSpin && styles.stepBtnDone,
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.stepBtnText,
-                                  (prog?.remainingSpins ?? 1) <= 0 && !prog?.canChargeAdSpin && styles.stepBtnTextDone,
-                                ]}
+                        {(() => {
+                          const hasSpin = prog?.enableSpin ?? cfg.enableSpin !== false;
+                          const hasAd = prog?.enableAdMission ?? cfg.enableAdMission === true;
+                          const hasInvite = prog?.enableInviteMission ?? cfg.enableInviteMission === true;
+                          const stepOrder: Array<'SPIN' | 'AD' | 'INVITE'> = [];
+                          if (hasSpin) stepOrder.push('SPIN');
+                          if (hasAd) stepOrder.push('AD');
+                          if (hasInvite) stepOrder.push('INVITE');
+                          const stepNum = (key: 'SPIN' | 'AD' | 'INVITE') => stepOrder.indexOf(key) + 1;
+                          const finalStepNum = stepOrder.length + 1;
+
+                          return (
+                            <>
+                              {hasSpin && (
+                                <View style={styles.stepRow}>
+                                  <View style={styles.stepLeft}>
+                                    <Ionicons
+                                      name={prog?.spinDone ? 'checkmark-circle' : 'disc-outline'}
+                                      size={18}
+                                      color={prog?.spinDone ? '#10B981' : '#FF3B6B'}
+                                    />
+                                    <View>
+                                      <Text style={styles.stepTitle}>STEP {stepNum('SPIN')}. 룰렛 돌리기</Text>
+                                      <Text style={styles.stepSub}>남은 기회 {prog?.remainingSpins ?? 1}회</Text>
+                                    </View>
+                                  </View>
+                                  <TouchableOpacity
+                                    disabled={(prog?.remainingSpins ?? 1) <= 0 && !prog?.canChargeAdSpin}
+                                    onPress={() => handleOpenSpinModal(ev)}
+                                    style={[
+                                      styles.stepBtn,
+                                      (prog?.remainingSpins ?? 1) <= 0 && !prog?.canChargeAdSpin && styles.stepBtnDone,
+                                    ]}
+                                  >
+                                    <Text
+                                      style={[
+                                        styles.stepBtnText,
+                                        (prog?.remainingSpins ?? 1) <= 0 && !prog?.canChargeAdSpin && styles.stepBtnTextDone,
+                                      ]}
+                                    >
+                                      {(prog?.remainingSpins ?? 1) > 0
+                                        ? `룰렛 돌리기 (${prog?.remainingSpins ?? 1}회)`
+                                        : prog?.canChargeAdSpin
+                                        ? '광고로 스핀 충전'
+                                        : '완료됨'}
+                                    </Text>
+                                  </TouchableOpacity>
+                                </View>
+                              )}
+
+                              {hasAd && (
+                                <View style={styles.stepRow}>
+                                  <View style={styles.stepLeft}>
+                                    <Ionicons
+                                      name={
+                                        (prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2)
+                                          ? 'checkmark-circle'
+                                          : 'play-circle-outline'
+                                      }
+                                      size={18}
+                                      color={
+                                        (prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2)
+                                          ? '#10B981'
+                                          : '#FF3B6B'
+                                      }
+                                    />
+                                    <View>
+                                      <Text style={styles.stepTitle}>
+                                        STEP {stepNum('AD')}. 광고 {prog?.requiredAds ?? cfg.requiredAds ?? 2}회 보기 ({prog?.adViewsCount ?? 0}/
+                                        {prog?.requiredAds ?? cfg.requiredAds ?? 2})
+                                      </Text>
+                                      <Text style={styles.stepSub}>회당 +{prog?.adPercentPerView ?? cfg.adPercentPerView ?? 15}%</Text>
+                                    </View>
+                                  </View>
+                                  <TouchableOpacity
+                                    disabled={
+                                      busyId === ev.id ||
+                                      (prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2)
+                                    }
+                                    onPress={() => void handleAdStep(ev)}
+                                    style={[
+                                      styles.stepBtnOutline,
+                                      (prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2) && styles.stepBtnDone,
+                                    ]}
+                                  >
+                                    <Text style={styles.stepBtnOutlineText}>
+                                      {(prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2) ? '완료됨' : '광고 보기'}
+                                    </Text>
+                                  </TouchableOpacity>
+                                </View>
+                              )}
+
+                              {hasInvite && (
+                                <View style={styles.stepRow}>
+                                  <View style={styles.stepLeft}>
+                                    <Ionicons
+                                      name={
+                                        (prog?.inviteCount ?? 0) >= (prog?.requiredInvites ?? cfg.requiredInvites ?? 1)
+                                          ? 'checkmark-circle'
+                                          : 'share-social-outline'
+                                      }
+                                      size={18}
+                                      color={
+                                        (prog?.inviteCount ?? 0) >= (prog?.requiredInvites ?? cfg.requiredInvites ?? 1)
+                                          ? '#10B981'
+                                          : '#FF3B6B'
+                                      }
+                                    />
+                                    <View>
+                                      <Text style={styles.stepTitle}>
+                                        STEP {stepNum('INVITE')}. 친구 {prog?.requiredInvites ?? cfg.requiredInvites ?? 1}명 초대 ({prog?.inviteCount ?? 0}/
+                                        {prog?.requiredInvites ?? cfg.requiredInvites ?? 1})
+                                      </Text>
+                                      <Text style={styles.stepSub}>인당 +{prog?.invitePercentPerUser ?? cfg.invitePercentPerUser ?? 20}%</Text>
+                                    </View>
+                                  </View>
+                                  <TouchableOpacity onPress={() => void handleShareInvite()} style={styles.stepBtnOutline}>
+                                    <Text style={styles.stepBtnOutlineText}>초대 공유</Text>
+                                  </TouchableOpacity>
+                                </View>
+                              )}
+
+                              <TouchableOpacity
+                                disabled={!prog?.canClaim || busyId === ev.id}
+                                onPress={() => void handleClaimReward(ev)}
+                                style={[styles.claimFinalBtn, (!prog?.canClaim || prog?.claimedAt) && styles.claimFinalBtnDisabled]}
                               >
-                                {(prog?.remainingSpins ?? 1) > 0
-                                  ? `룰렛 돌리기 (${prog?.remainingSpins ?? 1}회)`
-                                  : prog?.canChargeAdSpin
-                                  ? '광고로 스핀 충전'
-                                  : '완료됨'}
-                              </Text>
-                            </TouchableOpacity>
-                          </View>
-                        )}
-
-                        {/* Step 2: Ad Watch */}
-                        {(prog?.enableAdMission ?? cfg.enableAdMission !== false) && (
-                          <View style={styles.stepRow}>
-                            <View style={styles.stepLeft}>
-                              <Ionicons
-                                name={
-                                  (prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2)
-                                    ? 'checkmark-circle'
-                                    : 'play-circle-outline'
-                                }
-                                size={18}
-                                color={
-                                  (prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2)
-                                    ? '#10B981'
-                                    : '#FF3B6B'
-                                }
-                              />
-                              <View>
-                                <Text style={styles.stepTitle}>
-                                  STEP 2. 광고 {prog?.requiredAds ?? cfg.requiredAds ?? 2}회 보기 ({prog?.adViewsCount ?? 0}/
-                                  {prog?.requiredAds ?? cfg.requiredAds ?? 2})
+                                <Ionicons name="gift-outline" size={16} color="#FFFFFF" />
+                                <Text style={styles.claimFinalBtnText}>
+                                  {prog?.claimedAt ? '최종 보상 수령 완료' : `STEP ${finalStepNum}. 최종 보상 받기`}
                                 </Text>
-                                <Text style={styles.stepSub}>회당 +{prog?.adPercentPerView ?? cfg.adPercentPerView ?? 15}%</Text>
-                              </View>
-                            </View>
-                            <TouchableOpacity
-                              disabled={
-                                busyId === ev.id ||
-                                (prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2)
-                              }
-                              onPress={() => void handleAdStep(ev)}
-                              style={[
-                                styles.stepBtnOutline,
-                                (prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2) && styles.stepBtnDone,
-                              ]}
-                            >
-                              <Text style={styles.stepBtnOutlineText}>
-                                {(prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2) ? '완료됨' : '광고 보기'}
-                              </Text>
-                            </TouchableOpacity>
-                          </View>
-                        )}
-
-                        {/* Step 3: Invite */}
-                        {(prog?.enableInviteMission ?? cfg.enableInviteMission !== false) && (
-                          <View style={styles.stepRow}>
-                            <View style={styles.stepLeft}>
-                              <Ionicons
-                                name={
-                                  (prog?.inviteCount ?? 0) >= (prog?.requiredInvites ?? cfg.requiredInvites ?? 1)
-                                    ? 'checkmark-circle'
-                                    : 'share-social-outline'
-                                }
-                                size={18}
-                                color={
-                                  (prog?.inviteCount ?? 0) >= (prog?.requiredInvites ?? cfg.requiredInvites ?? 1)
-                                    ? '#10B981'
-                                    : '#FF3B6B'
-                                }
-                              />
-                              <View>
-                                <Text style={styles.stepTitle}>
-                                  STEP 3. 친구 {prog?.requiredInvites ?? cfg.requiredInvites ?? 1}명 초대 ({prog?.inviteCount ?? 0}/
-                                  {prog?.requiredInvites ?? cfg.requiredInvites ?? 1})
-                                </Text>
-                                <Text style={styles.stepSub}>인당 +{prog?.invitePercentPerUser ?? cfg.invitePercentPerUser ?? 20}%</Text>
-                              </View>
-                            </View>
-                            <TouchableOpacity onPress={() => void handleShareInvite()} style={styles.stepBtnOutline}>
-                              <Text style={styles.stepBtnOutlineText}>초대 공유</Text>
-                            </TouchableOpacity>
-                          </View>
-                        )}
-
-                        {/* Step 4: Final Claim */}
-                        <TouchableOpacity
-                          disabled={!prog?.canClaim || busyId === ev.id}
-                          onPress={() => void handleClaimReward(ev)}
-                          style={[styles.claimFinalBtn, (!prog?.canClaim || prog?.claimedAt) && styles.claimFinalBtnDisabled]}
-                        >
-                          <Ionicons name="gift-outline" size={16} color="#FFFFFF" />
-                          <Text style={styles.claimFinalBtnText}>
-                            {prog?.claimedAt ? '최종 보상 수령 완료' : 'STEP 4. 최종 보상 받기'}
-                          </Text>
-                        </TouchableOpacity>
+                              </TouchableOpacity>
+                            </>
+                          );
+                        })()}
                       </View>
                     )}
 

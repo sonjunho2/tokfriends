@@ -48,6 +48,12 @@ export class EventsService implements OnModuleInit {
 
   async onModuleInit() {
     await this.seedDefaultCampaignsIfEmpty();
+    await this.prisma.eventCampaign
+      .updateMany({
+        where: { bannerImageUrl: { contains: 'images.unsplash.com' } },
+        data: { bannerImageUrl: null },
+      })
+      .catch(() => null);
   }
 
   async seedDefaultCampaignsIfEmpty() {
@@ -235,7 +241,7 @@ export class EventsService implements OnModuleInit {
         const inviteCount = Math.max(Number(existing?.inviteCount ?? 0) + 1, actualInvites);
         const progressPct = this.computeProgressPct(
           cfg,
-          Number(existing?.spinPct ?? 0) || Boolean(existing?.spinDone),
+          Number(existing?.spinPct ?? 0),
           Number(existing?.adViewsCount ?? 0),
           inviteCount,
         );
@@ -429,21 +435,18 @@ export class EventsService implements OnModuleInit {
 
   private computeProgressPct(
     cfg: ReturnType<EventsService['parseCampaignConfig']>,
-    spinPctOrDone: number | boolean,
+    spinGainedPct: number,
     adViewsCount: number,
     inviteCount: number,
   ) {
-    let pct = 0;
-    if (cfg.enableSpin) {
-      pct += typeof spinPctOrDone === 'number' ? spinPctOrDone : spinPctOrDone ? cfg.spinPercent : 0;
-    }
-    if (cfg.enableAdMission && cfg.requiredAds > 0) {
-      pct += Math.min(adViewsCount, cfg.requiredAds) * cfg.adPercentPerView;
-    }
-    if (cfg.enableInviteMission && cfg.requiredInvites > 0) {
-      pct += Math.min(inviteCount, cfg.requiredInvites) * cfg.invitePercentPerUser;
-    }
-    return Math.min(100, Math.max(0, Math.round(pct)));
+    const spinPart = cfg.enableSpin !== false ? Math.max(0, Number(spinGainedPct || 0)) : 0;
+    const adPart = cfg.enableAdMission && cfg.requiredAds > 0
+      ? Math.min(adViewsCount, cfg.requiredAds) * cfg.adPercentPerView
+      : 0;
+    const invitePart = cfg.enableInviteMission && cfg.requiredInvites > 0
+      ? Math.min(inviteCount, cfg.requiredInvites) * cfg.invitePercentPerUser
+      : 0;
+    return Math.min(100, Math.max(0, Math.round(spinPart + adPart + invitePart)));
   }
 
   async getCampaignProgress(campaignId: string, userId?: string) {
@@ -489,7 +492,7 @@ export class EventsService implements OnModuleInit {
     const canChargeAdSpin = cfg.enableAdSpin && remainingAdChargesToday > 0;
 
     const spinDone = Boolean(row?.spinDone) || spinCount > 0;
-    const effectiveSpinPct = Number(row?.spinPct ?? 0) || (row?.spinDone ? cfg.spinPercent : 0);
+    const effectiveSpinPct = Number(row?.spinPct ?? 0);
     const adViewsCount = Number(row?.adViewsCount ?? 0);
     const inviteCount = Math.max(Number(row?.inviteCount ?? 0), actualInvites);
     const progressPct = this.computeProgressPct(cfg, effectiveSpinPct, adViewsCount, inviteCount);
@@ -723,14 +726,7 @@ export class EventsService implements OnModuleInit {
     });
     const currentAds = Number(existing?.adViewsCount ?? 0);
     if (currentAds >= cfg.requiredAds) {
-      const progress = await this.getCampaignProgress(campaignId, userId);
-      return {
-        ok: true,
-        alreadyCompleted: true,
-        addedPercent: 0,
-        message: '광고 시청 미션을 이미 완료했습니다.',
-        progress,
-      };
+      throw new BadRequestException('광고 시청 미션을 이미 모두 완료했습니다.');
     }
 
     const nextAds = currentAds + 1;
@@ -740,7 +736,7 @@ export class EventsService implements OnModuleInit {
     const inviteCount = Math.max(Number(existing?.inviteCount ?? 0), actualInvites);
     const progressPct = this.computeProgressPct(
       cfg,
-      Number(existing?.spinPct ?? 0) || Boolean(existing?.spinDone),
+      Number(existing?.spinPct ?? 0),
       nextAds,
       inviteCount,
     );

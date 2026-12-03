@@ -241,13 +241,42 @@ export default function AdminEventsPage() {
     setDialogOpen(true)
   }
 
-  const totalMissionPct = useMemo(() => {
-    let sum = 0
-    if (enableSpin) sum += Number(spinPercent || 0)
-    if (enableAdMission) sum += Number(requiredAds || 0) * Number(adPercentPerView || 0)
-    if (enableInviteMission) sum += Number(requiredInvites || 0) * Number(invitePercentPerUser || 0)
-    return Math.round(sum)
-  }, [enableSpin, spinPercent, enableAdMission, requiredAds, adPercentPerView, enableInviteMission, requiredInvites, invitePercentPerUser])
+  const missionSummary = useMemo(() => {
+    const rewardSlots = rouletteSlots.filter((s) => s.slotType === 'REWARD')
+    const maxSlotPct = rewardSlots.length > 0 ? Math.max(...rewardSlots.map((s) => Number(s.valuePercent || 0))) : 0
+    const possibleSpins = maxSpinsPerUser + (enableAdSpin ? adSpinsPerAdView * maxAdSpinsPerDay : 0)
+    const maxSpinPct = enableSpin && possibleSpins > 0 ? Math.min(100, maxSlotPct * possibleSpins) : 0
+    const adTotalPct = enableAdMission ? Number(requiredAds || 0) * Number(adPercentPerView || 0) : 0
+    const inviteTotalPct = enableInviteMission ? Number(requiredInvites || 0) * Number(invitePercentPerUser || 0) : 0
+    const total = maxSpinPct + adTotalPct + inviteTotalPct
+
+    const parts: string[] = []
+    if (enableSpin) parts.push(`룰렛 최대 ${maxSpinPct}%`)
+    if (enableAdMission) parts.push(`광고 ${Number(requiredAds || 0)}회×${Number(adPercentPerView || 0)}% (${adTotalPct}%)`)
+    if (enableInviteMission) parts.push(`초대 ${Number(requiredInvites || 0)}명×${Number(invitePercentPerUser || 0)}% (${inviteTotalPct}%)`)
+
+    return {
+      hasActiveMission: enableSpin || enableAdMission || enableInviteMission,
+      maxSpinPct,
+      adTotalPct,
+      inviteTotalPct,
+      total,
+      text: parts.length > 0 ? `${parts.join(' + ')} = 최대 ${total}%` : '활성화된 미션이 없습니다.',
+    }
+  }, [
+    enableSpin,
+    rouletteSlots,
+    maxSpinsPerUser,
+    enableAdSpin,
+    adSpinsPerAdView,
+    maxAdSpinsPerDay,
+    enableAdMission,
+    requiredAds,
+    adPercentPerView,
+    enableInviteMission,
+    requiredInvites,
+    invitePercentPerUser,
+  ])
 
   const buildConfigJson = (): Record<string, any> => {
     const rewardPayload =
@@ -315,15 +344,33 @@ export default function AdminEventsPage() {
       toast({ title: '입력 오류', description: '이벤트명과 한 줄 요약을 입력해주세요.', variant: 'destructive' })
       return
     }
-    if (engineType === 'WELCOME_SPIN' && enableSpin && rouletteMode === 'PROBABILITY') {
-      const probSum = rouletteSlots.reduce((acc, s) => acc + Number(s.probability || 0), 0)
-      if (probSum !== 100) {
+    if (engineType === 'WELCOME_SPIN') {
+      if (!missionSummary.hasActiveMission) {
         toast({
-          title: '확률 합계 오류',
-          description: `전체 룰렛 칸의 당첨 확률 합계가 100%여야 합니다. (현재 ${probSum}%)`,
+          title: '미션 설정 오류',
+          description: '최소 1개 이상의 미션(룰렛/광고/친구초대)을 활성화해주세요.',
           variant: 'destructive',
         })
         return
+      }
+      if (missionSummary.total < 100) {
+        toast({
+          title: '게이지 설계 부족',
+          description: `활성화된 미션들의 최대 달성 가능 게이지가 100% 이상이어야 합니다. (현재 ${missionSummary.total}%)`,
+          variant: 'destructive',
+        })
+        return
+      }
+      if (enableSpin && rouletteMode === 'PROBABILITY') {
+        const probSum = rouletteSlots.reduce((acc, s) => acc + Number(s.probability || 0), 0)
+        if (probSum !== 100) {
+          toast({
+            title: '확률 합계 오류',
+            description: `전체 룰렛 칸의 당첨 확률 합계가 100%여야 합니다. (현재 ${probSum}%)`,
+            variant: 'destructive',
+          })
+          return
+        }
       }
     }
     setSaving(true)
@@ -571,7 +618,7 @@ export default function AdminEventsPage() {
 
       {/* Create / Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-xl bg-white border-slate-200 max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-3xl bg-white border-slate-200 max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-base font-bold text-slate-900">
               {editing ? '이벤트 캠페인 수정' : '새 이벤트 캠페인 만들기'}
@@ -681,10 +728,10 @@ export default function AdminEventsPage() {
               </div>
             </div>
 
-            {/* Final Reward Type */}
+            {/* 블록 1: 최종 보상 설정 */}
             <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-900">최종 보상 유형</span>
+                <span className="text-xs font-bold text-slate-900">블록 1. 최종 보상 설정</span>
                 <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
                   <button
                     type="button"
@@ -708,15 +755,9 @@ export default function AdminEventsPage() {
               </div>
 
               {rewardType === 'POINT' ? (
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <Label className="text-xs">최종 지급 꿀떡 (무료 꿀떡)</Label>
-                    <Input type="number" value={rewardHoney} onChange={(e) => setRewardHoney(e.target.value)} className="h-8 text-xs" />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">목표 게이지 기준치 (꿀떡)</Label>
-                    <Input type="number" value={targetHoney} onChange={(e) => setTargetHoney(e.target.value)} className="h-8 text-xs" />
-                  </div>
+                <div className="space-y-1 max-w-xs">
+                  <Label className="text-xs">100% 달성 시 지급 꿀떡 (무료 꿀떡)</Label>
+                  <Input type="number" value={rewardHoney} onChange={(e) => setRewardHoney(e.target.value)} className="h-8 text-xs" />
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -746,92 +787,134 @@ export default function AdminEventsPage() {
 
             {/* Engine-specific Config */}
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-bold text-slate-900">엔진별 세부 설정 ({ENGINE_LABELS[engineType]})</div>
                 {engineType === 'WELCOME_SPIN' && (
                   <Badge
                     className={
-                      totalMissionPct === 100
+                      missionSummary.hasActiveMission && missionSummary.total >= 100
                         ? 'bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                        : 'bg-amber-100 text-amber-800 border-amber-200 hover:bg-amber-100'
+                        : 'bg-rose-100 text-rose-800 border-rose-200 hover:bg-rose-100'
                     }
                   >
-                    총합 게이지: {totalMissionPct}% {totalMissionPct === 100 ? '(100% 정상)' : '(100% 권장)'}
+                    {missionSummary.hasActiveMission && missionSummary.total >= 100
+                      ? `설계 완료 (최대 ${missionSummary.total}%)`
+                      : `달성 가능 ${missionSummary.total}% (100% 이상 필수)`}
                   </Badge>
                 )}
               </div>
 
               {engineType === 'WELCOME_SPIN' && (
-                <div className="space-y-2.5">
-                  <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-2">
+                <div className="space-y-3">
+                  {/* 블록 2: 미션 1 (룰렛 스핀) */}
+                  <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-800">1단계 [룰렛 스핀]</span>
+                      <span className="font-bold text-slate-900">블록 2. 미션 1 — 룰렛 스핀</span>
                       <Switch checked={enableSpin} onCheckedChange={setEnableSpin} />
                     </div>
                     {enableSpin && (
-                      <div className="space-y-3">
-                        <div className="grid grid-cols-2 gap-2">
-                          <div className="space-y-1">
-                            <Label className="text-[11px] text-slate-500">기본 스핀 기준 비율 (%)</Label>
-                            <Input type="number" value={spinPercent} onChange={(e) => setSpinPercent(e.target.value)} className="h-8 text-xs" />
+                      <RouletteConfigBuilder
+                        rouletteMode={rouletteMode}
+                        onChangeMode={setRouletteMode}
+                        rouletteSlots={rouletteSlots}
+                        onChangeSlots={setRouletteSlots}
+                        rouletteSequence={rouletteSequence}
+                        onChangeSequence={setRouletteSequence}
+                        maxSpinsPerUser={maxSpinsPerUser}
+                        onChangeMaxSpinsPerUser={setMaxSpinsPerUser}
+                        enableAdSpin={enableAdSpin}
+                        onChangeEnableAdSpin={setEnableAdSpin}
+                        adSpinsPerAdView={adSpinsPerAdView}
+                        onChangeAdSpinsPerAdView={setAdSpinsPerAdView}
+                        maxAdSpinsPerDay={maxAdSpinsPerDay}
+                        onChangeMaxAdSpinsPerDay={setMaxAdSpinsPerDay}
+                      />
+                    )}
+                  </div>
+
+                  {/* 블록 3: 미션 2 (광고 시청) & 미션 3 (친구 초대) */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-900">블록 3-1. 미션 2 — 광고 시청</span>
+                        <Switch checked={enableAdMission} onCheckedChange={setEnableAdMission} />
+                      </div>
+                      {enableAdMission && (
+                        <div className="space-y-2">
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="space-y-1">
+                              <Label className="text-[11px] text-slate-500">필요 횟수 (1~20회)</Label>
+                              <Input
+                                type="number"
+                                min={1}
+                                max={20}
+                                value={requiredAds}
+                                onChange={(e) => setRequiredAds(String(Math.max(1, Math.min(20, Number(e.target.value || 1)))))}
+                                className="h-8 text-xs"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <Label className="text-[11px] text-slate-500">회당 게이지 (%)</Label>
+                              <Input
+                                type="number"
+                                min={1}
+                                max={100}
+                                value={adPercentPerView}
+                                onChange={(e) => setAdPercentPerView(e.target.value)}
+                                className="h-8 text-xs"
+                              />
+                            </div>
+                          </div>
+                          <div className="text-[11px] font-semibold text-[#FF3B6B]">
+                            광고 합산: {Number(requiredAds || 0)}회 × {Number(adPercentPerView || 0)}% = {missionSummary.adTotalPct}%
                           </div>
                         </div>
-                        <RouletteConfigBuilder
-                          rouletteMode={rouletteMode}
-                          onChangeMode={setRouletteMode}
-                          rouletteSlots={rouletteSlots}
-                          onChangeSlots={setRouletteSlots}
-                          rouletteSequence={rouletteSequence}
-                          onChangeSequence={setRouletteSequence}
-                          maxSpinsPerUser={maxSpinsPerUser}
-                          onChangeMaxSpinsPerUser={setMaxSpinsPerUser}
-                          enableAdSpin={enableAdSpin}
-                          onChangeEnableAdSpin={setEnableAdSpin}
-                          adSpinsPerAdView={adSpinsPerAdView}
-                          onChangeAdSpinsPerAdView={setAdSpinsPerAdView}
-                          maxAdSpinsPerDay={maxAdSpinsPerDay}
-                          onChangeMaxAdSpinsPerDay={setMaxAdSpinsPerDay}
-                        />
+                      )}
+                    </div>
+
+                    <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-900">블록 3-2. 미션 3 — 친구 초대</span>
+                        <Switch checked={enableInviteMission} onCheckedChange={setEnableInviteMission} />
                       </div>
-                    )}
+                      {enableInviteMission && (
+                        <div className="space-y-2">
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="space-y-1">
+                              <Label className="text-[11px] text-slate-500">필요 인원 (1~10명)</Label>
+                              <Input
+                                type="number"
+                                min={1}
+                                max={10}
+                                value={requiredInvites}
+                                onChange={(e) => setRequiredInvites(String(Math.max(1, Math.min(10, Number(e.target.value || 1)))))}
+                                className="h-8 text-xs"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <Label className="text-[11px] text-slate-500">인당 게이지 (%)</Label>
+                              <Input
+                                type="number"
+                                min={1}
+                                max={100}
+                                value={invitePercentPerUser}
+                                onChange={(e) => setInvitePercentPerUser(e.target.value)}
+                                className="h-8 text-xs"
+                              />
+                            </div>
+                          </div>
+                          <div className="text-[11px] font-semibold text-[#FF3B6B]">
+                            초대 합산: {Number(requiredInvites || 0)}명 × {Number(invitePercentPerUser || 0)}% = {missionSummary.inviteTotalPct}%
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-800">2단계 [광고 시청 미션]</span>
-                      <Switch checked={enableAdMission} onCheckedChange={setEnableAdMission} />
-                    </div>
-                    {enableAdMission && (
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="space-y-1">
-                          <Label className="text-[11px] text-slate-500">필요 광고 시청 횟수 (회)</Label>
-                          <Input type="number" value={requiredAds} onChange={(e) => setRequiredAds(e.target.value)} className="h-8 text-xs" />
-                        </div>
-                        <div className="space-y-1">
-                          <Label className="text-[11px] text-slate-500">회당 게이지 충전 (%)</Label>
-                          <Input type="number" value={adPercentPerView} onChange={(e) => setAdPercentPerView(e.target.value)} className="h-8 text-xs" />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-800">3단계 [친구 초대 (CI 인증)]</span>
-                      <Switch checked={enableInviteMission} onCheckedChange={setEnableInviteMission} />
-                    </div>
-                    {enableInviteMission && (
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="space-y-1">
-                          <Label className="text-[11px] text-slate-500">필요 초대 인원 (명)</Label>
-                          <Input type="number" value={requiredInvites} onChange={(e) => setRequiredInvites(e.target.value)} className="h-8 text-xs" />
-                        </div>
-                        <div className="space-y-1">
-                          <Label className="text-[11px] text-slate-500">인당 게이지 충전 (%)</Label>
-                          <Input type="number" value={invitePercentPerUser} onChange={(e) => setInvitePercentPerUser(e.target.value)} className="h-8 text-xs" />
-                        </div>
-                      </div>
-                    )}
+                  {/* 하단 설계 요약 바 */}
+                  <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-700">미션 설계 요약</span>
+                    <span className="font-bold text-slate-900">{missionSummary.text}</span>
                   </div>
                 </div>
               )}

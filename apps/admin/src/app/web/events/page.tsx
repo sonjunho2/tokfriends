@@ -417,120 +417,140 @@ export default function WebEventsHubPage() {
                             </div>
                           </div>
 
-                          {/* Step Checklist Track */}
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                            {(prog?.enableSpin ?? cfg.enableSpin !== false) && (
-                              <div className="rounded-lg border border-slate-200 bg-white p-3 flex flex-col justify-between gap-2">
-                                <div className="flex items-center justify-between">
-                                  <span className="text-[11px] font-bold text-slate-500">STEP 1</span>
-                                  {prog?.spinDone ? (
-                                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                                  ) : (
-                                    <Circle className="w-4 h-4 text-slate-300" />
-                                  )}
-                                </div>
-                                <div>
-                                  <div className="text-xs font-bold text-slate-900">룰렛 돌리기</div>
-                                  <div className="text-[11px] text-slate-500">+{prog?.spinPercent ?? cfg.spinPercent ?? 50}% 게이지</div>
-                                </div>
-                                <Button
-                                  size="sm"
-                                  disabled={(prog?.remainingSpins ?? 1) <= 0 && !prog?.canChargeAdSpin}
-                                  onClick={() => handleOpenSpinModal(ev)}
-                                  className="h-8 text-xs font-bold bg-[#FF3B6B] hover:bg-[#E02956] text-white disabled:bg-slate-200 disabled:text-slate-500"
-                                >
-                                  {(prog?.remainingSpins ?? 1) > 0
-                                    ? `룰렛 돌리기 (${prog?.remainingSpins ?? 1}회)`
-                                    : prog?.canChargeAdSpin
-                                    ? '광고로 스핀 충전'
-                                    : '완료됨'}
-                                </Button>
-                              </div>
-                            )}
+                          {/* Dynamic Step Checklist Track */}
+                          {(() => {
+                            const hasSpin = prog?.enableSpin ?? cfg.enableSpin !== false
+                            const hasAd = prog?.enableAdMission ?? cfg.enableAdMission === true
+                            const hasInvite = prog?.enableInviteMission ?? cfg.enableInviteMission === true
+                            const stepOrder: Array<'SPIN' | 'AD' | 'INVITE'> = []
+                            if (hasSpin) stepOrder.push('SPIN')
+                            if (hasAd) stepOrder.push('AD')
+                            if (hasInvite) stepOrder.push('INVITE')
+                            const stepNum = (key: 'SPIN' | 'AD' | 'INVITE') => stepOrder.indexOf(key) + 1
+                            const finalStepNum = stepOrder.length + 1
+                            const colClass =
+                              stepOrder.length === 1
+                                ? 'lg:grid-cols-2'
+                                : stepOrder.length === 2
+                                ? 'lg:grid-cols-3'
+                                : 'lg:grid-cols-4'
 
-                            {(prog?.enableAdMission ?? cfg.enableAdMission !== false) && (
-                              <div className="rounded-lg border border-slate-200 bg-white p-3 flex flex-col justify-between gap-2">
-                                <div className="flex items-center justify-between">
-                                  <span className="text-[11px] font-bold text-slate-500">STEP 2</span>
-                                  {(prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2) ? (
-                                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                                  ) : (
-                                    <PlayCircle className="w-4 h-4 text-[#FF3B6B]" />
-                                  )}
-                                </div>
-                                <div>
-                                  <div className="text-xs font-bold text-slate-900">
-                                    광고 {prog?.requiredAds ?? cfg.requiredAds ?? 2}회 보기 ({prog?.adViewsCount ?? 0}/{prog?.requiredAds ?? cfg.requiredAds ?? 2})
+                            return (
+                              <div className={`grid grid-cols-1 sm:grid-cols-2 ${colClass} gap-2.5`}>
+                                {hasSpin && (
+                                  <div className="rounded-lg border border-slate-200 bg-white p-3 flex flex-col justify-between gap-2">
+                                    <div className="flex items-center justify-between">
+                                      <span className="text-[11px] font-bold text-slate-500">STEP {stepNum('SPIN')}</span>
+                                      {prog?.spinDone ? (
+                                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                                      ) : (
+                                        <Circle className="w-4 h-4 text-slate-300" />
+                                      )}
+                                    </div>
+                                    <div>
+                                      <div className="text-xs font-bold text-slate-900">룰렛 돌리기</div>
+                                      <div className="text-[11px] text-slate-500">남은 기회 {prog?.remainingSpins ?? 1}회</div>
+                                    </div>
+                                    <Button
+                                      size="sm"
+                                      disabled={(prog?.remainingSpins ?? 1) <= 0 && !prog?.canChargeAdSpin}
+                                      onClick={() => handleOpenSpinModal(ev)}
+                                      className="h-8 text-xs font-bold bg-[#FF3B6B] hover:bg-[#E02956] text-white disabled:bg-slate-200 disabled:text-slate-500"
+                                    >
+                                      {(prog?.remainingSpins ?? 1) > 0
+                                        ? `룰렛 돌리기 (${prog?.remainingSpins ?? 1}회)`
+                                        : prog?.canChargeAdSpin
+                                        ? '광고로 스핀 충전'
+                                        : '완료됨'}
+                                    </Button>
                                   </div>
-                                  <div className="text-[11px] text-slate-500">회당 +{prog?.adPercentPerView ?? cfg.adPercentPerView ?? 15}%</div>
-                                </div>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={
-                                    busyCampaignId === ev.id ||
-                                    (prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2)
-                                  }
-                                  onClick={() => handleAdStep(ev)}
-                                  className="h-8 text-xs font-bold border-slate-200"
-                                >
-                                  {(prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2)
-                                    ? '완료됨'
-                                    : '광고 보고 적립'}
-                                </Button>
-                              </div>
-                            )}
-
-                            {(prog?.enableInviteMission ?? cfg.enableInviteMission !== false) && (
-                              <div className="rounded-lg border border-slate-200 bg-white p-3 flex flex-col justify-between gap-2">
-                                <div className="flex items-center justify-between">
-                                  <span className="text-[11px] font-bold text-slate-500">STEP 3</span>
-                                  {(prog?.inviteCount ?? 0) >= (prog?.requiredInvites ?? cfg.requiredInvites ?? 1) ? (
-                                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                                  ) : (
-                                    <Share2 className="w-4 h-4 text-[#FF3B6B]" />
-                                  )}
-                                </div>
-                                <div>
-                                  <div className="text-xs font-bold text-slate-900">
-                                    친구 {prog?.requiredInvites ?? cfg.requiredInvites ?? 1}명 초대 ({prog?.inviteCount ?? 0}/{prog?.requiredInvites ?? cfg.requiredInvites ?? 1})
-                                  </div>
-                                  <div className="text-[11px] text-slate-500">인당 +{prog?.invitePercentPerUser ?? cfg.invitePercentPerUser ?? 20}%</div>
-                                </div>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => void handleShareInvite()}
-                                  className="h-8 text-xs font-bold border-slate-200"
-                                >
-                                  초대 링크 공유
-                                </Button>
-                              </div>
-                            )}
-
-                            <div className="rounded-lg border border-slate-200 bg-white p-3 flex flex-col justify-between gap-2">
-                              <div className="flex items-center justify-between">
-                                <span className="text-[11px] font-bold text-slate-500">STEP 4</span>
-                                {prog?.claimedAt ? (
-                                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                                ) : (
-                                  <Gift className="w-4 h-4 text-[#FF3B6B]" />
                                 )}
+
+                                {hasAd && (
+                                  <div className="rounded-lg border border-slate-200 bg-white p-3 flex flex-col justify-between gap-2">
+                                    <div className="flex items-center justify-between">
+                                      <span className="text-[11px] font-bold text-slate-500">STEP {stepNum('AD')}</span>
+                                      {(prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2) ? (
+                                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                                      ) : (
+                                        <PlayCircle className="w-4 h-4 text-[#FF3B6B]" />
+                                      )}
+                                    </div>
+                                    <div>
+                                      <div className="text-xs font-bold text-slate-900">
+                                        광고 {prog?.requiredAds ?? cfg.requiredAds ?? 2}회 보기 ({prog?.adViewsCount ?? 0}/{prog?.requiredAds ?? cfg.requiredAds ?? 2})
+                                      </div>
+                                      <div className="text-[11px] text-slate-500">회당 +{prog?.adPercentPerView ?? cfg.adPercentPerView ?? 15}%</div>
+                                    </div>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      disabled={
+                                        busyCampaignId === ev.id ||
+                                        (prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2)
+                                      }
+                                      onClick={() => handleAdStep(ev)}
+                                      className="h-8 text-xs font-bold border-slate-200"
+                                    >
+                                      {(prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2)
+                                        ? '완료됨'
+                                        : '광고 보고 적립'}
+                                    </Button>
+                                  </div>
+                                )}
+
+                                {hasInvite && (
+                                  <div className="rounded-lg border border-slate-200 bg-white p-3 flex flex-col justify-between gap-2">
+                                    <div className="flex items-center justify-between">
+                                      <span className="text-[11px] font-bold text-slate-500">STEP {stepNum('INVITE')}</span>
+                                      {(prog?.inviteCount ?? 0) >= (prog?.requiredInvites ?? cfg.requiredInvites ?? 1) ? (
+                                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                                      ) : (
+                                        <Share2 className="w-4 h-4 text-[#FF3B6B]" />
+                                      )}
+                                    </div>
+                                    <div>
+                                      <div className="text-xs font-bold text-slate-900">
+                                        친구 {prog?.requiredInvites ?? cfg.requiredInvites ?? 1}명 초대 ({prog?.inviteCount ?? 0}/{prog?.requiredInvites ?? cfg.requiredInvites ?? 1})
+                                      </div>
+                                      <div className="text-[11px] text-slate-500">인당 +{prog?.invitePercentPerUser ?? cfg.invitePercentPerUser ?? 20}%</div>
+                                    </div>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => void handleShareInvite()}
+                                      className="h-8 text-xs font-bold border-slate-200"
+                                    >
+                                      초대 링크 공유
+                                    </Button>
+                                  </div>
+                                )}
+
+                                <div className="rounded-lg border border-slate-200 bg-white p-3 flex flex-col justify-between gap-2">
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-[11px] font-bold text-slate-500">STEP {finalStepNum}</span>
+                                    {prog?.claimedAt ? (
+                                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                                    ) : (
+                                      <Gift className="w-4 h-4 text-[#FF3B6B]" />
+                                    )}
+                                  </div>
+                                  <div>
+                                    <div className="text-xs font-bold text-slate-900">최종 보상 받기</div>
+                                    <div className="text-[11px] text-slate-500">100% 달성 시 활성화</div>
+                                  </div>
+                                  <Button
+                                    size="sm"
+                                    disabled={!prog?.canClaim || busyCampaignId === ev.id}
+                                    onClick={() => handleClaimReward(ev)}
+                                    className="h-8 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white disabled:bg-slate-200 disabled:text-slate-500"
+                                  >
+                                    {prog?.claimedAt ? '수령 완료' : '최종 보상 받기'}
+                                  </Button>
+                                </div>
                               </div>
-                              <div>
-                                <div className="text-xs font-bold text-slate-900">최종 보상 받기</div>
-                                <div className="text-[11px] text-slate-500">100% 달성 시 활성화</div>
-                              </div>
-                              <Button
-                                size="sm"
-                                disabled={!prog?.canClaim || busyCampaignId === ev.id}
-                                onClick={() => handleClaimReward(ev)}
-                                className="h-8 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white disabled:bg-slate-200 disabled:text-slate-500"
-                              >
-                                {prog?.claimedAt ? '수령 완료' : '최종 보상 받기'}
-                              </Button>
-                            </div>
-                          </div>
+                            )
+                          })()}
                         </div>
                       )}
 

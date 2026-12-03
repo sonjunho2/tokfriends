@@ -221,10 +221,10 @@ export function RouletteConfigBuilder({
         </div>
       )}
 
-      {/* 각 칸(1번 ~ N번) 커스터마이징 카드 */}
+      {/* 각 칸(1번 ~ N번) 커스터마이징 카드 (2열 그리드, 단일 스크롤) */}
       <div className="space-y-2.5">
         <div className="text-xs font-bold text-slate-800">룰렛 칸별 세부 디자인 &amp; 보상 설정</div>
-        <div className="grid grid-cols-1 gap-2.5 max-h-[340px] overflow-y-auto pr-1">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {rouletteSlots.map((slot, idx) => (
             <div key={idx} className="rounded-lg border border-slate-200 bg-slate-50/80 p-3 space-y-2.5">
               <div className="flex items-center justify-between">
