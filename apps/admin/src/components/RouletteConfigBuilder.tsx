@@ -254,67 +254,23 @@ export function RouletteConfigBuilder({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                <div className="space-y-1 sm:col-span-2">
-                  <Label className="text-[10px] text-slate-500">표시 문구</Label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <Label className="text-[11px] text-slate-600">표시 문구</Label>
                   <Input
                     value={slot.label}
                     onChange={(e) => updateSlot(idx, { label: e.target.value })}
                     placeholder="예: 50% 충전 / 꽝"
-                    className="h-7 bg-white text-xs"
+                    className="h-8 bg-white text-xs"
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-[10px] text-slate-500">게이지 (%)</Label>
-                  <Input
-                    type="number"
-                    disabled={slot.slotType === 'LOSE'}
-                    value={slot.valuePercent}
-                    onChange={(e) => updateSlot(idx, { valuePercent: Number(e.target.value || 0) })}
-                    className="h-7 bg-white text-xs"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-[10px] text-slate-500">즉시 꿀떡</Label>
-                  <Input
-                    type="number"
-                    disabled={slot.slotType === 'LOSE'}
-                    value={slot.valuePoint}
-                    onChange={(e) => updateSlot(idx, { valuePoint: Number(e.target.value || 0) })}
-                    className="h-7 bg-white text-xs"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-[10px] text-slate-500">확률 (%)</Label>
-                  <Input
-                    type="number"
-                    value={slot.probability}
-                    onChange={(e) => updateSlot(idx, { probability: Number(e.target.value || 0) })}
-                    className="h-7 bg-white text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <div className="space-y-1">
-                  <Label className="text-[10px] text-slate-500">일일 최대 당첨 한도 (선택)</Label>
-                  <Input
-                    type="number"
-                    value={slot.dailyWinLimit ?? ''}
-                    onChange={(e) =>
-                      updateSlot(idx, { dailyWinLimit: e.target.value ? Number(e.target.value) : null })
-                    }
-                    placeholder="무제한"
-                    className="h-7 bg-white text-xs"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-[10px] text-slate-500">기본 아이콘</Label>
+                  <Label className="text-[11px] text-slate-600">기본 아이콘</Label>
                   <Select
                     value={slot.iconType || 'NONE'}
                     onValueChange={(v) => updateSlot(idx, { iconType: v as any })}
                   >
-                    <SelectTrigger className="h-7 bg-white text-xs">
+                    <SelectTrigger className="h-8 bg-white text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -324,6 +280,50 @@ export function RouletteConfigBuilder({
                       <SelectItem value="LOSE_BADGE">꽝 배지</SelectItem>
                     </SelectContent>
                   </Select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="space-y-1">
+                  <Label className="text-[11px] text-slate-600">게이지 (%)</Label>
+                  <Input
+                    type="number"
+                    disabled={slot.slotType === 'LOSE'}
+                    value={slot.valuePercent}
+                    onChange={(e) => updateSlot(idx, { valuePercent: Number(e.target.value || 0) })}
+                    className="h-8 bg-white text-xs px-2"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[11px] text-slate-600">즉시 꿀떡</Label>
+                  <Input
+                    type="number"
+                    disabled={slot.slotType === 'LOSE'}
+                    value={slot.valuePoint}
+                    onChange={(e) => updateSlot(idx, { valuePoint: Number(e.target.value || 0) })}
+                    className="h-8 bg-white text-xs px-2"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[11px] text-slate-600">확률 (%)</Label>
+                  <Input
+                    type="number"
+                    value={slot.probability}
+                    onChange={(e) => updateSlot(idx, { probability: Number(e.target.value || 0) })}
+                    className="h-8 bg-white text-xs px-2"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[11px] text-slate-600">일일 한도</Label>
+                  <Input
+                    type="number"
+                    value={slot.dailyWinLimit ?? ''}
+                    onChange={(e) =>
+                      updateSlot(idx, { dailyWinLimit: e.target.value ? Number(e.target.value) : null })
+                    }
+                    placeholder="무제한"
+                    className="h-8 bg-white text-xs px-2"
+                  />
                 </div>
               </div>
 

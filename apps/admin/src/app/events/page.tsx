@@ -618,7 +618,7 @@ export default function AdminEventsPage() {
 
       {/* Create / Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-3xl bg-white border-slate-200 max-h-[90vh] overflow-y-auto">
+        <DialogContent className="w-[95vw] max-w-5xl bg-white border-slate-200 max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-base font-bold text-slate-900">
               {editing ? '이벤트 캠페인 수정' : '새 이벤트 캠페인 만들기'}
