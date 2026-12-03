@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException, OnModuleInit, Logger } from '@nestjs/common';
 import { PrismaService } from 'nestjs-prisma';
 import { UserRole, UserStatus } from '../../common/user-types';
+import { HoneyWalletService } from '../honey-wallet/honey-wallet.service';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -343,10 +344,14 @@ export class UsersService implements OnModuleInit {
   private readonly profilesFilePath = path.join(this.dataDir, 'user-profiles.json');
   private extendedProfiles: Record<string, any> = {};
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly honeyWallet: HoneyWalletService,
+  ) {}
 
   async onModuleInit() {
     this.loadExtendedProfiles();
+    await this.honeyWallet.ensureHoneySchema();
     await this.ensureRepresentativeUsers();
   }
 
