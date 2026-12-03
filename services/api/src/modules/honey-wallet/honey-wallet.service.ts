@@ -151,6 +151,27 @@ export class HoneyWalletService implements OnModuleInit {
       `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "invitedUserIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];`,
       `ALTER TABLE "EscrowOrder" ADD COLUMN IF NOT EXISTS "partyInviteCode" TEXT;`,
       `CREATE UNIQUE INDEX IF NOT EXISTS "EscrowOrder_partyInviteCode_key" ON "EscrowOrder"("partyInviteCode");`,
+      `CREATE TABLE IF NOT EXISTS "EventCampaign" (
+        "id" TEXT NOT NULL,
+        "title" TEXT NOT NULL,
+        "subtitle" TEXT NOT NULL,
+        "description" TEXT,
+        "bannerImageUrl" TEXT,
+        "themeColor" TEXT NOT NULL DEFAULT '#FF3B6B',
+        "engineType" TEXT NOT NULL,
+        "configJson" JSONB NOT NULL DEFAULT '{}'::jsonb,
+        "isActive" BOOLEAN NOT NULL DEFAULT true,
+        "showOnHomeBanner" BOOLEAN NOT NULL DEFAULT true,
+        "sortOrder" INTEGER NOT NULL DEFAULT 0,
+        "startAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "endAt" TIMESTAMP(3) NOT NULL,
+        "monthlyBudgetLimit" INTEGER,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "EventCampaign_pkey" PRIMARY KEY ("id")
+      );`,
+      `CREATE INDEX IF NOT EXISTS "EventCampaign_isActive_startAt_endAt_idx" ON "EventCampaign"("isActive", "startAt", "endAt");`,
+      `CREATE INDEX IF NOT EXISTS "EventCampaign_engineType_isActive_idx" ON "EventCampaign"("engineType", "isActive");`,
     ];
 
     for (const sql of statements) {

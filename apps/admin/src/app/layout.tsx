@@ -52,6 +52,7 @@ const ADMIN_PROTECTED_PATHS = [
   '/users',
   '/live',
   '/chats',
+  '/events',
   '/ads-rewards',
   '/ai-staff',
   '/wholesale',
@@ -179,6 +180,13 @@ const NAV_ITEMS: AppShellNavItem[] = [
     description: '공지, FAQ 및 1:1 문의',
     group: '서비스 & 설정',
     icon: Clapperboard,
+  },
+  {
+    label: '통합 이벤트 관리',
+    href: '/events',
+    description: '시즌 캠페인, 룰렛·공구·래플 제어',
+    group: '서비스 & 설정',
+    icon: Gift,
   },
   {
     label: '광고 & 리워드',

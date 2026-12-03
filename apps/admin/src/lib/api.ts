@@ -4163,6 +4163,80 @@ export async function updateAdminPartnerApproval(
   return res.data;
 }
 
+// ==========================================
+// 통합 이벤트 캠페인 (Campaign CMS) API
+// ==========================================
+export type EventEngineType =
+  | 'WELCOME_SPIN'
+  | 'PARTY_GROUP_BUY'
+  | 'RAFFLE_CAPSULE'
+  | 'PROMO_BANNER';
+
+export interface EventCampaignItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  description?: string | null;
+  bannerImageUrl?: string | null;
+  themeColor: string;
+  engineType: EventEngineType;
+  configJson: Record<string, any>;
+  isActive: boolean;
+  showOnHomeBanner: boolean;
+  sortOrder: number;
+  startAt: string;
+  endAt: string;
+  monthlyBudgetLimit?: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function getActiveEvents(homeOnly = false): Promise<EventCampaignItem[]> {
+  const res = await api.get('/events/active', {
+    params: homeOnly ? { homeOnly: 'true' } : {},
+  });
+  return res.data?.items || [];
+}
+
+export async function getEndedEvents(): Promise<EventCampaignItem[]> {
+  const res = await api.get('/events/ended');
+  return res.data?.items || [];
+}
+
+export async function getAdminEvents(): Promise<EventCampaignItem[]> {
+  const res = await api.get('/admin/events');
+  return res.data?.items || [];
+}
+
+export async function createAdminEvent(
+  payload: Partial<EventCampaignItem>,
+): Promise<EventCampaignItem> {
+  const res = await api.post('/admin/events', payload);
+  return res.data?.item || res.data;
+}
+
+export async function updateAdminEvent(
+  id: string,
+  payload: Partial<EventCampaignItem>,
+): Promise<EventCampaignItem> {
+  const res = await api.patch(`/admin/events/${id}`, payload);
+  return res.data?.item || res.data;
+}
+
+export async function deleteAdminEvent(id: string): Promise<{ ok: boolean }> {
+  const res = await api.delete(`/admin/events/${id}`);
+  return res.data;
+}
+
+export async function duplicateAdminEvent(
+  id: string,
+  overrides?: { title?: string; startAt?: string; endAt?: string },
+): Promise<EventCampaignItem> {
+  const res = await api.post(`/admin/events/${id}/duplicate`, overrides || {});
+  return res.data?.item || res.data;
+}
+
+
 
 
 

@@ -240,4 +240,47 @@ export async function getMobileOfferwalls(): Promise<PublicOfferwallItem[]> {
   }
 }
 
+export type EventEngineType =
+  | 'WELCOME_SPIN'
+  | 'PARTY_GROUP_BUY'
+  | 'RAFFLE_CAPSULE'
+  | 'PROMO_BANNER';
+
+export interface EventCampaignItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  description?: string | null;
+  bannerImageUrl?: string | null;
+  themeColor: string;
+  engineType: EventEngineType;
+  configJson: Record<string, any>;
+  isActive: boolean;
+  showOnHomeBanner: boolean;
+  sortOrder: number;
+  startAt: string;
+  endAt: string;
+}
+
+export async function getActiveEvents(homeOnly = false): Promise<EventCampaignItem[]> {
+  try {
+    const res = await client.get('/events/active', {
+      params: homeOnly ? { homeOnly: 'true' } : {},
+      timeout: 5000,
+    });
+    return res?.data?.items || [];
+  } catch {
+    return [];
+  }
+}
+
+export async function getEndedEvents(): Promise<EventCampaignItem[]> {
+  try {
+    const res = await client.get('/events/ended', { timeout: 5000 });
+    return res?.data?.items || [];
+  } catch {
+    return [];
+  }
+}
+
 

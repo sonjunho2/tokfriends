@@ -1094,14 +1094,7 @@ export default function MarketScreen({ navigation, route }: any) {
           numColumns={2}
           contentContainerStyle={styles.gridContent}
           columnWrapperStyle={styles.gridRow}
-          ListHeaderComponent={
-            !trimmedQuery ? (
-              <View>
-                {renderPartyDealsSection()}
-                {renderAdBannerSection()}
-              </View>
-            ) : null
-          }
+          ListHeaderComponent={!trimmedQuery ? renderAdBannerSection : null}
           renderItem={
             selectedType === 'B2C_NORMAL'
               ? (renderNormalProductItem as any)

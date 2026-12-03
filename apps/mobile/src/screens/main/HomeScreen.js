@@ -33,6 +33,7 @@ import {
 import { fetchSudaPosts, INITIAL_SUDA_POSTS } from '../../services/sudaService';
 import {
   fetchAdsByPlacement,
+  getActiveEvents,
   recordAdImpression,
   recordAdClick,
 } from '../../services/adsService';
@@ -189,6 +190,7 @@ export default function HomeScreen({ navigation }) {
 
   // 상단 히어로 광고 배너 상태
   const [homeAds, setHomeAds] = useState([]);
+  const [homeEvents, setHomeEvents] = useState([]);
   const [activePartyOrder, setActivePartyOrder] = useState(null);
   const [currentHomeAdIdx, setCurrentHomeAdIdx] = useState(0);
   const homeAdListRef = useRef(null);
@@ -198,11 +200,16 @@ export default function HomeScreen({ navigation }) {
   const loadHomeData = useCallback(async ({ refresh = false } = {}) => {
     if (refresh) setRefreshing(true);
     try {
-      const [liveRes, adsRes, ordersRes] = await Promise.allSettled([
+      const [liveRes, adsRes, ordersRes, eventsRes] = await Promise.allSettled([
         apiClient.getLiveRooms(),
         fetchAdsByPlacement('HOME_BANNER'),
         fetchMyOrders().catch(() => []),
+        getActiveEvents(true).catch(() => []),
       ]);
+
+      if (eventsRes.status === 'fulfilled' && Array.isArray(eventsRes.value)) {
+        setHomeEvents(eventsRes.value);
+      }
 
       if (ordersRes.status === 'fulfilled' && Array.isArray(ordersRes.value)) {
         const pendingParty = ordersRes.value.find(
@@ -381,14 +388,15 @@ export default function HomeScreen({ navigation }) {
   // 2. 홈 상단 히어로 광고 배너 (HOME_BANNER)
   // =================================================================
   const renderHeroAdBannerSection = () => {
-    const heroPartySlide = {
-      id: 'hero-party-100',
-      title: '신규 친구 2명 초대하면 생필품이 100원! (선착순 3인 파티 공구)',
-      description: '결제 후 친구 2명만 초대하면 100원 특가 상품이 즉시 발송됩니다.',
-      imageUrl: 'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=900&auto=format&fit=crop&q=80',
-      isPartyPromo: true,
-    };
-    const slides = [heroPartySlide, ...homeAds];
+    const eventSlides = homeEvents.map((ev) => ({
+      id: `ev-${ev.id}`,
+      title: ev.title,
+      description: ev.subtitle,
+      imageUrl: ev.bannerImageUrl || 'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=900&auto=format&fit=crop&q=80',
+      isEventCampaign: true,
+    }));
+    const slides = [...eventSlides, ...homeAds];
+    if (slides.length === 0) return null;
     return (
       <View style={styles.homeHeroWrap}>
         <FlatList
@@ -403,7 +411,7 @@ export default function HomeScreen({ navigation }) {
             if (idx >= 0 && idx < slides.length) {
               setCurrentHomeAdIdx(idx);
               const cur = slides[idx];
-              if (cur?.id && !cur?.isPartyPromo && !seenHomeAdRef.current.has(cur.id)) {
+              if (cur?.id && !cur?.isEventCampaign && !seenHomeAdRef.current.has(cur.id)) {
                 seenHomeAdRef.current.add(cur.id);
                 recordAdImpression(cur.id);
               }
@@ -414,11 +422,8 @@ export default function HomeScreen({ navigation }) {
               style={styles.homeHeroCard}
               activeOpacity={0.92}
               onPress={() => {
-                if (item.isPartyPromo) {
-                  navigation.navigate('Market', {
-                    screen: 'MarketMain',
-                    params: { initialTab: 'B2C_GROUP' },
-                  });
+                if (item.isEventCampaign) {
+                  navigation.navigate('Events');
                   return;
                 }
                 recordAdClick(item.id);
@@ -433,15 +438,15 @@ export default function HomeScreen({ navigation }) {
                 style={styles.homeHeroGradient}
               >
                 <View style={styles.homeHeroBadgeRow}>
-                  <View style={[styles.homeHeroAdBadge, item.isPartyPromo && { backgroundColor: '#FF3B6B' }]}>
+                  <View style={[styles.homeHeroAdBadge, item.isEventCampaign && { backgroundColor: '#FF3B6B' }]}>
                     <Text style={styles.homeHeroAdBadgeText}>
-                      {item.isPartyPromo ? '100원 팀원 공구' : 'SPONSORED'}
+                      {item.isEventCampaign ? 'EVENT' : 'SPONSORED'}
                     </Text>
                   </View>
                   <View style={styles.homeHeroCategoryBadge}>
                     <Ionicons name="sparkles" size={11} color="#F8FAFC" style={{ marginRight: 3 }} />
                     <Text style={styles.homeHeroCategory}>
-                      {item.isPartyPromo ? '선착순 3인 파티' : '모꼬 특별 혜택'}
+                      {item.isEventCampaign ? '진행 중인 이벤트' : '모꼬 특별 혜택'}
                     </Text>
                   </View>
                 </View>
@@ -1356,76 +1361,49 @@ export default function HomeScreen({ navigation }) {
             {/* 1. 홈 상단 스폰서/프로모션 히어로 배너 */}
             {renderHeroAdBannerSection()}
 
-            {/* 1.5 홈 이벤트 퀵 숏컷 바 */}
-            <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginTop: 12, marginBottom: 4 }}>
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() =>
-                  navigation.navigate('Market', {
-                    screen: 'MarketMain',
-                    params: { initialTab: 'B2C_GROUP' },
-                  })
-                }
-                style={{
-                  flex: 1,
-                  backgroundColor: '#FFFFFF',
-                  borderWidth: 1,
-                  borderColor: '#E2E8F0',
-                  borderRadius: 12,
-                  paddingVertical: 10,
-                  paddingHorizontal: 8,
-                  alignItems: 'center',
-                  gap: 4,
-                }}
-              >
-                <Ionicons name="people" size={18} color="#FF3B6B" />
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#0F172A' }} numberOfLines={1}>
-                  100원 팀원 공구
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => navigation.navigate('FreeHoneyStation')}
-                style={{
-                  flex: 1,
-                  backgroundColor: '#FFFFFF',
-                  borderWidth: 1,
-                  borderColor: '#E2E8F0',
-                  borderRadius: 12,
-                  paddingVertical: 10,
-                  paddingHorizontal: 8,
-                  alignItems: 'center',
-                  gap: 4,
-                }}
-              >
-                <Ionicons name="disc" size={18} color="#FF3B6B" />
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#0F172A' }} numberOfLines={1}>
-                  1,000꿀떡 룰렛
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => navigation.navigate('FreeHoneyStation')}
-                style={{
-                  flex: 1,
-                  backgroundColor: '#FFFFFF',
-                  borderWidth: 1,
-                  borderColor: '#E2E8F0',
-                  borderRadius: 12,
-                  paddingVertical: 10,
-                  paddingHorizontal: 8,
-                  alignItems: 'center',
-                  gap: 4,
-                }}
-              >
-                <Ionicons name="trophy" size={18} color="#FF3B6B" />
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#0F172A' }} numberOfLines={1}>
-                  주간 치킨 복권
-                </Text>
-              </TouchableOpacity>
-            </View>
+            {/* 1.5 전체 이벤트 보기 단일 진입 버튼 */}
+            <TouchableOpacity
+              activeOpacity={0.88}
+              onPress={() => navigation.navigate('Events')}
+              style={{
+                marginHorizontal: 16,
+                marginTop: 12,
+                marginBottom: 4,
+                backgroundColor: '#FFFFFF',
+                borderWidth: 1,
+                borderColor: '#E2E8F0',
+                borderRadius: 14,
+                paddingHorizontal: 14,
+                paddingVertical: 12,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 10,
+                    backgroundColor: '#FFEBF0',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Ionicons name="gift" size={18} color="#FF3B6B" />
+                </View>
+                <View>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A' }}>
+                    전체 이벤트 보기
+                  </Text>
+                  <Text style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>
+                    룰렛 · 3인 파티 공구 · 주간 래플 모아보기
+                  </Text>
+                </View>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color="#FF3B6B" />
+            </TouchableOpacity>
 
             {/* 2. 🔥 실시간 LIVE Top3 (화려한 3열 고정 엠블럼) */}
             {renderLiveTop3Section()}

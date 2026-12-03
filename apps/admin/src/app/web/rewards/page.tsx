@@ -284,6 +284,12 @@ export default function WebRewardsPage() {
 
           <div className="flex items-center gap-2">
             <Button asChild variant="outline" size="sm" className="h-9 text-xs font-bold border-slate-200">
+              <Link href="/web/events">
+                <Sparkles className="w-3.5 h-3.5 mr-1.5 text-[#FF3B6B]" />
+                이벤트 허브
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm" className="h-9 text-xs font-bold border-slate-200">
               <Link href="/web/giftishow">
                 <Gift className="w-3.5 h-3.5 mr-1.5 text-[#FF3B6B]" />
                 기프티콘 교환소
@@ -324,169 +330,6 @@ export default function WebRewardsPage() {
             </CardContent>
           </Card>
         )}
-
-        {/* 1. 첫 기프티콘 달성 게이지 & 주간 래플 현황 */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* 첫 기프티콘 달성 게이지 */}
-          <Card className="border-slate-200 bg-white shadow-xs">
-            <CardHeader className="pb-3 border-b border-slate-100">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-9 h-9 rounded-xl bg-[#FFF0F5] flex items-center justify-center">
-                    <Gift className="w-5 h-5 text-[#FF3B6B]" />
-                  </div>
-                  <div>
-                    <CardTitle className="text-base font-bold text-slate-900">
-                      첫 기프티콘 달성 게이지
-                    </CardTitle>
-                    <CardDescription className="text-xs text-slate-500">
-                      목표 {(status?.welcomeMission?.targetHoney ?? 2000).toLocaleString()} 무료 꿀떡 달성 시 편의점/카페 쿠폰 교환 가능
-                    </CardDescription>
-                  </div>
-                </div>
-                <Badge className="bg-[#FFF0F5] text-[#FF3B6B] border-pink-200 text-xs font-bold">
-                  {status?.welcomeMission?.progressPercent ?? 0}%
-                </Badge>
-              </div>
-            </CardHeader>
-            <CardContent className="pt-4 space-y-4">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs font-semibold">
-                  <span className="text-slate-700">
-                    현재 {freeBalance.toLocaleString()} 꿀떡
-                  </span>
-                  <span className="text-[#FF3B6B]">
-                    {(status?.welcomeMission?.remainingHoney ?? 2000) === 0
-                      ? '기프티콘 교환 가능'
-                      : `목표까지 ${(status?.welcomeMission?.remainingHoney ?? 2000).toLocaleString()} 꿀떡 남음`}
-                  </span>
-                </div>
-                <div className="w-full h-3 rounded-full bg-slate-100 overflow-hidden border border-slate-200/80">
-                  <div
-                    className="h-full bg-[#FF3B6B] rounded-full transition-all duration-700"
-                    style={{ width: `${status?.welcomeMission?.progressPercent ?? 0}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <span className="text-xs text-slate-500">
-                  {status?.welcomeMission?.claimed
-                    ? '웰컴 룰렛 보상이 지급되었습니다. 친구 초대로 나머지를 채워보세요.'
-                    : '신규 본인인증(CI) 회원은 웰컴 룰렛으로 50% 시작 혜택을 받을 수 있습니다.'}
-                </span>
-                <div className="flex items-center gap-2">
-                  {!status?.welcomeMission?.claimed && (
-                    <Button
-                      size="sm"
-                      onClick={() => requireWebLogin(() => setSpinModalOpen(true))}
-                      className="h-9 px-4 bg-[#FF3B6B] hover:bg-[#E02956] text-white font-bold text-xs gap-1.5"
-                    >
-                      <Disc3 className="w-3.5 h-3.5" />
-                      웰컴 룰렛 돌리기
-                    </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={handleCopyInviteLink}
-                    className="h-9 px-3 border-slate-200 text-slate-700 font-semibold text-xs gap-1.5"
-                  >
-                    <Share2 className="w-3.5 h-3.5" />
-                    친구 초대
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* 주간 꿀떡 래플 & 모꼬 캡슐 */}
-          <Card className="border-slate-200 bg-white shadow-xs">
-            <CardHeader className="pb-3 border-b border-slate-100">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center">
-                    <Trophy className="w-5 h-5 text-slate-800" />
-                  </div>
-                  <div>
-                    <CardTitle className="text-base font-bold text-slate-900">
-                      주간 꿀떡 래플 추첨
-                    </CardTitle>
-                    <CardDescription className="text-xs text-slate-500">
-                      이번 주 경품: {raffleInfo?.prizeName || status?.raffle?.prizeName || '교촌치킨 허니콤보 + 콜라 1.25L'} ({raffleInfo?.winnerCount ?? 3}명)
-                    </CardDescription>
-                  </div>
-                </div>
-                <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-700 text-xs font-mono flex items-center gap-1">
-                  <Timer className="w-3 h-3 text-[#FF3B6B]" />
-                  {formatCountdown(countdownSec)}
-                </Badge>
-              </div>
-            </CardHeader>
-            <CardContent className="pt-4 space-y-4">
-              <div className="grid grid-cols-3 gap-2.5 text-center">
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <div className="text-[11px] text-slate-500">내 응모권</div>
-                  <div className="text-lg font-extrabold text-[#FF3B6B] font-mono mt-0.5">
-                    {raffleInfo?.myTickets ?? status?.raffle?.tickets ?? 0}매
-                  </div>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <div className="text-[11px] text-slate-500">전체 참여자</div>
-                  <div className="text-lg font-extrabold text-slate-900 font-mono mt-0.5">
-                    {(raffleInfo?.totalParticipants ?? 0).toLocaleString()}명
-                  </div>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <div className="text-[11px] text-slate-500">오픈 가능 캡슐</div>
-                  <div className="text-lg font-extrabold text-slate-900 font-mono mt-0.5">
-                    {status?.capsule?.availableCount ?? 0}개
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-slate-500">
-                  출석체크 또는 광고 시청 시 보너스 꿀떡 + 응모권 캡슐이 지급됩니다.
-                </span>
-                <Button
-                  size="sm"
-                  disabled={(status?.capsule?.availableCount ?? 0) <= 0}
-                  onClick={() => {
-                    setCapsuleResult(null)
-                    setCapsuleModalOpen(true)
-                  }}
-                  className="h-9 px-4 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs gap-1.5 shrink-0"
-                >
-                  <PackageOpen className="w-3.5 h-3.5" />
-                  캡슐 열기
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* 보너스 이벤트: 100원 팀원 공구 교차 연결 */}
-        <Link href="/?tab=MARKET" className="block">
-          <Card className="border-slate-200 bg-white shadow-xs hover:border-[#FF3B6B]/50 transition-colors">
-            <CardContent className="py-4 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#FFF0F5] flex items-center justify-center shrink-0">
-                  <Users className="w-5 h-5 text-[#FF3B6B]" />
-                </div>
-                <div>
-                  <div className="text-sm font-bold text-slate-900">
-                    [보너스 이벤트] 친구 2명 초대하고 생필품 100원 공구 받기
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    3인 팀원 공구에서 100원 특가 상품을 결제하고 친구 2명을 초대하면 즉시 발송됩니다.
-                  </p>
-                </div>
-              </div>
-              <ArrowRight className="w-4 h-4 text-[#FF3B6B] shrink-0" />
-            </CardContent>
-          </Card>
-        </Link>
 
         {/* 1. 현재 보유 꿀떡 현황 (3원화 분리 표시) */}
         <Card className="border-slate-200 bg-white shadow-xs">

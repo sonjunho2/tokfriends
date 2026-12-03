@@ -782,3 +782,25 @@ model OfferwallProviderConfig {
   updatedAt          DateTime @updatedAt
 }
 
+model EventCampaign {
+  id                 String   @id @default(uuid())
+  title              String
+  subtitle           String
+  description        String?  @db.Text
+  bannerImageUrl     String?
+  themeColor         String   @default("#FF3B6B")
+  engineType         String   // WELCOME_SPIN | PARTY_GROUP_BUY | RAFFLE_CAPSULE | PROMO_BANNER
+  configJson         Json     @default("{}")
+  isActive           Boolean  @default(true)
+  showOnHomeBanner   Boolean  @default(true)
+  sortOrder          Int      @default(0)
+  startAt            DateTime @default(now())
+  endAt              DateTime
+  monthlyBudgetLimit Int?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([isActive, startAt, endAt])
+  @@index([engineType, isActive])
+}
+

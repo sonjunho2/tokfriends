@@ -18,6 +18,7 @@ import SettlementScreen from '../screens/my/SettlementScreen';
 import PointChargeScreen from '../screens/my/PointChargeScreen';
 import FreeHoneyStationScreen from '../screens/my/FreeHoneyStationScreen';
 import GiftishowExchangeScreen from '../screens/my/GiftishowExchangeScreen';
+import EventsScreen from '../screens/main/EventsScreen';
 import WishlistScreen from '../screens/my/WishlistScreen';
 import MySalesScreen from '../screens/my/MySalesScreen';
 import MyOrdersScreen from '../screens/my/MyOrdersScreen';
@@ -95,6 +96,11 @@ export function HomeStack() {
       <HomeStackNav.Screen
         name="GiftishowExchange"
         component={GiftishowExchangeScreen}
+        options={{ animation: 'slide_from_right' }}
+      />
+      <HomeStackNav.Screen
+        name="Events"
+        component={EventsScreen}
         options={{ animation: 'slide_from_right' }}
       />
       <HomeStackNav.Screen
@@ -312,6 +318,11 @@ export function MyPageStack() {
       <MyPageStackNav.Screen
         name="GiftishowExchange"
         component={GiftishowExchangeScreen}
+        options={{ animation: 'slide_from_right' }}
+      />
+      <MyPageStackNav.Screen
+        name="Events"
+        component={EventsScreen}
         options={{ animation: 'slide_from_right' }}
       />
       <MyPageStackNav.Screen

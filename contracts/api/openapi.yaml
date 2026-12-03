@@ -2606,6 +2606,80 @@ paths:
       responses:
         200:
           description: "Weekly raffle status"
+  /events/active:
+    get:
+      summary: "진행 중인 이벤트 캠페인 목록 조회"
+      tags:
+        - "events"
+      responses:
+        200:
+          description: "Active event campaigns"
+  /events/ended:
+    get:
+      summary: "종료된 이벤트 캠페인 목록 조회"
+      tags:
+        - "events"
+      responses:
+        200:
+          description: "Ended event campaigns"
+  /admin/events:
+    get:
+      summary: "어드민 전체 이벤트 캠페인 목록 조회"
+      tags:
+        - "admin"
+      responses:
+        200:
+          description: "All event campaigns"
+      security:
+        -
+          bearerAuth:
+
+    post:
+      summary: "어드민 신규 이벤트 캠페인 생성"
+      tags:
+        - "admin"
+      responses:
+        201:
+          description: "Event campaign created"
+      security:
+        -
+          bearerAuth:
+
+  /admin/events/{id}:
+    patch:
+      summary: "어드민 이벤트 캠페인 수정 및 ON/OFF 토글"
+      tags:
+        - "admin"
+      responses:
+        200:
+          description: "Event campaign updated"
+      security:
+        -
+          bearerAuth:
+
+    delete:
+      summary: "어드민 이벤트 캠페인 삭제"
+      tags:
+        - "admin"
+      responses:
+        200:
+          description: "Event campaign deleted"
+      security:
+        -
+          bearerAuth:
+
+  /admin/events/{id}/duplicate:
+    post:
+      summary: "어드민 기존 이벤트 캠페인 복제 생성"
+      tags:
+        - "admin"
+      responses:
+        201:
+          description: "Event campaign duplicated"
+      security:
+        -
+          bearerAuth:
+
   /store/giftishow/products:
     get:
       summary: "기프티쇼 비즈 모바일 기프티콘 교환 상품 목록 조회"

@@ -113,6 +113,8 @@ import {
   getMarketProducts,
   getNormalProducts,
   createMarketProduct,
+  getActiveEvents,
+  type EventCampaignItem,
   getSudaPosts,
   createSudaPost,
   deleteSudaPost,
@@ -2012,6 +2014,7 @@ export default function CustomerWebStorefrontPage() {
   const [newRoomEntryFee, setNewRoomEntryFee] = useState(500)
   const [sudaCategoryFilter, setSudaCategoryFilter] = useState('전체')
   const [heroIndex, setHeroIndex] = useState(0)
+  const [activeHomeEvents, setActiveHomeEvents] = useState<EventCampaignItem[]>([])
 
 
   // 전역 장바구니 Drawer 상태 및 아이템
@@ -3804,6 +3807,15 @@ export default function CustomerWebStorefrontPage() {
 
   // 마켓 상품(중고/일반/공동구매), 수다글, 채팅방 목록 실시간 API 로딩
   const refreshMarketData = useCallback(() => {
+    // 0) 홈 배너 노출 이벤트 캠페인 로드
+    getActiveEvents(true)
+      .then((evs) => {
+        if (Array.isArray(evs) && evs.length > 0) {
+          setActiveHomeEvents(evs)
+        }
+      })
+      .catch(() => {})
+
     // 1) 중고거래 상품 (C2C_USED)
     getMarketProducts({ type: 'C2C_USED' })
       .then((items) => {
@@ -5417,102 +5429,87 @@ export default function CustomerWebStorefrontPage() {
           {/* ======================================================= */}
           {activeTab === 'HOME' && (
             <div className="space-y-8 animate-in fade-in duration-200">
-              {/* 1) Hero Promotional Carousel */}
-              <div className="relative overflow-hidden rounded-3xl bg-slate-900 text-white shadow-xl min-h-[220px] sm:min-h-[260px] flex items-center">
-                <img
-                  src={INITIAL_HERO_BANNERS[heroIndex].image}
-                  alt="banner"
-                  className="absolute inset-0 h-full w-full object-cover opacity-40 transition-opacity duration-700"
-                />
-                <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-950/70 to-transparent" />
-                <div className="relative z-10 p-6 sm:p-10 max-w-2xl space-y-3">
-                  <Badge className="bg-pink-500 text-white font-bold border-none text-[11px]">
-                    {INITIAL_HERO_BANNERS[heroIndex].badge}
-                  </Badge>
-                  <h2 className="text-xl sm:text-3xl font-extrabold tracking-tight leading-snug">
-                    {INITIAL_HERO_BANNERS[heroIndex].title}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-300">
-                    {INITIAL_HERO_BANNERS[heroIndex].desc}
-                  </p>
-                  <div className="pt-2">
-                    <Button
-                      onClick={() => setActiveTab(INITIAL_HERO_BANNERS[heroIndex].linkTab)}
-                      className="bg-white text-slate-900 hover:bg-slate-100 font-bold text-xs h-8 sm:h-9 shadow-md rounded-xl"
-                    >
-                      자세히 보러가기
-                      <ArrowRight className="h-3.5 w-3.5 ml-1" />
-                    </Button>
-                  </div>
-                </div>
-
-                {/* Carousel Dots */}
-                <div className="absolute bottom-4 right-6 z-10 flex items-center gap-1.5">
-                  {INITIAL_HERO_BANNERS.map((_, i) => (
-                    <button
-                      key={i}
-                      onClick={() => setHeroIndex(i)}
-                      className={`h-2 rounded-full transition-all ${
-                        heroIndex === i ? 'w-6 bg-pink-500' : 'w-2 bg-white/40'
-                      }`}
+              {/* 1) Hero Promotional Carousel (어드민 통합 이벤트 캠페인 연동) */}
+              {(() => {
+                const dynamicSlides =
+                  activeHomeEvents.length > 0
+                    ? activeHomeEvents.map((ev) => ({
+                        id: ev.id,
+                        badge: '진행 중 이벤트',
+                        title: ev.title,
+                        desc: ev.subtitle,
+                        image:
+                          ev.bannerImageUrl ||
+                          'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=1200',
+                      }))
+                    : INITIAL_HERO_BANNERS
+                const safeIdx = heroIndex % dynamicSlides.length
+                const currentSlide = dynamicSlides[safeIdx]
+                return (
+                  <div className="relative overflow-hidden rounded-3xl bg-slate-900 text-white shadow-xl min-h-[220px] sm:min-h-[260px] flex items-center">
+                    <img
+                      src={currentSlide.image}
+                      alt="banner"
+                      className="absolute inset-0 h-full w-full object-cover opacity-40 transition-opacity duration-700"
                     />
-                  ))}
+                    <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-950/70 to-transparent" />
+                    <div className="relative z-10 p-6 sm:p-10 max-w-2xl space-y-3">
+                      <Badge className="bg-[#FF3B6B] text-white font-bold border-none text-[11px]">
+                        {currentSlide.badge}
+                      </Badge>
+                      <h2 className="text-xl sm:text-3xl font-extrabold tracking-tight leading-snug">
+                        {currentSlide.title}
+                      </h2>
+                      <p className="text-xs sm:text-sm text-slate-300">
+                        {currentSlide.desc}
+                      </p>
+                      <div className="pt-2 flex items-center gap-2">
+                        <Button
+                          asChild
+                          className="bg-white text-slate-900 hover:bg-slate-100 font-bold text-xs h-8 sm:h-9 shadow-md rounded-xl"
+                        >
+                          <Link href="/web/events">
+                            전체 이벤트 보기
+                            <ArrowRight className="h-3.5 w-3.5 ml-1" />
+                          </Link>
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="absolute bottom-4 right-6 z-10 flex items-center gap-1.5">
+                      {dynamicSlides.map((_, i) => (
+                        <button
+                          key={i}
+                          onClick={() => setHeroIndex(i)}
+                          className={`h-2 rounded-full transition-all ${
+                            safeIdx === i ? 'w-6 bg-[#FF3B6B]' : 'w-2 bg-white/40'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )
+              })()}
+
+              {/* 1.5) 전체 이벤트 허브 단일 진입 바 */}
+              <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-[#FFF0F5] flex items-center justify-center shrink-0">
+                    <Gift className="w-4 h-4 text-[#FF3B6B]" />
+                  </div>
+                  <div>
+                    <span className="text-xs sm:text-sm font-bold text-slate-900">모꼬 진행 중 이벤트</span>
+                    <span className="text-xs text-slate-500 ml-2 hidden sm:inline">
+                      룰렛 · 3인 파티 공구 · 주간 래플 혜택을 한곳에서 확인하세요.
+                    </span>
+                  </div>
                 </div>
-              </div>
-
-              {/* 1.5) 홈 퀵 이벤트 숏컷 바 */}
-              <div className="grid grid-cols-3 gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMarketSubTab('B2C_GROUP')
-                    setActiveTab('MARKET')
-                  }}
-                  className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between hover:border-[#FF3B6B]/50 transition-colors text-left"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-[#FFF0F5] flex items-center justify-center shrink-0">
-                      <Users className="w-4 h-4 text-[#FF3B6B]" />
-                    </div>
-                    <div>
-                      <div className="text-xs sm:text-sm font-bold text-slate-900">100원 팀원 공구</div>
-                      <div className="text-[11px] text-slate-500 hidden sm:block">친구 2명 초대 시 특가</div>
-                    </div>
-                  </div>
-                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 hidden sm:block" />
-                </button>
-
-                <Link
-                  href="/web/rewards"
-                  className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between hover:border-[#FF3B6B]/50 transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-[#FFF0F5] flex items-center justify-center shrink-0">
-                      <Gift className="w-4 h-4 text-[#FF3B6B]" />
-                    </div>
-                    <div>
-                      <div className="text-xs sm:text-sm font-bold text-slate-900">웰컴 룰렛</div>
-                      <div className="text-[11px] text-slate-500 hidden sm:block">첫 가입 1,000 꿀떡</div>
-                    </div>
-                  </div>
-                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 hidden sm:block" />
-                </Link>
-
-                <Link
-                  href="/web/rewards"
-                  className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between hover:border-[#FF3B6B]/50 transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
-                      <Trophy className="w-4 h-4 text-[#FF3B6B]" />
-                    </div>
-                    <div>
-                      <div className="text-xs sm:text-sm font-bold text-slate-900">주간 래플</div>
-                      <div className="text-[11px] text-slate-500 hidden sm:block">매주 치킨·커피 추첨</div>
-                    </div>
-                  </div>
-                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 hidden sm:block" />
-                </Link>
+                <Button asChild size="sm" variant="outline" className="h-8 text-xs font-bold border-slate-200 text-[#FF3B6B]">
+                  <Link href="/web/events">
+                    전체 이벤트 보기
+                    <ArrowRight className="w-3.5 h-3.5 ml-1" />
+                  </Link>
+                </Button>
               </div>
 
               {/* 2) 🔴 인기 라이브 & 🏆 랭킹 (좌우 높이 및 수직 비율 완벽 동기화 레이아웃) */}
@@ -6401,78 +6398,6 @@ export default function CustomerWebStorefrontPage() {
                   ))}
                 </div>
               </div>
-
-              {/* 1.5) 친구 2명 모으면 100원! 3인 팀원 공구 전용 섹션 */}
-              {(() => {
-                const partyItems = marketProducts.filter(
-                  (p) => Number((p as any).inviteRequiredCount ?? 0) > 0 || (p.price > 0 && p.price <= 100),
-                )
-                if (partyItems.length === 0) return null
-                return (
-                  <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Users className="w-5 h-5 text-[#FF3B6B]" />
-                        <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
-                          친구 2명 모으면 100원! 3인 팀원 공구
-                        </h3>
-                      </div>
-                      <span className="text-xs font-semibold text-[#FF3B6B]">초대 달성 시 즉시 발송</span>
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-                      {partyItems.map((item) => (
-                        <div
-                          key={`web-party-${item.id}`}
-                          onClick={() => {
-                            setSelectedProductDetail({
-                              id: item.id,
-                              name: item.title,
-                              price: item.price,
-                              originalPrice: item.originalPrice || item.price,
-                              category: item.category || 'GROUP_BUY',
-                              images: Array.isArray(item.images) ? item.images : [],
-                              description: item.description || '',
-                              sellerName: item.sellerName || '모꼬 공식',
-                              isFreeShipping: true,
-                              stock: 100,
-                              inviteRequiredCount: Number((item as any).inviteRequiredCount ?? 2),
-                            } as any)
-                          }}
-                          className="group cursor-pointer rounded-2xl border border-slate-200 bg-white overflow-hidden hover:border-[#FF3B6B]/60 transition-all"
-                        >
-                          <div className="relative aspect-square bg-slate-100">
-                            <img
-                              src={item.images?.[0] || 'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=600'}
-                              alt={item.title}
-                              className="w-full h-full object-cover"
-                            />
-                            <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-[#FF3B6B] text-white text-[11px] font-bold">
-                              친구초대 100원
-                            </span>
-                          </div>
-                          <div className="p-3.5 space-y-2">
-                            <div className="text-sm font-semibold text-slate-900 line-clamp-1">{item.title}</div>
-                            <div className="text-base font-extrabold text-[#FF3B6B]">
-                              {item.price.toLocaleString()}원
-                            </div>
-                            <div className="grid grid-cols-3 gap-1 pt-1">
-                              <div className="rounded-md border border-[#FF3B6B] bg-[#FFF0F5] py-1 text-center text-[10px] font-bold text-[#FF3B6B]">
-                                나
-                              </div>
-                              <div className="rounded-md border border-slate-200 bg-slate-50 py-1 text-center text-[10px] font-semibold text-slate-500">
-                                빈 슬롯 1
-                              </div>
-                              <div className="rounded-md border border-slate-200 bg-slate-50 py-1 text-center text-[10px] font-semibold text-slate-500">
-                                빈 슬롯 2
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                )
-              })()}
 
               {/* 2) Market Sub-nav Header (좌측 대형 탭: 중고거래 / 마켓상품 / 공동구매) */}
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b pb-4">

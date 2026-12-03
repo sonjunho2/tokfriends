@@ -20,6 +20,7 @@ import { StoreService } from './store.service';
 import { SettlementService } from '../admin/settlement.service';
 import { HoneyWalletService } from '../honey-wallet/honey-wallet.service';
 import { OfferwallService } from '../honey-wallet/offerwall.service';
+import { EventsService } from '../events/events.service';
 
 @ApiTags('store')
 @Controller()
@@ -45,6 +46,7 @@ export class StoreController {
     private readonly settlementService: SettlementService,
     private readonly honeyWallet: HoneyWalletService,
     private readonly offerwallService: OfferwallService,
+    private readonly eventsService: EventsService,
   ) {}
 
   private loadRewardPolicies() {
@@ -404,8 +406,14 @@ export class StoreController {
     const dailyLimit = policies.dailyAdLimit ?? 5;
     const freeHoneyBalance = Number((balanceRes as any).freeHoneyBalance ?? 0);
     const ciVerified = Boolean((balanceRes as any).ciVerified);
-    const targetHoney = Number(policies.welcomeTargetHoney ?? 2000);
-    const spinRewardHoney = Number(policies.welcomeSpinRewardHoney ?? 1000);
+    const [welcomeCampaign, raffleCampaign] = await Promise.all([
+      this.eventsService.getActiveConfigByEngine('WELCOME_SPIN').catch(() => null),
+      this.eventsService.getActiveConfigByEngine('RAFFLE_CAPSULE').catch(() => null),
+    ]);
+    const welcomeCfg = (welcomeCampaign?.configJson as any) || {};
+    const raffleCfg = (raffleCampaign?.configJson as any) || {};
+    const targetHoney = Number(welcomeCfg.targetHoney ?? policies.welcomeTargetHoney ?? 2000);
+    const spinRewardHoney = Number(welcomeCfg.rewardHoney ?? policies.welcomeSpinRewardHoney ?? 1000);
     const remainingHoney = Math.max(0, targetHoney - freeHoneyBalance);
     const progressPercent = Math.min(100, Math.round((freeHoneyBalance / Math.max(1, targetHoney)) * 100));
     const totalEligibleCapsules = (checkedInToday ? 1 : 0) + todayWatchCount;
@@ -442,8 +450,8 @@ export class StoreController {
         },
         raffle: {
           tickets: raffleTickets,
-          prizeName: policies.rafflePrizeName || '교촌치킨 허니콤보 + 콜라 1.25L',
-          winnerCount: Number(policies.raffleWinnerCount ?? 3),
+          prizeName: String(raffleCfg.prizeName || policies.rafflePrizeName || '교촌치킨 허니콤보 + 콜라 1.25L'),
+          winnerCount: Number(raffleCfg.winnerCount ?? policies.raffleWinnerCount ?? 3),
         },
         capsule: {
           openedTodayCount: todayCapsuleCount,
@@ -494,8 +502,13 @@ export class StoreController {
     }
 
     const policies = this.honeyWallet.getPolicies();
-    const rewardHoney = Number(policies.welcomeSpinRewardHoney ?? 1000);
-    const targetHoney = Number(policies.welcomeTargetHoney ?? 2000);
+    const welcomeCampaign = await this.eventsService.getActiveConfigByEngine('WELCOME_SPIN').catch(() => null);
+    const welcomeCfg = (welcomeCampaign?.configJson as any) || {};
+    if (welcomeCampaign && welcomeCampaign.monthlyBudgetLimit && budgetStatus.spentKrw >= welcomeCampaign.monthlyBudgetLimit) {
+      throw new BadRequestException('이번 달 웰컴 이벤트 예산이 모두 소진되어 일시 중지되었습니다.');
+    }
+    const rewardHoney = Number(welcomeCfg.rewardHoney ?? policies.welcomeSpinRewardHoney ?? 1000);
+    const targetHoney = Number(welcomeCfg.targetHoney ?? policies.welcomeTargetHoney ?? 2000);
     const todayStr = this.honeyWallet.getKstDateString();
 
     const walletRes = await this.honeyWallet.awardFreeHoney({
@@ -574,8 +587,13 @@ export class StoreController {
       throw new BadRequestException('출석체크 또는 보상형 광고 시청을 먼저 완료해주세요.');
     }
 
-    const bonusPool = [5, 10, 15, 20, 30, 50];
-    const bonusHoney = bonusPool[Math.floor(Math.random() * bonusPool.length)];
+    const raffleCampaign = await this.eventsService.getActiveConfigByEngine('RAFFLE_CAPSULE').catch(() => null);
+    const raffleCfg = (raffleCampaign?.configJson as any) || {};
+    const bonusMin = Number(raffleCfg.bonusMin ?? 5);
+    const bonusMax = Number(raffleCfg.bonusMax ?? 50);
+    const bonusPool = [5, 10, 15, 20, 30, 50].filter((v) => v >= bonusMin && v <= bonusMax);
+    const finalPool = bonusPool.length > 0 ? bonusPool : [Math.max(1, bonusMin)];
+    const bonusHoney = finalPool[Math.floor(Math.random() * finalPool.length)];
     const txId = `capsule-${userId}-${todayStr}-${capCount + 1}`;
 
     const walletRes = await this.honeyWallet.awardFreeHoney({
@@ -623,6 +641,8 @@ export class StoreController {
     const userId = user?.id || user?.sub;
     const policies = this.honeyWallet.getPolicies();
     const { drawAt, remainingSeconds } = this.getNextSundayDrawAt();
+    const raffleCampaign = await this.eventsService.getActiveConfigByEngine('RAFFLE_CAPSULE').catch(() => null);
+    const raffleCfg = (raffleCampaign?.configJson as any) || {};
 
     const [participantsAgg, myUser] = await Promise.all([
       this.prisma.user
@@ -642,8 +662,8 @@ export class StoreController {
     return {
       ok: true,
       data: {
-        prizeName: policies.rafflePrizeName || '교촌치킨 허니콤보 + 콜라 1.25L',
-        winnerCount: Number(policies.raffleWinnerCount ?? 3),
+        prizeName: String(raffleCfg.prizeName || policies.rafflePrizeName || '교촌치킨 허니콤보 + 콜라 1.25L'),
+        winnerCount: Number(raffleCfg.winnerCount ?? policies.raffleWinnerCount ?? 3),
         myTickets: Number(myUser?.raffleTickets ?? 0),
         totalParticipants: Number(participantsAgg?._count?.id ?? 0),
         totalTickets: Number(participantsAgg?._sum?.raffleTickets ?? 0),
