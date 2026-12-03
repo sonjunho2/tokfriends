@@ -201,6 +201,23 @@ export class HoneyWalletService implements OnModuleInit {
       );`,
       `CREATE INDEX IF NOT EXISTS "EventCampaign_isActive_startAt_endAt_idx" ON "EventCampaign"("isActive", "startAt", "endAt");`,
       `CREATE INDEX IF NOT EXISTS "EventCampaign_engineType_isActive_idx" ON "EventCampaign"("engineType", "isActive");`,
+      `CREATE TABLE IF NOT EXISTS "EventCampaignProgress" (
+        "id" TEXT NOT NULL,
+        "campaignId" TEXT NOT NULL,
+        "userId" TEXT NOT NULL,
+        "progressPct" INTEGER NOT NULL DEFAULT 0,
+        "spinDone" BOOLEAN NOT NULL DEFAULT false,
+        "spinPct" INTEGER NOT NULL DEFAULT 0,
+        "adViewsCount" INTEGER NOT NULL DEFAULT 0,
+        "inviteCount" INTEGER NOT NULL DEFAULT 0,
+        "claimedAt" TIMESTAMP(3),
+        "rewardedText" TEXT,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "EventCampaignProgress_pkey" PRIMARY KEY ("id")
+      );`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS "EventCampaignProgress_campaignId_userId_key" ON "EventCampaignProgress"("campaignId", "userId");`,
+      `CREATE INDEX IF NOT EXISTS "EventCampaignProgress_userId_idx" ON "EventCampaignProgress"("userId");`,
     ];
 
     for (const sql of statements) {

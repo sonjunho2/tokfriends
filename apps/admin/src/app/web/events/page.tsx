@@ -6,9 +6,12 @@ import {
   ArrowLeft,
   ArrowRight,
   Calendar,
+  CheckCircle2,
+  Circle,
   Disc3,
   Gift,
   PackageOpen,
+  PlayCircle,
   Share2,
   Ticket,
   Timer,
@@ -27,13 +30,17 @@ import {
 } from '@/components/ui/dialog'
 import { useToast } from '@/components/ui/use-toast'
 import {
-  claimWebWelcomeSpin,
+  adStepEventCampaign,
+  claimEventCampaign,
   getActiveEvents,
   getEndedEvents,
+  getEventProgress,
   getWebRewardsStatus,
   getWebWeeklyRaffle,
   openWebRewardCapsule,
+  spinEventCampaign,
   type EventCampaignItem,
+  type EventProgressItem,
   type WebRewardsStatus,
 } from '@/lib/api'
 import { useWebAuth } from '@/lib/auth-context'
@@ -54,6 +61,51 @@ function formatCountdown(sec: number): string {
   return `${d}일 ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
 }
 
+function EventBannerGraphic({ ev, badgeText }: { ev: EventCampaignItem; badgeText: string }) {
+  const [imgBroken, setImgBroken] = useState(false)
+  const accent = ev.themeColor || '#FF3B6B'
+
+  return (
+    <div className="aspect-[2/1] bg-slate-100 relative overflow-hidden border-b border-slate-100">
+      {ev.bannerImageUrl && !imgBroken ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={ev.bannerImageUrl}
+          alt={ev.title}
+          className="w-full h-full object-cover"
+          onError={() => setImgBroken(true)}
+        />
+      ) : (
+        <div
+          className="w-full h-full flex items-center justify-between px-6 py-4 text-white"
+          style={{ backgroundColor: accent }}
+        >
+          <div className="space-y-1 max-w-[75%]">
+            <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-white/20">
+              MOCCO EVENT
+            </span>
+            <div className="text-base sm:text-lg font-extrabold leading-snug line-clamp-2">{ev.title}</div>
+          </div>
+          <div className="w-14 h-14 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+            {ev.engineType === 'WELCOME_SPIN' ? (
+              <Disc3 className="w-7 h-7 text-white" />
+            ) : ev.engineType === 'PARTY_GROUP_BUY' ? (
+              <Users className="w-7 h-7 text-white" />
+            ) : ev.engineType === 'RAFFLE_CAPSULE' ? (
+              <Trophy className="w-7 h-7 text-white" />
+            ) : (
+              <Gift className="w-7 h-7 text-white" />
+            )}
+          </div>
+        </div>
+      )}
+      <Badge className="absolute top-3 left-3 bg-slate-900/85 text-white border-none text-[11px] font-bold">
+        {badgeText}
+      </Badge>
+    </div>
+  )
+}
+
 export default function WebEventsHubPage() {
   const { toast } = useToast()
   const { isAuthenticated, openLoginModal } = useWebAuth()
@@ -61,16 +113,20 @@ export default function WebEventsHubPage() {
   const [tab, setTab] = useState<'ACTIVE' | 'ENDED'>('ACTIVE')
   const [activeList, setActiveList] = useState<EventCampaignItem[]>([])
   const [endedList, setEndedList] = useState<EventCampaignItem[]>([])
+  const [progressMap, setProgressMap] = useState<Record<string, EventProgressItem>>({})
   const [loading, setLoading] = useState(true)
-  const [selectedEvent, setSelectedEvent] = useState<EventCampaignItem | null>(null)
 
-  // Engine states
+  // Pure roulette modal state
+  const [spinModalEvent, setSpinModalEvent] = useState<EventCampaignItem | null>(null)
+  const [spinning, setSpinning] = useState(false)
+  const [spinDeg, setSpinDeg] = useState(0)
+  const [spinResultText, setSpinResultText] = useState<string | null>(null)
+
+  // Raffle & reward status
   const [rewardStatus, setRewardStatus] = useState<WebRewardsStatus | null>(null)
   const [raffleInfo, setRaffleInfo] = useState<any>(null)
   const [countdownSec, setCountdownSec] = useState(0)
-  const [spinning, setSpinning] = useState(false)
-  const [spinDeg, setSpinDeg] = useState(0)
-  const [spinResult, setSpinResult] = useState<string | null>(null)
+  const [busyCampaignId, setBusyCampaignId] = useState<string | null>(null)
   const [openingCapsule, setOpeningCapsule] = useState(false)
   const [capsuleResult, setCapsuleResult] = useState<any>(null)
 
@@ -90,6 +146,20 @@ export default function WebEventsHubPage() {
         setRaffleInfo(raffle)
         setCountdownSec(Number(raffle.remainingSeconds ?? 0))
       }
+
+      const progressEntries = await Promise.all(
+        act
+          .filter((ev) => ev.engineType === 'WELCOME_SPIN')
+          .map(async (ev) => {
+            const p = await getEventProgress(ev.id).catch(() => null)
+            return [ev.id, p] as const
+          }),
+      )
+      const nextMap: Record<string, EventProgressItem> = {}
+      for (const [id, p] of progressEntries) {
+        if (p) nextMap[id] = p
+      }
+      setProgressMap(nextMap)
     } finally {
       setLoading(false)
     }
@@ -105,7 +175,7 @@ export default function WebEventsHubPage() {
       setCountdownSec((prev) => (prev > 0 ? prev - 1 : 0))
     }, 1000)
     return () => clearInterval(t)
-  }, [countdownSec > 0])
+  }, [countdownSec])
 
   const requireLogin = (fn: () => void) => {
     if (!isAuthenticated) {
@@ -116,47 +186,111 @@ export default function WebEventsHubPage() {
     fn()
   }
 
-  const handleOpenEvent = (ev: EventCampaignItem) => {
-    setSpinResult(null)
-    setCapsuleResult(null)
-    setSelectedEvent(ev)
+  const handleOpenSpinModal = (ev: EventCampaignItem) => {
+    requireLogin(() => {
+      setSpinResultText(null)
+      setSpinModalEvent(ev)
+    })
   }
 
-  const handleRunSpin = () => {
-    requireLogin(async () => {
-      if (spinning) return
-      setSpinning(true)
-      setSpinDeg((prev) => prev + 1440)
-      try {
-        const res = await claimWebWelcomeSpin()
-        setTimeout(async () => {
-          setSpinResult(res.message)
-          toast({ title: '웰컴 룰렛 당첨', description: res.message })
-          await loadAll()
-          setSpinning(false)
-        }, 1100)
-      } catch (err: any) {
+  const handleRunPureSpin = async () => {
+    if (!spinModalEvent || spinning) return
+    setSpinning(true)
+    setSpinDeg((prev) => prev + 1440)
+    try {
+      const res = await spinEventCampaign(spinModalEvent.id)
+      setTimeout(async () => {
+        const added = Number(res?.addedPercent ?? 50)
+        setSpinResultText(res?.alreadyDone ? res.message : `+${added}% 게이지 획득!`)
+        if (res?.progress) {
+          setProgressMap((prev) => ({ ...prev, [spinModalEvent.id]: res.progress }))
+        }
         setSpinning(false)
+      }, 1050)
+    } catch (err: any) {
+      setSpinning(false)
+      toast({
+        title: '스핀 안내',
+        description: err?.response?.data?.message || '룰렛 스핀을 진행할 수 없습니다.',
+        variant: 'destructive',
+      })
+    }
+  }
+
+  const handleCloseSpinModal = async () => {
+    setSpinModalEvent(null)
+    setSpinResultText(null)
+    await loadAll()
+  }
+
+  const handleAdStep = (ev: EventCampaignItem) => {
+    requireLogin(async () => {
+      setBusyCampaignId(ev.id)
+      try {
+        const res = await adStepEventCampaign(ev.id)
+        if (res?.progress) {
+          setProgressMap((prev) => ({ ...prev, [ev.id]: res.progress }))
+        }
+        toast({ title: '광고 시청 미션', description: res?.message || '게이지가 적립되었습니다.' })
+      } catch (err: any) {
         toast({
-          title: '참여 안내',
-          description: err?.response?.data?.message || '본인인증 완료 후 1회 참여할 수 있습니다.',
+          title: '미션 안내',
+          description: err?.response?.data?.message || '광고 미션 처리 중 오류가 발생했습니다.',
           variant: 'destructive',
         })
+      } finally {
+        setBusyCampaignId(null)
       }
     })
+  }
+
+  const handleClaimReward = (ev: EventCampaignItem) => {
+    requireLogin(async () => {
+      setBusyCampaignId(ev.id)
+      try {
+        const res = await claimEventCampaign(ev.id)
+        if (res?.progress) {
+          setProgressMap((prev) => ({ ...prev, [ev.id]: res.progress }))
+        }
+        toast({
+          title: '최종 보상 수령 완료',
+          description: res?.rewardedText || '보상이 지급되었습니다.',
+        })
+        await loadAll()
+      } catch (err: any) {
+        toast({
+          title: '보상 수령 안내',
+          description: err?.response?.data?.message || '아직 보상 조건을 달성하지 못했습니다.',
+          variant: 'destructive',
+        })
+      } finally {
+        setBusyCampaignId(null)
+      }
+    })
+  }
+
+  const handleShareInvite = async () => {
+    const code = rewardStatus?.referral?.referralCode || ''
+    const url = `${window.location.origin}/?ref=${code}`
+    if (navigator.share) {
+      await navigator.share({ title: '모꼬(MOCCO) 이벤트 초대', url }).catch(() => {})
+    } else if (navigator.clipboard) {
+      await navigator.clipboard.writeText(url)
+      toast({ title: '초대 링크 복사 완료', description: '친구에게 링크를 공유해보세요.' })
+    }
   }
 
   const handleOpenCapsule = () => {
     requireLogin(async () => {
       setOpeningCapsule(true)
       try {
-        const res = await openWebRewardCapsule('WEB_EVENT_HUB')
+        const res = await openWebRewardCapsule()
         setCapsuleResult(res)
         toast({ title: '모꼬 캡슐 오픈', description: res.message })
         await loadAll()
       } catch (err: any) {
         toast({
-          title: '캡슐 안내',
+          title: '캡슐 오픈 안내',
           description: err?.response?.data?.message || '무료 꿀떡 충전소에서 출석 또는 광고 시청 후 열 수 있습니다.',
           variant: 'destructive',
         })
@@ -169,42 +303,39 @@ export default function WebEventsHubPage() {
   const displayList = tab === 'ACTIVE' ? activeList : endedList
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-900">
       <WebLoginModal />
 
-      <header className="sticky top-0 z-40 h-16 bg-white/95 backdrop-blur-md border-b border-slate-200">
-        <div className="max-w-5xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+        <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-slate-900"
-            >
+            <Link href="/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-slate-900">
               <ArrowLeft className="w-4 h-4" />
-              <span>홈으로</span>
+              홈으로
             </Link>
             <span className="text-slate-300">|</span>
-            <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 flex items-center gap-1.5">
+            <h1 className="text-base font-bold text-slate-900 flex items-center gap-1.5">
               <Gift className="w-4 h-4 text-[#FF3B6B]" />
               모꼬 이벤트 허브
             </h1>
           </div>
-
-          <Button asChild variant="outline" size="sm" className="h-9 text-xs font-bold border-slate-200">
-            <Link href="/web/rewards">무료 꿀떡 충전소</Link>
-          </Button>
+          <Link href="/web/rewards">
+            <Button variant="outline" size="sm" className="h-8 text-xs font-semibold border-slate-200">
+              무료 꿀떡 충전소
+            </Button>
+          </Link>
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {/* Segment Tabs */}
-        <div className="inline-flex p-1 bg-slate-100 rounded-xl border border-slate-200/80">
+      <main className="max-w-5xl mx-auto px-4 py-6 space-y-6">
+        <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
           <button
             type="button"
             onClick={() => setTab('ACTIVE')}
-            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
+            className={`px-4 py-2 rounded-lg text-sm font-bold transition-colors ${
               tab === 'ACTIVE'
-                ? 'bg-white text-[#FF3B6B] shadow-2xs border border-slate-200/50'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#FF3B6B] text-white'
+                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
             }`}
           >
             진행 중인 이벤트 ({activeList.length})
@@ -212,17 +343,16 @@ export default function WebEventsHubPage() {
           <button
             type="button"
             onClick={() => setTab('ENDED')}
-            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors ${
+            className={`px-4 py-2 rounded-lg text-sm font-bold transition-colors ${
               tab === 'ENDED'
-                ? 'bg-white text-[#FF3B6B] shadow-2xs border border-slate-200/50'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-slate-900 text-white'
+                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
             }`}
           >
             종료된 이벤트 ({endedList.length})
           </button>
         </div>
 
-        {/* Event Cards Grid */}
         {loading ? (
           <div className="py-16 text-center text-sm text-slate-400">이벤트 목록을 불러오는 중입니다...</div>
         ) : displayList.length === 0 ? (
@@ -232,243 +362,292 @@ export default function WebEventsHubPage() {
             </CardContent>
           </Card>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {displayList.map((ev) => (
-              <Card
-                key={ev.id}
-                onClick={() => tab === 'ACTIVE' && handleOpenEvent(ev)}
-                className={`border-slate-200 bg-white overflow-hidden transition-all ${
-                  tab === 'ACTIVE' ? 'cursor-pointer hover:border-[#FF3B6B]/60 hover:shadow-sm' : 'opacity-75'
-                }`}
-              >
-                {ev.bannerImageUrl && (
-                  <div className="aspect-[16/7] bg-slate-100 relative overflow-hidden">
-                    <img
-                      src={ev.bannerImageUrl}
-                      alt={ev.title}
-                      className="w-full h-full object-cover"
-                    />
-                    <Badge className="absolute top-3 left-3 bg-slate-900/80 text-white border-none text-[11px] font-bold">
-                      {tab === 'ACTIVE' ? formatDDay(ev.endAt) : '종료'}
-                    </Badge>
-                  </div>
-                )}
-                <CardHeader className="pb-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <CardTitle className="text-base font-bold text-slate-900">{ev.title}</CardTitle>
-                    {!ev.bannerImageUrl && (
-                      <Badge variant="outline" className="text-[11px] font-bold border-pink-200 bg-[#FFF0F5] text-[#FF3B6B]">
-                        {tab === 'ACTIVE' ? formatDDay(ev.endAt) : '종료'}
-                      </Badge>
-                    )}
-                  </div>
-                  <CardDescription className="text-xs text-slate-600">{ev.subtitle}</CardDescription>
-                </CardHeader>
-                <CardContent className="pt-0 flex items-center justify-between text-xs text-slate-400">
-                  <span className="inline-flex items-center gap-1 font-mono">
-                    <Calendar className="w-3.5 h-3.5" />
-                    {String(ev.startAt).slice(0, 10)} ~ {String(ev.endAt).slice(0, 10)}
-                  </span>
+          <div className="space-y-6">
+            {displayList.map((ev) => {
+              const prog = progressMap[ev.id]
+              const cfg = (ev.configJson || {}) as Record<string, any>
+              const pct = prog?.progressPct ?? 0
+
+              return (
+                <Card key={ev.id} className={`border-slate-200 bg-white overflow-hidden ${tab === 'ENDED' ? 'opacity-75' : ''}`}>
+                  <EventBannerGraphic ev={ev} badgeText={tab === 'ACTIVE' ? formatDDay(ev.endAt) : '종료'} />
+
+                  <CardHeader className="pb-2">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <CardTitle className="text-lg font-bold text-slate-900">{ev.title}</CardTitle>
+                        <CardDescription className="text-xs text-slate-600 mt-1">{ev.subtitle}</CardDescription>
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-mono text-slate-400 shrink-0">
+                        <Calendar className="w-3.5 h-3.5" />
+                        {String(ev.startAt).slice(0, 10)} ~ {String(ev.endAt).slice(0, 10)}
+                      </span>
+                    </div>
+                  </CardHeader>
+
                   {tab === 'ACTIVE' && (
-                    <span className="inline-flex items-center gap-1 font-bold text-[#FF3B6B]">
-                      참여하기
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </span>
+                    <CardContent className="pt-2 space-y-4">
+                      {/* Engine 1: Inline Mission Track */}
+                      {ev.engineType === 'WELCOME_SPIN' && (
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-4">
+                          {/* Live Gauge Bar */}
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between text-xs font-bold">
+                              <span className="text-slate-700">
+                                {cfg.rewardType === 'PRODUCT'
+                                  ? `목표 보상: ${cfg.productName || ev.title}`
+                                  : `목표 보상: ${Number(cfg.rewardHoney ?? 1000).toLocaleString()} 무료 꿀떡`}
+                              </span>
+                              <span className="text-[#FF3B6B]">{pct}% 달성</span>
+                            </div>
+                            <div className="w-full h-3 rounded-full bg-slate-200 overflow-hidden">
+                              <div
+                                className="h-full bg-[#FF3B6B] rounded-full transition-all duration-700 ease-out"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {pct >= 100
+                                ? '목표 100%를 달성했습니다! 아래에서 최종 보상을 수령하세요.'
+                                : `보상 수령까지 ${100 - pct}% 남았습니다.`}
+                            </div>
+                          </div>
+
+                          {/* Step Checklist Track */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                            {(prog?.enableSpin ?? cfg.enableSpin !== false) && (
+                              <div className="rounded-lg border border-slate-200 bg-white p-3 flex flex-col justify-between gap-2">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[11px] font-bold text-slate-500">STEP 1</span>
+                                  {prog?.spinDone ? (
+                                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                                  ) : (
+                                    <Circle className="w-4 h-4 text-slate-300" />
+                                  )}
+                                </div>
+                                <div>
+                                  <div className="text-xs font-bold text-slate-900">룰렛 돌리기</div>
+                                  <div className="text-[11px] text-slate-500">+{prog?.spinPercent ?? cfg.spinPercent ?? 50}% 게이지</div>
+                                </div>
+                                <Button
+                                  size="sm"
+                                  disabled={Boolean(prog?.spinDone)}
+                                  onClick={() => handleOpenSpinModal(ev)}
+                                  className="h-8 text-xs font-bold bg-[#FF3B6B] hover:bg-[#E02956] text-white disabled:bg-slate-200 disabled:text-slate-500"
+                                >
+                                  {prog?.spinDone ? '완료됨' : '룰렛 돌리기'}
+                                </Button>
+                              </div>
+                            )}
+
+                            {(prog?.enableAdMission ?? cfg.enableAdMission !== false) && (
+                              <div className="rounded-lg border border-slate-200 bg-white p-3 flex flex-col justify-between gap-2">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[11px] font-bold text-slate-500">STEP 2</span>
+                                  {(prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2) ? (
+                                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                                  ) : (
+                                    <PlayCircle className="w-4 h-4 text-[#FF3B6B]" />
+                                  )}
+                                </div>
+                                <div>
+                                  <div className="text-xs font-bold text-slate-900">
+                                    광고 {prog?.requiredAds ?? cfg.requiredAds ?? 2}회 보기 ({prog?.adViewsCount ?? 0}/{prog?.requiredAds ?? cfg.requiredAds ?? 2})
+                                  </div>
+                                  <div className="text-[11px] text-slate-500">회당 +{prog?.adPercentPerView ?? cfg.adPercentPerView ?? 15}%</div>
+                                </div>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={
+                                    busyCampaignId === ev.id ||
+                                    (prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2)
+                                  }
+                                  onClick={() => handleAdStep(ev)}
+                                  className="h-8 text-xs font-bold border-slate-200"
+                                >
+                                  {(prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2)
+                                    ? '완료됨'
+                                    : '광고 보고 적립'}
+                                </Button>
+                              </div>
+                            )}
+
+                            {(prog?.enableInviteMission ?? cfg.enableInviteMission !== false) && (
+                              <div className="rounded-lg border border-slate-200 bg-white p-3 flex flex-col justify-between gap-2">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[11px] font-bold text-slate-500">STEP 3</span>
+                                  {(prog?.inviteCount ?? 0) >= (prog?.requiredInvites ?? cfg.requiredInvites ?? 1) ? (
+                                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                                  ) : (
+                                    <Share2 className="w-4 h-4 text-[#FF3B6B]" />
+                                  )}
+                                </div>
+                                <div>
+                                  <div className="text-xs font-bold text-slate-900">
+                                    친구 {prog?.requiredInvites ?? cfg.requiredInvites ?? 1}명 초대 ({prog?.inviteCount ?? 0}/{prog?.requiredInvites ?? cfg.requiredInvites ?? 1})
+                                  </div>
+                                  <div className="text-[11px] text-slate-500">인당 +{prog?.invitePercentPerUser ?? cfg.invitePercentPerUser ?? 20}%</div>
+                                </div>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => void handleShareInvite()}
+                                  className="h-8 text-xs font-bold border-slate-200"
+                                >
+                                  초대 링크 공유
+                                </Button>
+                              </div>
+                            )}
+
+                            <div className="rounded-lg border border-slate-200 bg-white p-3 flex flex-col justify-between gap-2">
+                              <div className="flex items-center justify-between">
+                                <span className="text-[11px] font-bold text-slate-500">STEP 4</span>
+                                {prog?.claimedAt ? (
+                                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                                ) : (
+                                  <Gift className="w-4 h-4 text-[#FF3B6B]" />
+                                )}
+                              </div>
+                              <div>
+                                <div className="text-xs font-bold text-slate-900">최종 보상 받기</div>
+                                <div className="text-[11px] text-slate-500">100% 달성 시 활성화</div>
+                              </div>
+                              <Button
+                                size="sm"
+                                disabled={!prog?.canClaim || busyCampaignId === ev.id}
+                                onClick={() => handleClaimReward(ev)}
+                                className="h-8 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white disabled:bg-slate-200 disabled:text-slate-500"
+                              >
+                                {prog?.claimedAt ? '수령 완료' : '최종 보상 받기'}
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Engine 2: PARTY_GROUP_BUY */}
+                      {ev.engineType === 'PARTY_GROUP_BUY' && (
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="space-y-1 text-xs">
+                            <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                              <Users className="w-4 h-4 text-[#FF3B6B]" />
+                              필요 초대: 신규 CI 인증 친구 {Number(cfg.inviteRequiredCount ?? 2)}명 · 특가{' '}
+                              {Number(cfg.dealPriceKrw ?? 100).toLocaleString()}원
+                            </div>
+                            <p className="text-slate-600">{ev.description || ev.subtitle}</p>
+                          </div>
+                          <Link href="/?tab=MARKET" className="shrink-0">
+                            <Button className="h-9 bg-[#FF3B6B] hover:bg-[#E02956] text-white text-xs font-bold">
+                              특가 공구 보러가기
+                              <ArrowRight className="w-3.5 h-3.5 ml-1" />
+                            </Button>
+                          </Link>
+                        </div>
+                      )}
+
+                      {/* Engine 3: RAFFLE_CAPSULE */}
+                      {ev.engineType === 'RAFFLE_CAPSULE' && (
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="space-y-1 text-xs">
+                            <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                              <Trophy className="w-4 h-4 text-[#FF3B6B]" />
+                              {cfg.prizeName || raffleInfo?.prizeTitle || '주간 경품'} ({cfg.winnerCount ?? 3}명 추첨)
+                            </div>
+                            <div className="flex flex-wrap items-center gap-3 text-slate-600">
+                              <span className="inline-flex items-center gap-1">
+                                <Ticket className="w-3.5 h-3.5 text-[#FF3B6B]" />내 응모권: <b>{raffleInfo?.myTickets ?? 0}매</b>
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <Timer className="w-3.5 h-3.5" />
+                                마감까지 {formatCountdown(countdownSec)}
+                              </span>
+                            </div>
+                            {capsuleResult && (
+                              <div className="text-[#FF3B6B] font-bold pt-1">{capsuleResult.message}</div>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Button
+                              size="sm"
+                              onClick={handleOpenCapsule}
+                              disabled={openingCapsule}
+                              className="h-9 bg-[#FF3B6B] hover:bg-[#E02956] text-white text-xs font-bold"
+                            >
+                              <PackageOpen className="w-3.5 h-3.5 mr-1.5" />
+                              {openingCapsule ? '여는 중...' : '모꼬 캡슐 열기'}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Engine 4: PROMO_BANNER */}
+                      {ev.engineType === 'PROMO_BANNER' && (
+                        <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-4">
+                          <span className="text-xs text-slate-600">{ev.description || ev.subtitle}</span>
+                          {cfg.targetUrl && (
+                            <Link href={String(cfg.targetUrl)} className="shrink-0">
+                              <Button size="sm" className="h-8 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
+                                바로가기
+                                <ArrowRight className="w-3.5 h-3.5 ml-1" />
+                              </Button>
+                            </Link>
+                          )}
+                        </div>
+                      )}
+                    </CardContent>
                   )}
-                </CardContent>
-              </Card>
-            ))}
+                </Card>
+              )
+            })}
           </div>
         )}
       </main>
 
-      {/* Event Interactive Detail Modal */}
-      <Dialog open={Boolean(selectedEvent)} onOpenChange={() => setSelectedEvent(null)}>
-        <DialogContent className="max-w-md bg-white border-slate-200">
+      {/* Pure Roulette Spin Modal */}
+      <Dialog open={Boolean(spinModalEvent)} onOpenChange={() => void handleCloseSpinModal()}>
+        <DialogContent className="max-w-sm bg-white border-slate-200 text-center">
           <DialogHeader>
             <DialogTitle className="text-base font-bold text-slate-900">
-              {selectedEvent?.title}
+              {spinModalEvent?.title || '행운 룰렛'}
             </DialogTitle>
           </DialogHeader>
-
-          {selectedEvent && (
-            <div className="space-y-4 py-2">
-              <p className="text-xs text-slate-600 leading-relaxed">
-                {selectedEvent.description || selectedEvent.subtitle}
-              </p>
-
-              {/* Engine 1: WELCOME_SPIN */}
-              {selectedEvent.engineType === 'WELCOME_SPIN' && (
-                <div className="space-y-4">
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2">
-                    <div className="flex items-center justify-between text-xs font-semibold">
-                      <span>첫 기프티콘 목표 게이지</span>
-                      <span className="text-[#FF3B6B]">
-                        {rewardStatus?.welcomeMission?.progressPercent ?? 0}%
-                      </span>
-                    </div>
-                    <div className="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
-                      <div
-                        className="h-full bg-[#FF3B6B] rounded-full transition-all duration-500"
-                        style={{ width: `${rewardStatus?.welcomeMission?.progressPercent ?? 0}%` }}
-                      />
-                    </div>
-                    <div className="text-[11px] text-slate-500">
-                      현재 {(rewardStatus?.freeHoneyBalance ?? 0).toLocaleString()} /{' '}
-                      {Number(selectedEvent.configJson?.targetHoney ?? 2000).toLocaleString()} 꿀떡
-                    </div>
-                  </div>
-
-                  <div className="flex justify-center py-2">
-                    <div
-                      className="w-36 h-36 rounded-full border-4 border-[#FF3B6B] bg-[#FFF0F5] flex items-center justify-center transition-transform duration-1000 ease-out"
-                      style={{ transform: `rotate(${spinDeg}deg)` }}
-                    >
-                      <div className="text-center">
-                        <Disc3 className="w-5 h-5 text-[#FF3B6B] mx-auto mb-1" />
-                        <div className="text-lg font-extrabold text-[#FF3B6B]">
-                          {Number(selectedEvent.configJson?.rewardHoney ?? 1000).toLocaleString()}
-                        </div>
-                        <div className="text-[11px] font-bold text-slate-700">무료 꿀떡</div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {spinResult ? (
-                    <div className="rounded-xl border border-pink-200 bg-[#FFF0F5] p-3 text-center text-xs font-bold text-[#E02956]">
-                      {spinResult}
-                    </div>
-                  ) : (
-                    <Button
-                      onClick={handleRunSpin}
-                      disabled={spinning || Boolean(rewardStatus?.welcomeMission?.claimed)}
-                      className="w-full h-11 bg-[#FF3B6B] hover:bg-[#E02956] text-white font-bold text-sm"
-                    >
-                      {rewardStatus?.welcomeMission?.claimed
-                        ? '이미 참여 완료한 웰컴 룰렛입니다'
-                        : spinning
-                          ? '룰렛 회전 중...'
-                          : '룰렛 돌리고 보상 받기'}
-                    </Button>
-                  )}
+          <div className="py-4 space-y-5 flex flex-col items-center">
+            <div
+              className="w-40 h-40 rounded-full border-4 border-[#FF3B6B] bg-[#FFF0F5] flex items-center justify-center transition-transform duration-1000 ease-out"
+              style={{ transform: `rotate(${spinDeg}deg)` }}
+            >
+              <div className="text-center">
+                <Disc3 className="w-7 h-7 text-[#FF3B6B] mx-auto mb-1" />
+                <div className="text-xl font-extrabold text-[#FF3B6B]">
+                  +{Number(spinModalEvent?.configJson?.spinPercent ?? 50)}%
                 </div>
-              )}
-
-              {/* Engine 2: RAFFLE_CAPSULE */}
-              {selectedEvent.engineType === 'RAFFLE_CAPSULE' && (
-                <div className="space-y-4">
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                        <Trophy className="w-4 h-4 text-[#FF3B6B]" />
-                        {selectedEvent.configJson?.prizeName || raffleInfo?.prizeName}
-                      </span>
-                      <Badge variant="outline" className="text-[11px] font-mono bg-white">
-                        <Timer className="w-3 h-3 mr-1 text-[#FF3B6B]" />
-                        {formatCountdown(countdownSec)}
-                      </Badge>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2 text-center pt-1">
-                      <div className="bg-white rounded-lg border border-slate-200 p-2">
-                        <div className="text-[10px] text-slate-500">내 응모권</div>
-                        <div className="text-sm font-extrabold text-[#FF3B6B]">
-                          {raffleInfo?.myTickets ?? rewardStatus?.raffle?.tickets ?? 0}매
-                        </div>
-                      </div>
-                      <div className="bg-white rounded-lg border border-slate-200 p-2">
-                        <div className="text-[10px] text-slate-500">전체 참여자</div>
-                        <div className="text-sm font-extrabold text-slate-900">
-                          {raffleInfo?.totalParticipants ?? 0}명
-                        </div>
-                      </div>
-                      <div className="bg-white rounded-lg border border-slate-200 p-2">
-                        <div className="text-[10px] text-slate-500">열 수 있는 캡슐</div>
-                        <div className="text-sm font-extrabold text-slate-900">
-                          {rewardStatus?.capsule?.availableCount ?? 0}개
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {capsuleResult ? (
-                    <div className="rounded-xl border border-pink-200 bg-[#FFF0F5] p-3 text-center space-y-1">
-                      <Ticket className="w-5 h-5 text-[#FF3B6B] mx-auto" />
-                      <div className="text-sm font-extrabold text-slate-900">
-                        +{capsuleResult.bonusHoney} 무료 꿀떡 &amp; 응모권 1매 획득
-                      </div>
-                      <div className="text-xs text-slate-600">{capsuleResult.message}</div>
-                    </div>
-                  ) : (
-                    <div className="flex gap-2">
-                      <Button
-                        onClick={handleOpenCapsule}
-                        disabled={openingCapsule || (rewardStatus?.capsule?.availableCount ?? 0) <= 0}
-                        className="flex-1 h-10 bg-[#FF3B6B] hover:bg-[#E02956] text-white font-bold text-xs gap-1.5"
-                      >
-                        <PackageOpen className="w-4 h-4" />
-                        {openingCapsule ? '여는 중...' : '모꼬 캡슐 열기'}
-                      </Button>
-                      <Button asChild variant="outline" className="h-10 text-xs font-semibold border-slate-200">
-                        <Link href="/web/rewards">충전소 미션하기</Link>
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Engine 3: PARTY_GROUP_BUY */}
-              {selectedEvent.engineType === 'PARTY_GROUP_BUY' && (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="rounded-xl border border-[#FF3B6B] bg-[#FFF0F5] py-3 text-center text-xs font-bold text-[#FF3B6B]">
-                      나 (결제)
-                    </div>
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 py-3 text-center text-xs font-semibold text-slate-500">
-                      빈 슬롯 1
-                    </div>
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 py-3 text-center text-xs font-semibold text-slate-500">
-                      빈 슬롯 2
-                    </div>
-                  </div>
-                  <Button asChild className="w-full h-11 bg-[#FF3B6B] hover:bg-[#E02956] text-white font-bold text-sm gap-1.5">
-                    <Link
-                      href={
-                        selectedEvent.configJson?.linkedProductId
-                          ? `/market/${selectedEvent.configJson.linkedProductId}`
-                          : '/?tab=MARKET'
-                      }
-                    >
-                      <Users className="w-4 h-4" />
-                      100원 공구 상품 보러가기
-                    </Link>
-                  </Button>
-                </div>
-              )}
-
-              {/* Engine 4: PROMO_BANNER */}
-              {selectedEvent.engineType === 'PROMO_BANNER' && (
-                <div className="space-y-3">
-                  {selectedEvent.configJson?.targetUrl ? (
-                    <Button asChild className="w-full h-11 bg-[#FF3B6B] hover:bg-[#E02956] text-white font-bold text-sm">
-                      <Link href={String(selectedEvent.configJson.targetUrl)}>자세히 이동하기</Link>
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      onClick={async () => {
-                        await navigator.clipboard?.writeText(window.location.href).catch(() => {})
-                        toast({ title: '이벤트 링크 복사 완료' })
-                      }}
-                      className="w-full h-10 text-xs font-semibold gap-1.5"
-                    >
-                      <Share2 className="w-4 h-4" />
-                      이벤트 공유하기
-                    </Button>
-                  )}
-                </div>
-              )}
+                <div className="text-[11px] font-bold text-slate-700">게이지 부스트</div>
+              </div>
             </div>
-          )}
+
+            {spinResultText ? (
+              <div className="w-full space-y-3">
+                <div className="rounded-xl border border-pink-200 bg-[#FFF0F5] p-3 text-sm font-bold text-[#E02956]">
+                  {spinResultText}
+                </div>
+                <Button
+                  onClick={() => void handleCloseSpinModal()}
+                  className="w-full h-10 bg-slate-900 hover:bg-slate-800 text-white font-bold"
+                >
+                  확인
+                </Button>
+              </div>
+            ) : (
+              <Button
+                onClick={() => void handleRunPureSpin()}
+                disabled={spinning}
+                className="w-full h-10 bg-[#FF3B6B] hover:bg-[#E02956] text-white font-bold"
+              >
+                {spinning ? '룰렛 회전 중...' : '룰렛 돌리기'}
+              </Button>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
     </div>

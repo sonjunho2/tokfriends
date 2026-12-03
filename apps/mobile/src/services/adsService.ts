@@ -283,4 +283,53 @@ export async function getEndedEvents(): Promise<EventCampaignItem[]> {
   }
 }
 
+export interface EventProgressItem {
+  campaignId: string;
+  progressPct: number;
+  spinDone: boolean;
+  adViewsCount: number;
+  inviteCount: number;
+  claimedAt: string | null;
+  rewardedText: string | null;
+  canClaim: boolean;
+  enableSpin: boolean;
+  spinPercent: number;
+  enableAdMission: boolean;
+  requiredAds: number;
+  adPercentPerView: number;
+  enableInviteMission: boolean;
+  requiredInvites: number;
+  invitePercentPerUser: number;
+  rewardType: 'POINT' | 'PRODUCT';
+  rewardHoney: number;
+  targetHoney: number;
+  productId: string;
+  productName: string;
+  productImageUrl: string;
+}
+
+export async function getEventProgress(id: string): Promise<EventProgressItem | null> {
+  try {
+    const res = await client.get(`/events/${id}/progress`, { timeout: 5000 });
+    return res?.data?.progress || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function spinEventCampaign(id: string) {
+  const res = await client.post(`/events/${id}/spin`, {}, { timeout: 6000 });
+  return res?.data || res;
+}
+
+export async function adStepEventCampaign(id: string) {
+  const res = await client.post(`/events/${id}/ad-step`, {}, { timeout: 6000 });
+  return res?.data || res;
+}
+
+export async function claimEventCampaign(id: string) {
+  const res = await client.post(`/events/${id}/claim`, {}, { timeout: 6000 });
+  return res?.data || res;
+}
+
 

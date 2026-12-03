@@ -38,8 +38,22 @@ export class MediaController {
     let filename = `media_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`;
 
     if (file && file.buffer) {
+      const maxSizeBytes = 5 * 1024 * 1024;
+      if ((file.size || file.buffer.length) > maxSizeBytes) {
+        return {
+          ok: false,
+          message: '이미지 파일 용량은 최대 5MB 이하만 업로드할 수 있습니다.',
+        };
+      }
       if (file.originalname) {
-        const ext = path.extname(file.originalname) || '.jpg';
+        const ext = (path.extname(file.originalname) || '.jpg').toLowerCase();
+        const allowed = ['.jpg', '.jpeg', '.png', '.webp'];
+        if (!allowed.includes(ext)) {
+          return {
+            ok: false,
+            message: '지원하지 않는 이미지 형식입니다. (JPG, PNG, WEBP만 가능)',
+          };
+        }
         filename = `media_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`;
       }
       fs.writeFileSync(path.join(this.uploadDir, filename), file.buffer);
@@ -53,8 +67,9 @@ export class MediaController {
       };
     }
 
-    const host = req.get('host') || 'localhost:4000';
-    const protocol = req.protocol || 'http';
+    const host = req.get('x-forwarded-host') || req.get('host') || 'localhost:4000';
+    const rawProto = req.get('x-forwarded-proto') || req.protocol || 'http';
+    const protocol = rawProto.split(',')[0].trim();
     const fileUrl = `${protocol}://${host}/v1/media/files/${filename}`;
 
     return {

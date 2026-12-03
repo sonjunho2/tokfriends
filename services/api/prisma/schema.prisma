@@ -804,3 +804,21 @@ model EventCampaign {
   @@index([engineType, isActive])
 }
 
+model EventCampaignProgress {
+  id           String    @id @default(uuid())
+  campaignId   String
+  userId       String
+  progressPct  Int       @default(0)
+  spinDone     Boolean   @default(false)
+  spinPct      Int       @default(0)
+  adViewsCount Int       @default(0)
+  inviteCount  Int       @default(0)
+  claimedAt    DateTime?
+  rewardedText String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([campaignId, userId])
+  @@index([userId])
+}
+

@@ -19,13 +19,17 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '../../context/AuthContext';
 import {
-  claimWelcomeSpin,
+  adStepEventCampaign,
+  claimEventCampaign,
   getActiveEvents,
   getEndedEvents,
+  getEventProgress,
   getRewardsStatus,
   getWeeklyRaffle,
   openRewardCapsule,
+  spinEventCampaign,
   type EventCampaignItem,
+  type EventProgressItem,
 } from '../../services/adsService';
 
 function formatDDay(endAt: string): string {
@@ -44,27 +48,94 @@ function formatCountdown(sec: number): string {
   return `${d}일 ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+function AnimatedGaugeBar({ percent }: { percent: number }) {
+  const anim = useRef(new Animated.Value(percent)).current;
+
+  useEffect(() => {
+    Animated.timing(anim, {
+      toValue: Math.max(0, Math.min(100, percent)),
+      duration: 650,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [percent, anim]);
+
+  const widthInterpolated = anim.interpolate({
+    inputRange: [0, 100],
+    outputRange: ['0%', '100%'],
+  });
+
+  return (
+    <View style={styles.gaugeTrack}>
+      <Animated.View style={[styles.gaugeFill, { width: widthInterpolated }]} />
+    </View>
+  );
+}
+
+function EventBannerBox({ ev, badgeText }: { ev: EventCampaignItem; badgeText: string }) {
+  const [broken, setBroken] = useState(false);
+  const accent = ev.themeColor || '#FF3B6B';
+  const iconName =
+    ev.engineType === 'WELCOME_SPIN'
+      ? 'disc-outline'
+      : ev.engineType === 'PARTY_GROUP_BUY'
+      ? 'people-outline'
+      : ev.engineType === 'RAFFLE_CAPSULE'
+      ? 'trophy-outline'
+      : 'gift-outline';
+
+  return (
+    <View style={styles.bannerWrap}>
+      {ev.bannerImageUrl && !broken ? (
+        <Image
+          source={{ uri: ev.bannerImageUrl }}
+          style={styles.cardBanner}
+          resizeMode="cover"
+          onError={() => setBroken(true)}
+        />
+      ) : (
+        <View style={[styles.fallbackBanner, { backgroundColor: accent }]}>
+          <View style={styles.fallbackTextWrap}>
+            <View style={styles.fallbackTag}>
+              <Text style={styles.fallbackTagText}>MOCCO EVENT</Text>
+            </View>
+            <Text style={styles.fallbackTitle} numberOfLines={2}>
+              {ev.title}
+            </Text>
+          </View>
+          <View style={styles.fallbackIconBox}>
+            <Ionicons name={iconName} size={28} color="#FFFFFF" />
+          </View>
+        </View>
+      )}
+      <View style={styles.dDayBadge}>
+        <Text style={styles.dDayText}>{badgeText}</Text>
+      </View>
+    </View>
+  );
+}
+
 export default function EventsScreen({ navigation }: any) {
-  const { refreshMe } = useAuth();
+  const { user } = useAuth() as any;
   const [tab, setTab] = useState<'ACTIVE' | 'ENDED'>('ACTIVE');
-  const [activeEvents, setActiveEvents] = useState<EventCampaignItem[]>([]);
-  const [endedEvents, setEndedEvents] = useState<EventCampaignItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [activeList, setActiveList] = useState<EventCampaignItem[]>([]);
+  const [endedList, setEndedList] = useState<EventCampaignItem[]>([]);
+  const [progressMap, setProgressMap] = useState<Record<string, EventProgressItem>>({});
 
-  const [selectedEvent, setSelectedEvent] = useState<EventCampaignItem | null>(null);
+  // Pure roulette modal
+  const [spinModalEvent, setSpinModalEvent] = useState<EventCampaignItem | null>(null);
+  const [spinning, setSpinning] = useState(false);
+  const [spinResultText, setSpinResultText] = useState<string | null>(null);
+  const spinAnim = useRef(new Animated.Value(0)).current;
+
+  // Raffle / reward status
   const [rewardStatus, setRewardStatus] = useState<any>(null);
   const [raffleInfo, setRaffleInfo] = useState<any>(null);
   const [countdownSec, setCountdownSec] = useState(0);
-
-  const [spinning, setSpinning] = useState(false);
-  const [spinResultText, setSpinResultText] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [openingCapsule, setOpeningCapsule] = useState(false);
-  const [capsuleResult, setCapsuleResult] = useState<any>(null);
-
-  const spinAnim = useRef(new Animated.Value(0)).current;
-  const gaugeAnim = useRef(new Animated.Value(0)).current;
-  const capsuleScaleAnim = useRef(new Animated.Value(1)).current;
 
   const loadAll = useCallback(async () => {
     try {
@@ -74,25 +145,32 @@ export default function EventsScreen({ navigation }: any) {
         getRewardsStatus().catch(() => null),
         getWeeklyRaffle().catch(() => null),
       ]);
-      setActiveEvents(act);
-      setEndedEvents(end);
+      setActiveList(act);
+      setEndedList(end);
       setRewardStatus(status);
       if (raffle) {
         setRaffleInfo(raffle);
         setCountdownSec(Number(raffle.remainingSeconds ?? 0));
       }
-      const pct = Number(status?.welcomeMission?.progressPercent ?? 0);
-      Animated.timing(gaugeAnim, {
-        toValue: pct,
-        duration: 600,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: false,
-      }).start();
+
+      const entries = await Promise.all(
+        act
+          .filter((ev) => ev.engineType === 'WELCOME_SPIN')
+          .map(async (ev) => {
+            const p = await getEventProgress(ev.id);
+            return [ev.id, p] as const;
+          }),
+      );
+      const nextMap: Record<string, EventProgressItem> = {};
+      for (const [id, p] of entries) {
+        if (p) nextMap[id] = p;
+      }
+      setProgressMap(nextMap);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [gaugeAnim]);
+  }, []);
 
   useEffect(() => {
     void loadAll();
@@ -104,56 +182,97 @@ export default function EventsScreen({ navigation }: any) {
       setCountdownSec((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => clearInterval(t);
-  }, [countdownSec > 0]);
+  }, [countdownSec]);
 
-  const handleOpenEvent = (ev: EventCampaignItem) => {
-    if (tab === 'ENDED') return;
-    setSpinResultText(null);
-    setCapsuleResult(null);
-    setSelectedEvent(ev);
-  };
-
-  const handleSpin = async () => {
-    if (spinning) return;
-    setSpinning(true);
+  const handleOpenSpinModal = (ev: EventCampaignItem) => {
     setSpinResultText(null);
     spinAnim.setValue(0);
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    setSpinModalEvent(ev);
+  };
 
+  const handleRunPureSpin = async () => {
+    if (!spinModalEvent || spinning) return;
+    setSpinning(true);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+    spinAnim.setValue(0);
     Animated.timing(spinAnim, {
       toValue: 1,
-      duration: 1300,
+      duration: 1050,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
 
     try {
-      const res = await claimWelcomeSpin();
-      setTimeout(async () => {
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-        setSpinResultText(res?.message || '웰컴 룰렛 보상이 지급되었습니다.');
-        await Promise.all([loadAll(), refreshMe?.()]);
+      const res = await spinEventCampaign(spinModalEvent.id);
+      setTimeout(() => {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        const added = Number(res?.addedPercent ?? 50);
+        setSpinResultText(res?.alreadyDone ? res.message : `+${added}% 게이지 획득!`);
+        if (res?.progress) {
+          setProgressMap((prev) => ({ ...prev, [spinModalEvent.id]: res.progress }));
+        }
         setSpinning(false);
-      }, 1300);
+      }, 1100);
     } catch (err: any) {
       setSpinning(false);
-      Alert.alert('안내', err?.response?.data?.message || '본인인증 완료 후 1회 참여할 수 있습니다.');
+      Alert.alert('스핀 안내', err?.response?.data?.message || '룰렛 스핀을 진행할 수 없습니다.');
     }
   };
 
-  const handleOpenCapsule = async () => {
-    if (openingCapsule) return;
-    setOpeningCapsule(true);
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
-    Animated.sequence([
-      Animated.timing(capsuleScaleAnim, { toValue: 1.15, duration: 140, useNativeDriver: true }),
-      Animated.timing(capsuleScaleAnim, { toValue: 1, duration: 140, useNativeDriver: true }),
-    ]).start();
+  const handleCloseSpinModal = async () => {
+    setSpinModalEvent(null);
+    setSpinResultText(null);
+    await loadAll();
+  };
+
+  const handleAdStep = async (ev: EventCampaignItem) => {
+    setBusyId(ev.id);
     try {
-      const res = await openRewardCapsule('MOBILE_EVENTS_HUB');
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      setCapsuleResult(res);
-      await Promise.all([loadAll(), refreshMe?.()]);
+      const res = await adStepEventCampaign(ev.id);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (res?.progress) {
+        setProgressMap((prev) => ({ ...prev, [ev.id]: res.progress }));
+      }
+      Alert.alert('광고 시청 미션', res?.message || '게이지가 적립되었습니다.');
+    } catch (err: any) {
+      Alert.alert('미션 안내', err?.response?.data?.message || '광고 미션을 진행할 수 없습니다.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleClaimReward = async (ev: EventCampaignItem) => {
+    setBusyId(ev.id);
+    try {
+      const res = await claimEventCampaign(ev.id);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (res?.progress) {
+        setProgressMap((prev) => ({ ...prev, [ev.id]: res.progress }));
+      }
+      Alert.alert('최종 보상 수령 완료', res?.rewardedText || '보상이 지급되었습니다.');
+      await loadAll();
+    } catch (err: any) {
+      Alert.alert('보상 수령 안내', err?.response?.data?.message || '아직 보상 조건을 달성하지 못했습니다.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleShareInvite = async () => {
+    const code = rewardStatus?.referralCode || user?.referralCode || '';
+    await Share.share({
+      message: `모꼬(MOCCO) 이벤트에 함께 참여하고 혜택을 받아보세요! 초대코드: ${code}`,
+    });
+  };
+
+  const handleOpenCapsule = async () => {
+    setOpeningCapsule(true);
+    try {
+      const res = await openRewardCapsule();
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Alert.alert('모꼬 캡슐 오픈', res?.message || '보너스 꿀떡과 주간 응모권을 획득했습니다.');
+      await loadAll();
     } catch (err: any) {
       Alert.alert('캡슐 안내', err?.response?.data?.message || '무료 꿀떡 충전소에서 출석/광고 완료 후 열 수 있습니다.');
     } finally {
@@ -161,339 +280,293 @@ export default function EventsScreen({ navigation }: any) {
     }
   };
 
-  const list = tab === 'ACTIVE' ? activeEvents : endedEvents;
+  const spinInterpolate = spinAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '1440deg'],
+  });
+
+  const displayList = tab === 'ACTIVE' ? activeList : endedList;
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} activeOpacity={0.7}>
           <Ionicons name="chevron-back" size={22} color="#0F172A" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>모꼬 이벤트</Text>
+        <Text style={styles.headerTitle}>이벤트 허브</Text>
         <TouchableOpacity
           onPress={() => navigation.navigate('FreeHoneyStation')}
-          style={styles.headerAction}
+          style={styles.stationBtn}
+          activeOpacity={0.8}
         >
-          <Text style={styles.headerActionText}>충전소</Text>
+          <Ionicons name="sparkles-outline" size={14} color="#FF3B6B" />
+          <Text style={styles.stationBtnText}>충전소</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Segment Tab Bar */}
-      <View style={styles.segmentWrap}>
+      <View style={styles.tabBar}>
         <TouchableOpacity
-          style={[styles.segmentBtn, tab === 'ACTIVE' && styles.segmentBtnActive]}
           onPress={() => setTab('ACTIVE')}
+          style={[styles.tabPill, tab === 'ACTIVE' && styles.tabPillActive]}
+          activeOpacity={0.8}
         >
-          <Text style={[styles.segmentText, tab === 'ACTIVE' && styles.segmentTextActive]}>
-            진행 중인 이벤트 ({activeEvents.length})
+          <Text style={[styles.tabText, tab === 'ACTIVE' && styles.tabTextActive]}>
+            진행 중 ({activeList.length})
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.segmentBtn, tab === 'ENDED' && styles.segmentBtnActive]}
           onPress={() => setTab('ENDED')}
+          style={[styles.tabPill, tab === 'ENDED' && styles.tabPillEndedActive]}
+          activeOpacity={0.8}
         >
-          <Text style={[styles.segmentText, tab === 'ENDED' && styles.segmentTextActive]}>
-            종료된 이벤트 ({endedEvents.length})
+          <Text style={[styles.tabText, tab === 'ENDED' && styles.tabTextActive]}>
+            종료됨 ({endedList.length})
           </Text>
         </TouchableOpacity>
       </View>
 
       {loading ? (
-        <View style={styles.center}>
+        <View style={styles.centerBox}>
           <ActivityIndicator size="large" color="#FF3B6B" />
         </View>
       ) : (
         <ScrollView
-          contentContainerStyle={styles.content}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => {
-                setRefreshing(true);
-                void loadAll();
-              }}
-            />
-          }
+          contentContainerStyle={styles.scrollContent}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadAll(); }} />}
         >
-          {list.length === 0 ? (
+          {displayList.length === 0 ? (
             <View style={styles.emptyCard}>
-              <Ionicons name="gift-outline" size={32} color="#94A3B8" />
+              <Ionicons name="calendar-outline" size={28} color="#94A3B8" />
               <Text style={styles.emptyText}>
                 {tab === 'ACTIVE' ? '현재 진행 중인 이벤트가 없습니다.' : '종료된 이벤트가 없습니다.'}
               </Text>
             </View>
           ) : (
-            list.map((ev) => (
-              <TouchableOpacity
-                key={ev.id}
-                activeOpacity={tab === 'ACTIVE' ? 0.88 : 1}
-                style={[styles.eventCard, tab === 'ENDED' && { opacity: 0.7 }]}
-                onPress={() => handleOpenEvent(ev)}
-              >
-                {ev.bannerImageUrl ? (
-                  <View style={styles.bannerBox}>
-                    <Image source={{ uri: ev.bannerImageUrl }} style={styles.bannerImg} resizeMode="cover" />
-                    <View style={styles.ddayBadge}>
-                      <Text style={styles.ddayText}>
-                        {tab === 'ACTIVE' ? formatDDay(ev.endAt) : '종료'}
+            displayList.map((ev) => {
+              const prog = progressMap[ev.id];
+              const cfg = (ev.configJson || {}) as Record<string, any>;
+              const pct = prog?.progressPct ?? 0;
+
+              return (
+                <View key={ev.id} style={[styles.card, tab === 'ENDED' && { opacity: 0.7 }]}>
+                  <EventBannerBox ev={ev} badgeText={tab === 'ACTIVE' ? formatDDay(ev.endAt) : '종료'} />
+
+                  <View style={styles.cardBody}>
+                    <Text style={styles.cardTitle}>{ev.title}</Text>
+                    <Text style={styles.cardSubtitle}>{ev.subtitle}</Text>
+                    <View style={styles.cardDateRow}>
+                      <Ionicons name="calendar-outline" size={13} color="#64748B" />
+                      <Text style={styles.cardDateText}>
+                        {String(ev.startAt).slice(0, 10)} ~ {String(ev.endAt).slice(0, 10)}
                       </Text>
                     </View>
-                  </View>
-                ) : null}
-                <View style={styles.cardBody}>
-                  <View style={styles.cardTitleRow}>
-                    <Text style={styles.cardTitle} numberOfLines={1}>
-                      {ev.title}
-                    </Text>
-                    {!ev.bannerImageUrl ? (
-                      <View style={styles.inlineDday}>
-                        <Text style={styles.inlineDdayText}>
-                          {tab === 'ACTIVE' ? formatDDay(ev.endAt) : '종료'}
+
+                    {tab === 'ACTIVE' && ev.engineType === 'WELCOME_SPIN' && (
+                      <View style={styles.trackBox}>
+                        <View style={styles.gaugeHeader}>
+                          <Text style={styles.gaugeTitle}>
+                            {cfg.rewardType === 'PRODUCT'
+                              ? `목표 보상: ${cfg.productName || ev.title}`
+                              : `목표 보상: ${Number(cfg.rewardHoney ?? 1000).toLocaleString()} 무료 꿀떡`}
+                          </Text>
+                          <Text style={styles.gaugePct}>{pct}% 달성</Text>
+                        </View>
+                        <AnimatedGaugeBar percent={pct} />
+                        <Text style={styles.gaugeSub}>
+                          {pct >= 100
+                            ? '목표 100%를 달성했습니다! 아래에서 보상을 수령하세요.'
+                            : `보상 수령까지 ${100 - pct}% 남았습니다.`}
                         </Text>
+
+                        {/* Step 1: Spin */}
+                        {(prog?.enableSpin ?? cfg.enableSpin !== false) && (
+                          <View style={styles.stepRow}>
+                            <View style={styles.stepLeft}>
+                              <Ionicons
+                                name={prog?.spinDone ? 'checkmark-circle' : 'disc-outline'}
+                                size={18}
+                                color={prog?.spinDone ? '#10B981' : '#FF3B6B'}
+                              />
+                              <View>
+                                <Text style={styles.stepTitle}>STEP 1. 룰렛 돌리기</Text>
+                                <Text style={styles.stepSub}>+{prog?.spinPercent ?? cfg.spinPercent ?? 50}% 게이지</Text>
+                              </View>
+                            </View>
+                            <TouchableOpacity
+                              disabled={Boolean(prog?.spinDone)}
+                              onPress={() => handleOpenSpinModal(ev)}
+                              style={[styles.stepBtn, prog?.spinDone && styles.stepBtnDone]}
+                            >
+                              <Text style={[styles.stepBtnText, prog?.spinDone && styles.stepBtnTextDone]}>
+                                {prog?.spinDone ? '완료됨' : '룰렛 돌리기'}
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        )}
+
+                        {/* Step 2: Ad Watch */}
+                        {(prog?.enableAdMission ?? cfg.enableAdMission !== false) && (
+                          <View style={styles.stepRow}>
+                            <View style={styles.stepLeft}>
+                              <Ionicons
+                                name={
+                                  (prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2)
+                                    ? 'checkmark-circle'
+                                    : 'play-circle-outline'
+                                }
+                                size={18}
+                                color={
+                                  (prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2)
+                                    ? '#10B981'
+                                    : '#FF3B6B'
+                                }
+                              />
+                              <View>
+                                <Text style={styles.stepTitle}>
+                                  STEP 2. 광고 {prog?.requiredAds ?? cfg.requiredAds ?? 2}회 보기 ({prog?.adViewsCount ?? 0}/
+                                  {prog?.requiredAds ?? cfg.requiredAds ?? 2})
+                                </Text>
+                                <Text style={styles.stepSub}>회당 +{prog?.adPercentPerView ?? cfg.adPercentPerView ?? 15}%</Text>
+                              </View>
+                            </View>
+                            <TouchableOpacity
+                              disabled={
+                                busyId === ev.id ||
+                                (prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2)
+                              }
+                              onPress={() => void handleAdStep(ev)}
+                              style={[
+                                styles.stepBtnOutline,
+                                (prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2) && styles.stepBtnDone,
+                              ]}
+                            >
+                              <Text style={styles.stepBtnOutlineText}>
+                                {(prog?.adViewsCount ?? 0) >= (prog?.requiredAds ?? cfg.requiredAds ?? 2) ? '완료됨' : '광고 보기'}
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        )}
+
+                        {/* Step 3: Invite */}
+                        {(prog?.enableInviteMission ?? cfg.enableInviteMission !== false) && (
+                          <View style={styles.stepRow}>
+                            <View style={styles.stepLeft}>
+                              <Ionicons
+                                name={
+                                  (prog?.inviteCount ?? 0) >= (prog?.requiredInvites ?? cfg.requiredInvites ?? 1)
+                                    ? 'checkmark-circle'
+                                    : 'share-social-outline'
+                                }
+                                size={18}
+                                color={
+                                  (prog?.inviteCount ?? 0) >= (prog?.requiredInvites ?? cfg.requiredInvites ?? 1)
+                                    ? '#10B981'
+                                    : '#FF3B6B'
+                                }
+                              />
+                              <View>
+                                <Text style={styles.stepTitle}>
+                                  STEP 3. 친구 {prog?.requiredInvites ?? cfg.requiredInvites ?? 1}명 초대 ({prog?.inviteCount ?? 0}/
+                                  {prog?.requiredInvites ?? cfg.requiredInvites ?? 1})
+                                </Text>
+                                <Text style={styles.stepSub}>인당 +{prog?.invitePercentPerUser ?? cfg.invitePercentPerUser ?? 20}%</Text>
+                              </View>
+                            </View>
+                            <TouchableOpacity onPress={() => void handleShareInvite()} style={styles.stepBtnOutline}>
+                              <Text style={styles.stepBtnOutlineText}>초대 공유</Text>
+                            </TouchableOpacity>
+                          </View>
+                        )}
+
+                        {/* Step 4: Final Claim */}
+                        <TouchableOpacity
+                          disabled={!prog?.canClaim || busyId === ev.id}
+                          onPress={() => void handleClaimReward(ev)}
+                          style={[styles.claimFinalBtn, (!prog?.canClaim || prog?.claimedAt) && styles.claimFinalBtnDisabled]}
+                        >
+                          <Ionicons name="gift-outline" size={16} color="#FFFFFF" />
+                          <Text style={styles.claimFinalBtnText}>
+                            {prog?.claimedAt ? '최종 보상 수령 완료' : 'STEP 4. 최종 보상 받기'}
+                          </Text>
+                        </TouchableOpacity>
                       </View>
-                    ) : null}
-                  </View>
-                  <Text style={styles.cardSub} numberOfLines={2}>
-                    {ev.subtitle}
-                  </Text>
-                  <View style={styles.cardFooter}>
-                    <Text style={styles.periodText}>
-                      {String(ev.startAt).slice(0, 10)} ~ {String(ev.endAt).slice(0, 10)}
-                    </Text>
-                    {tab === 'ACTIVE' ? (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-                        <Text style={styles.ctaLink}>참여하기</Text>
-                        <Ionicons name="chevron-forward" size={14} color="#FF3B6B" />
+                    )}
+
+                    {tab === 'ACTIVE' && ev.engineType === 'PARTY_GROUP_BUY' && (
+                      <View style={styles.inlineInfoBox}>
+                        <Text style={styles.inlineInfoTitle}>
+                          신규 CI 인증 친구 {Number(cfg.inviteRequiredCount ?? 2)}명 초대 · 특가{' '}
+                          {Number(cfg.dealPriceKrw ?? 100).toLocaleString()}원
+                        </Text>
+                        <TouchableOpacity
+                          style={styles.primaryBtn}
+                          onPress={() => navigation.navigate('Market')}
+                        >
+                          <Text style={styles.primaryBtnText}>특가 공동구매 보러가기</Text>
+                        </TouchableOpacity>
                       </View>
-                    ) : null}
+                    )}
+
+                    {tab === 'ACTIVE' && ev.engineType === 'RAFFLE_CAPSULE' && (
+                      <View style={styles.inlineInfoBox}>
+                        <Text style={styles.inlineInfoTitle}>
+                          {cfg.prizeName || raffleInfo?.prizeTitle || '주간 경품'} ({cfg.winnerCount ?? 3}명)
+                        </Text>
+                        <Text style={styles.inlineInfoSub}>
+                          내 응모권 {raffleInfo?.myTickets ?? 0}매 · 마감까지 {formatCountdown(countdownSec)}
+                        </Text>
+                        <TouchableOpacity
+                          style={styles.primaryBtn}
+                          disabled={openingCapsule}
+                          onPress={() => void handleOpenCapsule()}
+                        >
+                          <Text style={styles.primaryBtnText}>
+                            {openingCapsule ? '캡슐 여는 중...' : '모꼬 캡슐 열기'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
                   </View>
                 </View>
-              </TouchableOpacity>
-            ))
+              );
+            })
           )}
         </ScrollView>
       )}
 
-      {/* Event Detail Modal */}
+      {/* Pure Roulette Spin Modal */}
       <Modal
-        visible={Boolean(selectedEvent)}
+        visible={Boolean(spinModalEvent)}
         transparent
-        animationType="slide"
-        onRequestClose={() => setSelectedEvent(null)}
+        animationType="fade"
+        onRequestClose={() => void handleCloseSpinModal()}
       >
-        <View style={styles.modalOverlay}>
+        <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle} numberOfLines={1}>
-                {selectedEvent?.title}
-              </Text>
-              <TouchableOpacity onPress={() => setSelectedEvent(null)}>
-                <Ionicons name="close" size={22} color="#475569" />
-              </TouchableOpacity>
-            </View>
+            <Text style={styles.modalTitle}>{spinModalEvent?.title || '행운 룰렛'}</Text>
 
-            <Text style={styles.modalDesc}>
-              {selectedEvent?.description || selectedEvent?.subtitle}
-            </Text>
+            <Animated.View style={[styles.wheelCircle, { transform: [{ rotate: spinInterpolate }] }]}>
+              <Ionicons name="disc-outline" size={28} color="#FF3B6B" />
+              <Text style={styles.wheelAmount}>+{Number(spinModalEvent?.configJson?.spinPercent ?? 50)}%</Text>
+              <Text style={styles.wheelUnit}>게이지 부스트</Text>
+            </Animated.View>
 
-            {selectedEvent?.engineType === 'WELCOME_SPIN' ? (
-              <View style={{ gap: 14 }}>
-                <View style={styles.gaugeBox}>
-                  <View style={styles.gaugeRow}>
-                    <Text style={styles.gaugeLabel}>첫 기프티콘 목표 게이지</Text>
-                    <Text style={styles.gaugePct}>
-                      {Number(rewardStatus?.welcomeMission?.progressPercent ?? 0)}%
-                    </Text>
-                  </View>
-                  <View style={styles.progressTrack}>
-                    <Animated.View
-                      style={[
-                        styles.progressFill,
-                        {
-                          width: gaugeAnim.interpolate({
-                            inputRange: [0, 100],
-                            outputRange: ['0%', '100%'],
-                          }),
-                        },
-                      ]}
-                    />
-                  </View>
-                </View>
-
-                <View style={{ alignItems: 'center', paddingVertical: 6 }}>
-                  <Animated.View
-                    style={[
-                      styles.rouletteWheel,
-                      {
-                        transform: [
-                          {
-                            rotate: spinAnim.interpolate({
-                              inputRange: [0, 1],
-                              outputRange: ['0deg', '1440deg'],
-                            }),
-                          },
-                        ],
-                      },
-                    ]}
-                  >
-                    <View style={styles.rouletteInner}>
-                      <Text style={styles.rouletteLabel}>WELCOME</Text>
-                      <Text style={styles.rouletteAmount}>
-                        {Number(selectedEvent.configJson?.rewardHoney ?? 1000).toLocaleString()}
-                      </Text>
-                      <Text style={styles.rouletteUnit}>무료 꿀떡</Text>
-                    </View>
-                  </Animated.View>
-                </View>
-
-                {spinResultText ? (
-                  <View style={styles.resultBox}>
-                    <Text style={styles.resultText}>{spinResultText}</Text>
-                    <TouchableOpacity
-                      style={styles.primaryBtn}
-                      onPress={() => {
-                        const code = rewardStatus?.referral?.referralCode || 'MOCCO01';
-                        void Share.share({
-                          message: `모꼬(MOCCO) 초대 코드 [${code}]로 가입하고 무료 꿀떡을 받아보세요!`,
-                        }).catch(() => {});
-                      }}
-                    >
-                      <Text style={styles.primaryBtnText}>친구 초대 링크 공유</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  <TouchableOpacity
-                    style={[
-                      styles.primaryBtn,
-                      (spinning || rewardStatus?.welcomeMission?.claimed) && styles.disabledBtn,
-                    ]}
-                    disabled={spinning || Boolean(rewardStatus?.welcomeMission?.claimed)}
-                    onPress={handleSpin}
-                  >
-                    <Text style={styles.primaryBtnText}>
-                      {rewardStatus?.welcomeMission?.claimed
-                        ? '이미 참여 완료'
-                        : spinning
-                          ? '룰렛 회전 중...'
-                          : '룰렛 돌리고 보상 받기'}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            ) : null}
-
-            {selectedEvent?.engineType === 'RAFFLE_CAPSULE' ? (
-              <View style={{ gap: 12 }}>
-                <View style={styles.raffleSummaryBox}>
-                  <View style={styles.gaugeRow}>
-                    <Text style={styles.gaugeLabel}>
-                      {selectedEvent.configJson?.prizeName || raffleInfo?.prizeName}
-                    </Text>
-                    <Text style={styles.countdownText}>{formatCountdown(countdownSec)}</Text>
-                  </View>
-                  <View style={styles.raffleStatsRow}>
-                    <View style={styles.raffleStatItem}>
-                      <Text style={styles.raffleStatLabel}>내 응모권</Text>
-                      <Text style={[styles.raffleStatVal, { color: '#FF3B6B' }]}>
-                        {raffleInfo?.myTickets ?? rewardStatus?.raffle?.tickets ?? 0}매
-                      </Text>
-                    </View>
-                    <View style={styles.raffleStatItem}>
-                      <Text style={styles.raffleStatLabel}>오픈 가능 캡슐</Text>
-                      <Text style={styles.raffleStatVal}>
-                        {rewardStatus?.capsule?.availableCount ?? 0}개
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-
-                {capsuleResult ? (
-                  <View style={styles.resultBox}>
-                    <Text style={styles.resultText}>
-                      +{capsuleResult.bonusHoney} 무료 꿀떡 &amp; 응모권 1매 획득
-                    </Text>
-                  </View>
-                ) : (
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <TouchableOpacity
-                      style={[
-                        styles.primaryBtn,
-                        { flex: 1 },
-                        (openingCapsule || (rewardStatus?.capsule?.availableCount ?? 0) <= 0) &&
-                          styles.disabledBtn,
-                      ]}
-                      disabled={openingCapsule || (rewardStatus?.capsule?.availableCount ?? 0) <= 0}
-                      onPress={handleOpenCapsule}
-                    >
-                      <Text style={styles.primaryBtnText}>
-                        {openingCapsule ? '여는 중...' : '캡슐 열기'}
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.outlineBtn}
-                      onPress={() => {
-                        setSelectedEvent(null);
-                        navigation.navigate('FreeHoneyStation');
-                      }}
-                    >
-                      <Text style={styles.outlineBtnText}>충전소 미션</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </View>
-            ) : null}
-
-            {selectedEvent?.engineType === 'PARTY_GROUP_BUY' ? (
-              <View style={{ gap: 12 }}>
-                <View style={styles.partySlotsRow}>
-                  <View style={[styles.partySlot, styles.partySlotFilled]}>
-                    <Ionicons name="checkmark-circle" size={16} color="#FF3B6B" />
-                    <Text style={styles.partySlotFilledText}>나 (결제)</Text>
-                  </View>
-                  <View style={styles.partySlot}>
-                    <Ionicons name="person-add-outline" size={16} color="#94A3B8" />
-                    <Text style={styles.partySlotEmptyText}>빈 슬롯 1</Text>
-                  </View>
-                  <View style={styles.partySlot}>
-                    <Ionicons name="person-add-outline" size={16} color="#94A3B8" />
-                    <Text style={styles.partySlotEmptyText}>빈 슬롯 2</Text>
-                  </View>
-                </View>
-                <TouchableOpacity
-                  style={styles.primaryBtn}
-                  onPress={() => {
-                    setSelectedEvent(null);
-                    const linkedId = selectedEvent.configJson?.linkedProductId;
-                    if (linkedId) {
-                      navigation.navigate('Market', {
-                        screen: 'ProductDetail',
-                        params: { productId: linkedId },
-                      });
-                    } else {
-                      navigation.navigate('Market', {
-                        screen: 'MarketMain',
-                        params: { initialTab: 'B2C_GROUP' },
-                      });
-                    }
-                  }}
-                >
-                  <Text style={styles.primaryBtnText}>100원 공구 상품 보러가기</Text>
+            {spinResultText ? (
+              <View style={styles.resultBox}>
+                <Text style={styles.resultText}>{spinResultText}</Text>
+                <TouchableOpacity style={styles.confirmBtn} onPress={() => void handleCloseSpinModal()}>
+                  <Text style={styles.primaryBtnText}>확인</Text>
                 </TouchableOpacity>
               </View>
-            ) : null}
-
-            {selectedEvent?.engineType === 'PROMO_BANNER' ? (
+            ) : (
               <TouchableOpacity
                 style={styles.primaryBtn}
-                onPress={() => {
-                  void Share.share({
-                    message: `[모꼬 이벤트] ${selectedEvent.title} - ${selectedEvent.subtitle}`,
-                  }).catch(() => {});
-                }}
+                disabled={spinning}
+                onPress={() => void handleRunPureSpin()}
               >
-                <Text style={styles.primaryBtnText}>이벤트 공유하기</Text>
+                <Text style={styles.primaryBtnText}>{spinning ? '룰렛 회전 중...' : '룰렛 돌리기'}</Text>
               </TouchableOpacity>
-            ) : null}
+            )}
           </View>
         </View>
       </Modal>
@@ -502,188 +575,237 @@ export default function EventsScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
+  safeArea: { flex: 1, backgroundColor: '#F8FAFC' },
   header: {
+    height: 52,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingHorizontal: 12,
+  },
+  backBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { fontSize: 16, fontWeight: '700', color: '#0F172A' },
+  stationBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#FECDD3',
+    backgroundColor: '#FFF1F2',
+  },
+  stationBtnText: { fontSize: 12, fontWeight: '700', color: '#FF3B6B' },
+  tabBar: {
+    flexDirection: 'row',
+    gap: 8,
     paddingHorizontal: 16,
     paddingVertical: 12,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
   },
-  backBtn: { padding: 4 },
-  headerTitle: { fontSize: 16, fontWeight: '700', color: '#0F172A' },
-  headerAction: { backgroundColor: '#FFEBF0', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-  headerActionText: { fontSize: 12, fontWeight: '700', color: '#FF3B6B' },
-  segmentWrap: {
-    flexDirection: 'row',
-    marginHorizontal: 16,
-    marginTop: 12,
-    padding: 4,
-    backgroundColor: '#F1F5F9',
-    borderRadius: 12,
+  tabPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
   },
-  segmentBtn: { flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center' },
-  segmentBtnActive: { backgroundColor: '#FFFFFF' },
-  segmentText: { fontSize: 12, fontWeight: '600', color: '#64748B' },
-  segmentTextActive: { color: '#FF3B6B', fontWeight: '700' },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  content: { padding: 16, gap: 12 },
+  tabPillActive: { backgroundColor: '#FF3B6B', borderColor: '#FF3B6B' },
+  tabPillEndedActive: { backgroundColor: '#0F172A', borderColor: '#0F172A' },
+  tabText: { fontSize: 13, fontWeight: '700', color: '#475569' },
+  tabTextActive: { color: '#FFFFFF' },
+  centerBox: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  scrollContent: { padding: 16, gap: 14 },
   emptyCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    padding: 36,
+    paddingVertical: 48,
     alignItems: 'center',
     gap: 8,
   },
   emptyText: { fontSize: 13, color: '#64748B' },
-  eventCard: {
+  card: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     borderWidth: 1,
     borderColor: '#E2E8F0',
     overflow: 'hidden',
   },
-  bannerBox: { height: 130, backgroundColor: '#F1F5F9', position: 'relative' },
-  bannerImg: { width: '100%', height: '100%' },
-  ddayBadge: {
+  bannerWrap: { position: 'relative' },
+  cardBanner: { width: '100%', height: 150, backgroundColor: '#F1F5F9' },
+  fallbackBanner: {
+    width: '100%',
+    height: 150,
+    paddingHorizontal: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  fallbackTextWrap: { flex: 1, paddingRight: 12, gap: 6 },
+  fallbackTag: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  fallbackTagText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
+  fallbackTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800', lineHeight: 22 },
+  fallbackIconBox: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.3)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dDayBadge: {
     position: 'absolute',
     top: 10,
     left: 10,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    backgroundColor: 'rgba(15,23,42,0.85)',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
   },
-  ddayText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
-  cardBody: { padding: 14, gap: 6 },
-  cardTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  cardTitle: { flex: 1, fontSize: 15, fontWeight: '800', color: '#0F172A' },
-  inlineDday: { backgroundColor: '#FFEBF0', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  inlineDdayText: { fontSize: 11, fontWeight: '700', color: '#FF3B6B' },
-  cardSub: { fontSize: 12, color: '#475569', lineHeight: 18 },
-  cardFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
-  periodText: { fontSize: 11, color: '#94A3B8' },
-  ctaLink: { fontSize: 12, fontWeight: '700', color: '#FF3B6B' },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
-    justifyContent: 'flex-end',
-  },
-  modalCard: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    gap: 14,
-  },
-  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  modalTitle: { flex: 1, fontSize: 16, fontWeight: '800', color: '#0F172A' },
-  modalDesc: { fontSize: 13, color: '#475569', lineHeight: 19 },
-  gaugeBox: {
-    backgroundColor: '#F8FAFC',
+  dDayText: { fontSize: 11, fontWeight: '700', color: '#FFFFFF' },
+  cardBody: { padding: 14, gap: 8 },
+  cardTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
+  cardSubtitle: { fontSize: 13, color: '#475569', lineHeight: 18 },
+  cardDateRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  cardDateText: { fontSize: 12, color: '#64748B' },
+  trackBox: {
+    marginTop: 6,
+    padding: 12,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    borderRadius: 12,
-    padding: 12,
-    gap: 8,
-  },
-  gaugeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  gaugeLabel: { fontSize: 12, fontWeight: '700', color: '#0F172A' },
-  gaugePct: { fontSize: 12, fontWeight: '800', color: '#FF3B6B' },
-  progressTrack: {
-    height: 8,
-    borderRadius: 999,
-    backgroundColor: '#E2E8F0',
-    overflow: 'hidden',
-  },
-  progressFill: { height: '100%', backgroundColor: '#FF3B6B', borderRadius: 999 },
-  rouletteWheel: {
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    borderWidth: 5,
-    borderColor: '#FF3B6B',
-    backgroundColor: '#FFEBF0',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rouletteInner: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rouletteLabel: { fontSize: 10, fontWeight: '700', color: '#64748B' },
-  rouletteAmount: { fontSize: 22, fontWeight: '800', color: '#FF3B6B' },
-  rouletteUnit: { fontSize: 11, fontWeight: '700', color: '#0F172A' },
-  resultBox: {
-    backgroundColor: '#FFEBF0',
-    borderRadius: 12,
-    padding: 12,
-    gap: 10,
-    alignItems: 'center',
-  },
-  resultText: { fontSize: 13, fontWeight: '700', color: '#E02956', textAlign: 'center' },
-  primaryBtn: {
-    backgroundColor: '#FF3B6B',
-    borderRadius: 12,
-    paddingVertical: 13,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  disabledBtn: { backgroundColor: '#94A3B8' },
-  primaryBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
-  outlineBtn: {
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    justifyContent: 'center',
-  },
-  outlineBtnText: { fontSize: 12, fontWeight: '700', color: '#334155' },
-  raffleSummaryBox: {
     backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
-    padding: 12,
     gap: 10,
   },
-  countdownText: { fontSize: 11, fontWeight: '700', color: '#FF3B6B' },
-  raffleStatsRow: { flexDirection: 'row', gap: 8 },
-  raffleStatItem: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 8,
-    padding: 8,
+  gaugeHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  gaugeTitle: { fontSize: 12, fontWeight: '700', color: '#0F172A', flex: 1 },
+  gaugePct: { fontSize: 13, fontWeight: '800', color: '#FF3B6B' },
+  gaugeTrack: { height: 10, borderRadius: 999, backgroundColor: '#E2E8F0', overflow: 'hidden' },
+  gaugeFill: { height: '100%', backgroundColor: '#FF3B6B', borderRadius: 999 },
+  gaugeSub: { fontSize: 11, color: '#64748B' },
+  stepRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-  },
-  raffleStatLabel: { fontSize: 11, color: '#64748B' },
-  raffleStatVal: { fontSize: 14, fontWeight: '800', color: '#0F172A', marginTop: 2 },
-  partySlotsRow: { flexDirection: 'row', gap: 8 },
-  partySlot: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E2E8F0',
     borderRadius: 10,
-    paddingVertical: 12,
-    alignItems: 'center',
-    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
   },
-  partySlotFilled: { borderColor: '#FF3B6B', backgroundColor: '#FFEBF0' },
-  partySlotFilledText: { fontSize: 11, fontWeight: '700', color: '#FF3B6B' },
-  partySlotEmptyText: { fontSize: 11, fontWeight: '600', color: '#64748B' },
+  stepLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
+  stepTitle: { fontSize: 12, fontWeight: '700', color: '#0F172A' },
+  stepSub: { fontSize: 11, color: '#64748B' },
+  stepBtn: {
+    backgroundColor: '#FF3B6B',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  stepBtnDone: { backgroundColor: '#E2E8F0', borderColor: '#E2E8F0' },
+  stepBtnText: { fontSize: 11, fontWeight: '700', color: '#FFFFFF' },
+  stepBtnTextDone: { color: '#64748B' },
+  stepBtnOutline: {
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  stepBtnOutlineText: { fontSize: 11, fontWeight: '700', color: '#0F172A' },
+  claimFinalBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: '#0F172A',
+  },
+  claimFinalBtnDisabled: { backgroundColor: '#CBD5E1' },
+  claimFinalBtnText: { fontSize: 13, fontWeight: '700', color: '#FFFFFF' },
+  inlineInfoBox: {
+    marginTop: 6,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    gap: 8,
+  },
+  inlineInfoTitle: { fontSize: 13, fontWeight: '700', color: '#0F172A' },
+  inlineInfoSub: { fontSize: 12, color: '#475569' },
+  primaryBtn: {
+    width: '100%',
+    height: 42,
+    borderRadius: 10,
+    backgroundColor: '#FF3B6B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmBtn: {
+    width: '100%',
+    height: 42,
+    borderRadius: 10,
+    backgroundColor: '#0F172A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15,23,42,0.55)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 22,
+    alignItems: 'center',
+    gap: 16,
+  },
+  modalTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A', textAlign: 'center' },
+  wheelCircle: {
+    width: 148,
+    height: 148,
+    borderRadius: 74,
+    borderWidth: 4,
+    borderColor: '#FF3B6B',
+    backgroundColor: '#FFF1F2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+  },
+  wheelAmount: { fontSize: 22, fontWeight: '900', color: '#FF3B6B' },
+  wheelUnit: { fontSize: 11, fontWeight: '700', color: '#475569' },
+  resultBox: { width: '100%', gap: 12 },
+  resultText: {
+    textAlign: 'center',
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#E02956',
+    backgroundColor: '#FFF1F2',
+    padding: 12,
+    borderRadius: 10,
+  },
 });

@@ -1,5 +1,6 @@
-import { Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from 'nestjs-prisma';
+import { HoneyWalletService } from '../honey-wallet/honey-wallet.service';
 
 export type EventEngineType =
   | 'WELCOME_SPIN'
@@ -27,7 +28,10 @@ export interface UpsertEventCampaignDto {
 export class EventsService implements OnModuleInit {
   private readonly logger = new Logger(EventsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly honeyWallet: HoneyWalletService,
+  ) {}
 
   async onModuleInit() {
     await this.seedDefaultCampaignsIfEmpty();
@@ -48,13 +52,21 @@ export class EventsService implements OnModuleInit {
             subtitle: '본인인증 완료 시 2,000꿀떡 기프티콘 목표의 50%를 즉시 채워드립니다.',
             description:
               '신규 가입 후 휴대폰 본인인증(CI)을 완료하면 1회 한정 웰컴 룰렛을 돌려 1,000 무료 꿀떡을 받을 수 있습니다.',
-            bannerImageUrl:
-              'https://images.unsplash.com/photo-1556742049-0a67e557224f?w=1200',
+            bannerImageUrl: null,
             themeColor: '#FF3B6B',
             engineType: 'WELCOME_SPIN',
             configJson: {
+              rewardType: 'POINT',
               rewardHoney: 1000,
               targetHoney: 2000,
+              enableSpin: true,
+              spinPercent: 50,
+              enableAdMission: true,
+              requiredAds: 2,
+              adPercentPerView: 15,
+              enableInviteMission: true,
+              requiredInvites: 1,
+              invitePercentPerUser: 20,
             },
             isActive: true,
             showOnHomeBanner: true,
@@ -68,14 +80,15 @@ export class EventsService implements OnModuleInit {
             subtitle: '생필품을 100원에 결제하고 신규 친구 2명을 초대하면 즉시 발송됩니다.',
             description:
               '100원 특가 공동구매 상품을 결제한 뒤 전용 초대 링크로 신규 CI 인증 친구 2명이 가입하면 자동으로 발주·배송이 시작됩니다.',
-            bannerImageUrl:
-              'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=1200',
+            bannerImageUrl: null,
             themeColor: '#FF3B6B',
             engineType: 'PARTY_GROUP_BUY',
             configJson: {
+              rewardType: 'PRODUCT',
               inviteRequiredCount: 2,
               dealPriceKrw: 100,
               linkedProductId: '',
+              requireAdWatch: false,
               targetTab: 'B2C_GROUP',
             },
             isActive: true,
@@ -90,15 +103,16 @@ export class EventsService implements OnModuleInit {
             subtitle: '출석체크와 광고 시청 후 캡슐을 열면 보너스 꿀떡과 주간 래플 응모권을 드립니다.',
             description:
               '무료 꿀떡 충전소에서 출석체크 또는 보상형 광고 시청을 완료하면 보너스 꿀떡(5~50)과 주간 경품 응모권 1매를 받을 수 있습니다.',
-            bannerImageUrl:
-              'https://images.unsplash.com/photo-1511512578047-dfb367046420?w=1200',
+            bannerImageUrl: null,
             themeColor: '#0F172A',
             engineType: 'RAFFLE_CAPSULE',
             configJson: {
+              rewardType: 'PRODUCT',
               prizeName: '교촌치킨 허니콤보 + 콜라 1.25L',
               winnerCount: 3,
               bonusMin: 5,
               bonusMax: 50,
+              entryConditions: ['ATTENDANCE', 'AD_WATCH'],
             },
             isActive: true,
             showOnHomeBanner: true,
@@ -247,5 +261,269 @@ export class EventsService implements OnModuleInit {
         monthlyBudgetLimit: src.monthlyBudgetLimit,
       },
     });
+  }
+
+  private parseCampaignConfig(campaign: any) {
+    const raw = (campaign?.configJson && typeof campaign.configJson === 'object' ? campaign.configJson : {}) as Record<string, any>;
+    const enableSpin = raw.enableSpin !== false;
+    const spinPercent = Math.max(0, Math.min(100, Number(raw.spinPercent ?? 50)));
+    const enableAdMission = raw.enableAdMission !== undefined ? Boolean(raw.enableAdMission) : true;
+    const requiredAds = Math.max(0, Number(raw.requiredAds ?? 2));
+    const adPercentPerView = Math.max(0, Math.min(100, Number(raw.adPercentPerView ?? 15)));
+    const enableInviteMission = raw.enableInviteMission !== undefined ? Boolean(raw.enableInviteMission) : true;
+    const requiredInvites = Math.max(0, Number(raw.requiredInvites ?? 1));
+    const invitePercentPerUser = Math.max(0, Math.min(100, Number(raw.invitePercentPerUser ?? 20)));
+    const rewardType: 'POINT' | 'PRODUCT' = raw.rewardType === 'PRODUCT' ? 'PRODUCT' : 'POINT';
+    const rewardHoney = Math.max(0, Number(raw.rewardHoney ?? 1000));
+    const targetHoney = Math.max(100, Number(raw.targetHoney ?? 2000));
+    const productId = String(raw.productId ?? raw.linkedProductId ?? '').trim();
+    const productName = String(raw.productName ?? raw.prizeName ?? '').trim();
+    const productImageUrl = String(raw.productImageUrl ?? '').trim();
+    return {
+      enableSpin,
+      spinPercent,
+      enableAdMission,
+      requiredAds,
+      adPercentPerView,
+      enableInviteMission,
+      requiredInvites,
+      invitePercentPerUser,
+      rewardType,
+      rewardHoney,
+      targetHoney,
+      productId,
+      productName,
+      productImageUrl,
+    };
+  }
+
+  private computeProgressPct(
+    cfg: ReturnType<EventsService['parseCampaignConfig']>,
+    spinDone: boolean,
+    adViewsCount: number,
+    inviteCount: number,
+  ) {
+    let pct = 0;
+    if (cfg.enableSpin && spinDone) pct += cfg.spinPercent;
+    if (cfg.enableAdMission && cfg.requiredAds > 0) {
+      pct += Math.min(adViewsCount, cfg.requiredAds) * cfg.adPercentPerView;
+    }
+    if (cfg.enableInviteMission && cfg.requiredInvites > 0) {
+      pct += Math.min(inviteCount, cfg.requiredInvites) * cfg.invitePercentPerUser;
+    }
+    return Math.min(100, Math.max(0, Math.round(pct)));
+  }
+
+  async getCampaignProgress(campaignId: string, userId?: string) {
+    const campaign = await this.prisma.eventCampaign.findUnique({ where: { id: campaignId } });
+    if (!campaign) throw new NotFoundException('이벤트 캠페인을 찾을 수 없습니다.');
+    const cfg = this.parseCampaignConfig(campaign);
+
+    if (!userId) {
+      return {
+        campaignId,
+        progressPct: 0,
+        spinDone: false,
+        adViewsCount: 0,
+        inviteCount: 0,
+        claimedAt: null,
+        rewardedText: null,
+        canClaim: false,
+        ...cfg,
+      };
+    }
+
+    const [row, actualInvites] = await Promise.all([
+      this.prisma.eventCampaignProgress.findUnique({
+        where: { campaignId_userId: { campaignId, userId } },
+      }),
+      this.prisma.user.count({
+        where: { referredByUserId: userId, ciVerifiedAt: { not: null } },
+      }),
+    ]);
+
+    const spinDone = Boolean(row?.spinDone);
+    const adViewsCount = Number(row?.adViewsCount ?? 0);
+    const inviteCount = Math.max(Number(row?.inviteCount ?? 0), actualInvites);
+    const progressPct = this.computeProgressPct(cfg, spinDone, adViewsCount, inviteCount);
+    const claimedAt = row?.claimedAt ?? null;
+
+    return {
+      campaignId,
+      progressPct,
+      spinDone,
+      adViewsCount,
+      inviteCount,
+      claimedAt,
+      rewardedText: row?.rewardedText ?? null,
+      canClaim: progressPct >= 100 && !claimedAt,
+      ...cfg,
+    };
+  }
+
+  async executeSpin(campaignId: string, userId: string) {
+    const campaign = await this.prisma.eventCampaign.findUnique({ where: { id: campaignId } });
+    if (!campaign) throw new NotFoundException('이벤트 캠페인을 찾을 수 없습니다.');
+    const cfg = this.parseCampaignConfig(campaign);
+    if (!cfg.enableSpin) {
+      throw new BadRequestException('이 이벤트는 룰렛 스핀 단계가 비활성화되어 있습니다.');
+    }
+
+    const existing = await this.prisma.eventCampaignProgress.findUnique({
+      where: { campaignId_userId: { campaignId, userId } },
+    });
+    if (existing?.spinDone) {
+      const progress = await this.getCampaignProgress(campaignId, userId);
+      return {
+        ok: true,
+        alreadyDone: true,
+        addedPercent: 0,
+        message: '이미 룰렛 스핀을 완료했습니다.',
+        progress,
+      };
+    }
+
+    const actualInvites = await this.prisma.user.count({
+      where: { referredByUserId: userId, ciVerifiedAt: { not: null } },
+    });
+    const adViewsCount = Number(existing?.adViewsCount ?? 0);
+    const inviteCount = Math.max(Number(existing?.inviteCount ?? 0), actualInvites);
+    const progressPct = this.computeProgressPct(cfg, true, adViewsCount, inviteCount);
+
+    await this.prisma.eventCampaignProgress.upsert({
+      where: { campaignId_userId: { campaignId, userId } },
+      update: { spinDone: true, spinPct: cfg.spinPercent, inviteCount, progressPct },
+      create: {
+        campaignId,
+        userId,
+        spinDone: true,
+        spinPct: cfg.spinPercent,
+        adViewsCount: 0,
+        inviteCount,
+        progressPct,
+      },
+    });
+
+    const progress = await this.getCampaignProgress(campaignId, userId);
+    return {
+      ok: true,
+      alreadyDone: false,
+      addedPercent: cfg.spinPercent,
+      message: `+${cfg.spinPercent}% 게이지가 채워졌습니다!`,
+      progress,
+    };
+  }
+
+  async executeAdStep(campaignId: string, userId: string) {
+    const campaign = await this.prisma.eventCampaign.findUnique({ where: { id: campaignId } });
+    if (!campaign) throw new NotFoundException('이벤트 캠페인을 찾을 수 없습니다.');
+    const cfg = this.parseCampaignConfig(campaign);
+    if (!cfg.enableAdMission) {
+      throw new BadRequestException('이 이벤트는 광고 시청 미션이 비활성화되어 있습니다.');
+    }
+
+    const existing = await this.prisma.eventCampaignProgress.findUnique({
+      where: { campaignId_userId: { campaignId, userId } },
+    });
+    const currentAds = Number(existing?.adViewsCount ?? 0);
+    if (currentAds >= cfg.requiredAds) {
+      const progress = await this.getCampaignProgress(campaignId, userId);
+      return {
+        ok: true,
+        alreadyCompleted: true,
+        addedPercent: 0,
+        message: '광고 시청 미션을 이미 완료했습니다.',
+        progress,
+      };
+    }
+
+    const nextAds = currentAds + 1;
+    const actualInvites = await this.prisma.user.count({
+      where: { referredByUserId: userId, ciVerifiedAt: { not: null } },
+    });
+    const inviteCount = Math.max(Number(existing?.inviteCount ?? 0), actualInvites);
+    const progressPct = this.computeProgressPct(cfg, Boolean(existing?.spinDone), nextAds, inviteCount);
+
+    await this.prisma.eventCampaignProgress.upsert({
+      where: { campaignId_userId: { campaignId, userId } },
+      update: { adViewsCount: nextAds, inviteCount, progressPct },
+      create: {
+        campaignId,
+        userId,
+        spinDone: false,
+        spinPct: 0,
+        adViewsCount: nextAds,
+        inviteCount,
+        progressPct,
+      },
+    });
+
+    const progress = await this.getCampaignProgress(campaignId, userId);
+    return {
+      ok: true,
+      alreadyCompleted: false,
+      addedPercent: cfg.adPercentPerView,
+      message: `광고 시청 완료! +${cfg.adPercentPerView}% 적립되었습니다.`,
+      progress,
+    };
+  }
+
+  async claimCampaignReward(campaignId: string, userId: string) {
+    const campaign = await this.prisma.eventCampaign.findUnique({ where: { id: campaignId } });
+    if (!campaign) throw new NotFoundException('이벤트 캠페인을 찾을 수 없습니다.');
+    const progress = await this.getCampaignProgress(campaignId, userId);
+
+    if (progress.claimedAt) {
+      throw new BadRequestException('이미 최종 보상을 수령했습니다.');
+    }
+    if (progress.progressPct < 100) {
+      throw new BadRequestException('아직 게이지 100%를 달성하지 못했습니다.');
+    }
+
+    const now = new Date();
+    let rewardedText = '';
+    if (progress.rewardType === 'POINT') {
+      const amount = Math.max(1, progress.rewardHoney || 1000);
+      await this.honeyWallet.awardFreeHoney({
+        userId,
+        amount,
+        source: 'EVENT_CAMPAIGN',
+        kind: 'EVENT_CAMPAIGN_REWARD',
+        referenceId: campaignId,
+        idempotencyKey: `event-claim:${campaignId}:${userId}`,
+        memo: `${campaign.title} 100% 달성 보상`,
+      });
+      rewardedText = `${amount.toLocaleString()} 무료 꿀떡 지급 완료`;
+    } else {
+      rewardedText = progress.productName
+        ? `${progress.productName} 수령 신청 완료`
+        : `${campaign.title} 경품 수령 신청 완료`;
+    }
+
+    await this.prisma.eventCampaignProgress.upsert({
+      where: { campaignId_userId: { campaignId, userId } },
+      update: { claimedAt: now, rewardedText, progressPct: 100 },
+      create: {
+        campaignId,
+        userId,
+        progressPct: 100,
+        spinDone: progress.spinDone,
+        spinPct: progress.spinPercent,
+        adViewsCount: progress.adViewsCount,
+        inviteCount: progress.inviteCount,
+        claimedAt: now,
+        rewardedText,
+      },
+    });
+
+    const updated = await this.getCampaignProgress(campaignId, userId);
+    return {
+      ok: true,
+      rewardType: progress.rewardType,
+      rewardHoney: progress.rewardHoney,
+      productName: progress.productName,
+      rewardedText,
+      progress: updated,
+    };
   }
 }

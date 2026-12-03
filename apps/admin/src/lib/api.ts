@@ -4236,6 +4236,51 @@ export async function duplicateAdminEvent(
   return res.data?.item || res.data;
 }
 
+export interface EventProgressItem {
+  campaignId: string;
+  progressPct: number;
+  spinDone: boolean;
+  adViewsCount: number;
+  inviteCount: number;
+  claimedAt: string | null;
+  rewardedText: string | null;
+  canClaim: boolean;
+  enableSpin: boolean;
+  spinPercent: number;
+  enableAdMission: boolean;
+  requiredAds: number;
+  adPercentPerView: number;
+  enableInviteMission: boolean;
+  requiredInvites: number;
+  invitePercentPerUser: number;
+  rewardType: 'POINT' | 'PRODUCT';
+  rewardHoney: number;
+  targetHoney: number;
+  productId: string;
+  productName: string;
+  productImageUrl: string;
+}
+
+export async function getEventProgress(id: string): Promise<EventProgressItem> {
+  const res = await api.get(`/events/${id}/progress`);
+  return res.data?.progress;
+}
+
+export async function spinEventCampaign(id: string) {
+  const res = await api.post(`/events/${id}/spin`);
+  return res.data;
+}
+
+export async function adStepEventCampaign(id: string) {
+  const res = await api.post(`/events/${id}/ad-step`);
+  return res.data;
+}
+
+export async function claimEventCampaign(id: string) {
+  const res = await api.post(`/events/${id}/claim`);
+  return res.data;
+}
+
 
 
 

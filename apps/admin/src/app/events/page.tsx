@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { BannerImageUploader } from '@/components/BannerImageUploader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -87,11 +88,25 @@ export default function AdminEventsPage() {
   const [monthlyBudgetLimit, setMonthlyBudgetLimit] = useState('1300000')
 
   // Engine-specific configJson fields
+  const [rewardType, setRewardType] = useState<'POINT' | 'PRODUCT'>('POINT')
   const [rewardHoney, setRewardHoney] = useState('1000')
   const [targetHoney, setTargetHoney] = useState('2000')
+  const [productId, setProductId] = useState('')
+  const [productName, setProductName] = useState('')
+  const [productImageUrl, setProductImageUrl] = useState('')
+  const [enableSpin, setEnableSpin] = useState(true)
+  const [spinPercent, setSpinPercent] = useState('50')
+  const [enableAdMission, setEnableAdMission] = useState(true)
+  const [requiredAds, setRequiredAds] = useState('2')
+  const [adPercentPerView, setAdPercentPerView] = useState('15')
+  const [enableInviteMission, setEnableInviteMission] = useState(true)
+  const [requiredInvites, setRequiredInvites] = useState('1')
+  const [invitePercentPerUser, setInvitePercentPerUser] = useState('20')
   const [inviteRequiredCount, setInviteRequiredCount] = useState('2')
   const [dealPriceKrw, setDealPriceKrw] = useState('100')
   const [linkedProductId, setLinkedProductId] = useState('')
+  const [requireAdWatch, setRequireAdWatch] = useState(false)
+  const [entryConditions, setEntryConditions] = useState<string[]>(['ATTENDANCE', 'AD_WATCH'])
   const [prizeName, setPrizeName] = useState('교촌치킨 허니콤보 + 콜라 1.25L')
   const [winnerCount, setWinnerCount] = useState('3')
   const [bonusMin, setBonusMin] = useState('5')
@@ -130,11 +145,25 @@ export default function AdminEventsPage() {
     setStartAt(today.toISOString().slice(0, 10))
     setEndAt(nextMonth.toISOString().slice(0, 10))
     setMonthlyBudgetLimit('1300000')
+    setRewardType('POINT')
     setRewardHoney('1000')
     setTargetHoney('2000')
+    setProductId('')
+    setProductName('')
+    setProductImageUrl('')
+    setEnableSpin(true)
+    setSpinPercent('50')
+    setEnableAdMission(true)
+    setRequiredAds('2')
+    setAdPercentPerView('15')
+    setEnableInviteMission(true)
+    setRequiredInvites('1')
+    setInvitePercentPerUser('20')
     setInviteRequiredCount('2')
     setDealPriceKrw('100')
     setLinkedProductId('')
+    setRequireAdWatch(false)
+    setEntryConditions(['ATTENDANCE', 'AD_WATCH'])
     setPrizeName('교촌치킨 허니콤보 + 콜라 1.25L')
     setWinnerCount('3')
     setBonusMin('5')
@@ -158,11 +187,25 @@ export default function AdminEventsPage() {
     setStartAt(toDateInputValue(item.startAt))
     setEndAt(toDateInputValue(item.endAt))
     setMonthlyBudgetLimit(item.monthlyBudgetLimit ? String(item.monthlyBudgetLimit) : '')
+    setRewardType(cfg.rewardType === 'PRODUCT' ? 'PRODUCT' : 'POINT')
     setRewardHoney(String(cfg.rewardHoney ?? 1000))
     setTargetHoney(String(cfg.targetHoney ?? 2000))
+    setProductId(String(cfg.productId ?? ''))
+    setProductName(String(cfg.productName ?? ''))
+    setProductImageUrl(String(cfg.productImageUrl ?? ''))
+    setEnableSpin(cfg.enableSpin !== false)
+    setSpinPercent(String(cfg.spinPercent ?? 50))
+    setEnableAdMission(cfg.enableAdMission !== false)
+    setRequiredAds(String(cfg.requiredAds ?? 2))
+    setAdPercentPerView(String(cfg.adPercentPerView ?? 15))
+    setEnableInviteMission(cfg.enableInviteMission !== false)
+    setRequiredInvites(String(cfg.requiredInvites ?? 1))
+    setInvitePercentPerUser(String(cfg.invitePercentPerUser ?? 20))
     setInviteRequiredCount(String(cfg.inviteRequiredCount ?? 2))
     setDealPriceKrw(String(cfg.dealPriceKrw ?? 100))
     setLinkedProductId(String(cfg.linkedProductId ?? ''))
+    setRequireAdWatch(Boolean(cfg.requireAdWatch))
+    setEntryConditions(Array.isArray(cfg.entryConditions) ? cfg.entryConditions : ['ATTENDANCE', 'AD_WATCH'])
     setPrizeName(String(cfg.prizeName ?? '교촌치킨 허니콤보 + 콜라 1.25L'))
     setWinnerCount(String(cfg.winnerCount ?? 3))
     setBonusMin(String(cfg.bonusMin ?? 5))
@@ -171,27 +214,66 @@ export default function AdminEventsPage() {
     setDialogOpen(true)
   }
 
+  const totalMissionPct = useMemo(() => {
+    let sum = 0
+    if (enableSpin) sum += Number(spinPercent || 0)
+    if (enableAdMission) sum += Number(requiredAds || 0) * Number(adPercentPerView || 0)
+    if (enableInviteMission) sum += Number(requiredInvites || 0) * Number(invitePercentPerUser || 0)
+    return Math.round(sum)
+  }, [enableSpin, spinPercent, enableAdMission, requiredAds, adPercentPerView, enableInviteMission, requiredInvites, invitePercentPerUser])
+
   const buildConfigJson = (): Record<string, any> => {
+    const rewardPayload =
+      rewardType === 'PRODUCT'
+        ? {
+            rewardType: 'PRODUCT',
+            productId: productId.trim(),
+            productName: productName.trim(),
+            productImageUrl: productImageUrl.trim(),
+          }
+        : {
+            rewardType: 'POINT',
+            rewardHoney: Number(rewardHoney || 1000),
+            targetHoney: Number(targetHoney || 2000),
+          }
+
     if (engineType === 'WELCOME_SPIN') {
-      return { rewardHoney: Number(rewardHoney || 1000), targetHoney: Number(targetHoney || 2000) }
+      return {
+        ...rewardPayload,
+        enableSpin,
+        spinPercent: Number(spinPercent || 50),
+        enableAdMission,
+        requiredAds: Number(requiredAds || 0),
+        adPercentPerView: Number(adPercentPerView || 0),
+        enableInviteMission,
+        requiredInvites: Number(requiredInvites || 0),
+        invitePercentPerUser: Number(invitePercentPerUser || 0),
+      }
     }
     if (engineType === 'PARTY_GROUP_BUY') {
       return {
-        inviteRequiredCount: Number(inviteRequiredCount || 2),
+        ...rewardPayload,
+        inviteRequiredCount: Math.max(1, Math.min(5, Number(inviteRequiredCount || 2))),
         dealPriceKrw: Number(dealPriceKrw || 100),
         linkedProductId: linkedProductId.trim(),
+        requireAdWatch,
         targetTab: 'B2C_GROUP',
       }
     }
     if (engineType === 'RAFFLE_CAPSULE') {
       return {
+        ...rewardPayload,
+        entryConditions,
         prizeName: prizeName.trim(),
         winnerCount: Number(winnerCount || 3),
         bonusMin: Number(bonusMin || 5),
         bonusMax: Number(bonusMax || 50),
       }
     }
-    return { targetUrl: targetUrl.trim() }
+    return {
+      ...rewardPayload,
+      targetUrl: targetUrl.trim(),
+    }
   }
 
   const handleSave = async () => {
@@ -519,76 +601,237 @@ export default function AdminEventsPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold">배너 이미지 URL (선택)</Label>
-                <Input
-                  value={bannerImageUrl}
-                  onChange={(e) => setBannerImageUrl(e.target.value)}
-                  placeholder="https://..."
-                  className="h-9 text-xs"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold">테마 포인트 컬러</Label>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">홈 히어로 &amp; 이벤트 메인 배너 이미지 (선택)</Label>
+              <BannerImageUploader
+                value={bannerImageUrl}
+                onChange={setBannerImageUrl}
+                specPreset="HERO_BANNER"
+                accentColor={themeColor || '#FF3B6B'}
+                emptyTitle="배너 이미지를 드래그하거나 클릭하여 업로드하세요"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">테마 포인트 컬러</Label>
+              <div className="flex items-center gap-2">
                 <Input
                   value={themeColor}
                   onChange={(e) => setThemeColor(e.target.value)}
                   placeholder="#FF3B6B"
-                  className="h-9 text-xs"
+                  className="h-9 text-xs font-mono"
                 />
+                <div className="h-9 w-9 shrink-0 rounded-md border border-slate-200" style={{ backgroundColor: themeColor || '#FF3B6B' }} />
               </div>
+            </div>
+
+            {/* Final Reward Type */}
+            <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-900">최종 보상 유형</span>
+                <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
+                  <button
+                    type="button"
+                    onClick={() => setRewardType('POINT')}
+                    className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+                      rewardType === 'POINT' ? 'bg-slate-900 text-white' : 'text-slate-600'
+                    }`}
+                  >
+                    무료 꿀떡 (POINT)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRewardType('PRODUCT')}
+                    className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+                      rewardType === 'PRODUCT' ? 'bg-slate-900 text-white' : 'text-slate-600'
+                    }`}
+                  >
+                    기프티콘 / 실물 상품 (PRODUCT)
+                  </button>
+                </div>
+              </div>
+
+              {rewardType === 'POINT' ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs">최종 지급 꿀떡 (무료 꿀떡)</Label>
+                    <Input type="number" value={rewardHoney} onChange={(e) => setRewardHoney(e.target.value)} className="h-8 text-xs" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">목표 게이지 기준치 (꿀떡)</Label>
+                    <Input type="number" value={targetHoney} onChange={(e) => setTargetHoney(e.target.value)} className="h-8 text-xs" />
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <Label className="text-xs">경품 / 상품명</Label>
+                      <Input value={productName} onChange={(e) => setProductName(e.target.value)} placeholder="예: 스타벅스 아메리카노 T" className="h-8 text-xs" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">연결 상품 ID (선택)</Label>
+                      <Input value={productId} onChange={(e) => setProductId(e.target.value)} placeholder="상품 또는 기프티콘 코드" className="h-8 text-xs font-mono" />
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">경품 썸네일 직접 업로드</Label>
+                    <BannerImageUploader
+                      value={productImageUrl}
+                      onChange={setProductImageUrl}
+                      specPreset="SQUARE_CARD"
+                      accentColor={themeColor || '#FF3B6B'}
+                      emptyTitle="경품 썸네일을 업로드하세요 (1:1)"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Engine-specific Config */}
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-3">
-              <div className="text-xs font-bold text-slate-900">엔진별 세부 설정 ({ENGINE_LABELS[engineType]})</div>
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-bold text-slate-900">엔진별 세부 설정 ({ENGINE_LABELS[engineType]})</div>
+                {engineType === 'WELCOME_SPIN' && (
+                  <Badge
+                    className={
+                      totalMissionPct === 100
+                        ? 'bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                        : 'bg-amber-100 text-amber-800 border-amber-200 hover:bg-amber-100'
+                    }
+                  >
+                    총합 게이지: {totalMissionPct}% {totalMissionPct === 100 ? '(100% 정상)' : '(100% 권장)'}
+                  </Badge>
+                )}
+              </div>
 
               {engineType === 'WELCOME_SPIN' && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <Label className="text-xs">룰렛 지급액 (무료 꿀떡)</Label>
-                    <Input type="number" value={rewardHoney} onChange={(e) => setRewardHoney(e.target.value)} className="h-8 bg-white text-xs" />
+                <div className="space-y-2.5">
+                  <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-800">1단계 [룰렛 스핀]</span>
+                      <Switch checked={enableSpin} onCheckedChange={setEnableSpin} />
+                    </div>
+                    {enableSpin && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1">
+                          <Label className="text-[11px] text-slate-500">첫 스핀 충전 비율 (%)</Label>
+                          <Input type="number" value={spinPercent} onChange={(e) => setSpinPercent(e.target.value)} className="h-8 text-xs" />
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">달성 목표치 (무료 꿀떡)</Label>
-                    <Input type="number" value={targetHoney} onChange={(e) => setTargetHoney(e.target.value)} className="h-8 bg-white text-xs" />
+
+                  <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-800">2단계 [광고 시청 미션]</span>
+                      <Switch checked={enableAdMission} onCheckedChange={setEnableAdMission} />
+                    </div>
+                    {enableAdMission && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1">
+                          <Label className="text-[11px] text-slate-500">필요 광고 시청 횟수 (회)</Label>
+                          <Input type="number" value={requiredAds} onChange={(e) => setRequiredAds(e.target.value)} className="h-8 text-xs" />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-[11px] text-slate-500">회당 게이지 충전 (%)</Label>
+                          <Input type="number" value={adPercentPerView} onChange={(e) => setAdPercentPerView(e.target.value)} className="h-8 text-xs" />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-800">3단계 [친구 초대 (CI 인증)]</span>
+                      <Switch checked={enableInviteMission} onCheckedChange={setEnableInviteMission} />
+                    </div>
+                    {enableInviteMission && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1">
+                          <Label className="text-[11px] text-slate-500">필요 초대 인원 (명)</Label>
+                          <Input type="number" value={requiredInvites} onChange={(e) => setRequiredInvites(e.target.value)} className="h-8 text-xs" />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-[11px] text-slate-500">인당 게이지 충전 (%)</Label>
+                          <Input type="number" value={invitePercentPerUser} onChange={(e) => setInvitePercentPerUser(e.target.value)} className="h-8 text-xs" />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
 
               {engineType === 'PARTY_GROUP_BUY' && (
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="space-y-1">
-                    <Label className="text-xs">필요 초대 인원 (명)</Label>
-                    <Input type="number" value={inviteRequiredCount} onChange={(e) => setInviteRequiredCount(e.target.value)} className="h-8 bg-white text-xs" />
+                <div className="space-y-3">
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="space-y-1">
+                      <Label className="text-xs">필요 초대 인원 (1~5명)</Label>
+                      <Input type="number" min={1} max={5} value={inviteRequiredCount} onChange={(e) => setInviteRequiredCount(e.target.value)} className="h-8 bg-white text-xs" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">특가 판매가 (원)</Label>
+                      <Input type="number" value={dealPriceKrw} onChange={(e) => setDealPriceKrw(e.target.value)} className="h-8 bg-white text-xs" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">연결 상품 ID (선택)</Label>
+                      <Input value={linkedProductId} onChange={(e) => setLinkedProductId(e.target.value)} className="h-8 bg-white text-xs" />
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">특가 금액 (원)</Label>
-                    <Input type="number" value={dealPriceKrw} onChange={(e) => setDealPriceKrw(e.target.value)} className="h-8 bg-white text-xs" />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">연결 상품 ID (선택)</Label>
-                    <Input value={linkedProductId} onChange={(e) => setLinkedProductId(e.target.value)} className="h-8 bg-white text-xs" />
+                  <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2">
+                    <span className="text-xs font-medium text-slate-700">추가 광고 시청 조건 필수</span>
+                    <Switch checked={requireAdWatch} onCheckedChange={setRequireAdWatch} />
                   </div>
                 </div>
               )}
 
               {engineType === 'RAFFLE_CAPSULE' && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="space-y-1 col-span-2">
-                    <Label className="text-xs">주간 경품명</Label>
-                    <Input value={prizeName} onChange={(e) => setPrizeName(e.target.value)} className="h-8 bg-white text-xs" />
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">응모 조건 (복수 선택)</Label>
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        { key: 'ATTENDANCE', label: '일일 출석체크' },
+                        { key: 'AD_WATCH', label: '보상형 광고 시청' },
+                        { key: 'INVITE', label: '신규 친구 초대' },
+                      ].map((cond) => {
+                        const active = entryConditions.includes(cond.key)
+                        return (
+                          <button
+                            key={cond.key}
+                            type="button"
+                            onClick={() =>
+                              setEntryConditions((prev) =>
+                                prev.includes(cond.key) ? prev.filter((c) => c !== cond.key) : [...prev, cond.key],
+                              )
+                            }
+                            className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                              active
+                                ? 'border-[#FF3B6B] bg-[#FF3B6B]/10 text-[#FF3B6B]'
+                                : 'border-slate-200 bg-white text-slate-600'
+                            }`}
+                          >
+                            {cond.label}
+                          </button>
+                        )
+                      })}
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">당첨자 수</Label>
-                    <Input type="number" value={winnerCount} onChange={(e) => setWinnerCount(e.target.value)} className="h-8 bg-white text-xs" />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">캡슐 최소/최대</Label>
-                    <div className="flex gap-1">
-                      <Input type="number" value={bonusMin} onChange={(e) => setBonusMin(e.target.value)} className="h-8 bg-white text-xs" />
-                      <Input type="number" value={bonusMax} onChange={(e) => setBonusMax(e.target.value)} className="h-8 bg-white text-xs" />
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="space-y-1 col-span-2">
+                      <Label className="text-xs">주간 경품명</Label>
+                      <Input value={prizeName} onChange={(e) => setPrizeName(e.target.value)} className="h-8 bg-white text-xs" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">당첨자 수</Label>
+                      <Input type="number" value={winnerCount} onChange={(e) => setWinnerCount(e.target.value)} className="h-8 bg-white text-xs" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">캡슐 최소/최대</Label>
+                      <div className="flex gap-1">
+                        <Input type="number" value={bonusMin} onChange={(e) => setBonusMin(e.target.value)} className="h-8 bg-white text-xs" />
+                        <Input type="number" value={bonusMax} onChange={(e) => setBonusMax(e.target.value)} className="h-8 bg-white text-xs" />
+                      </div>
                     </div>
                   </div>
                 </div>

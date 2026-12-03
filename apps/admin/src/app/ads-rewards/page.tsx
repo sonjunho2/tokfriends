@@ -26,6 +26,7 @@ import {
   Users,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { BannerImageUploader } from '@/components/BannerImageUploader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -962,27 +963,15 @@ export default function AdsRewardsPage() {
               />
             </div>
 
-            <div className="space-y-1">
-              <Label className="text-xs">배너 이미지 URL *</Label>
-              <Input
+            <div className="space-y-1.5">
+              <Label className="text-xs">배너 이미지 *</Label>
+              <BannerImageUploader
                 value={adImageUrl}
-                onChange={(e) => setAdImageUrl(e.target.value)}
-                placeholder="https://.../banner.png"
-                className="font-mono text-xs"
+                onChange={setAdImageUrl}
+                specPreset="STRIP_BANNER"
+                emptyTitle="광고 배너 이미지를 드래그하거나 클릭하여 업로드하세요"
               />
             </div>
-
-            {adImageUrl.trim() && (
-              <div className="rounded border bg-muted/30 p-2 flex flex-col items-center justify-center">
-                <span className="text-[10px] text-muted-foreground mb-1">배너 이미지 미리보기</span>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={adImageUrl.trim()}
-                  alt="미리보기"
-                  className="h-20 w-auto rounded object-contain max-w-full border shadow-xs"
-                />
-              </div>
-            )}
 
             <div className="space-y-1">
               <Label className="text-xs">클릭 시 이동할 경로/URL</Label>

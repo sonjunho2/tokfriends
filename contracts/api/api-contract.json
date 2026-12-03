@@ -1,7 +1,7 @@
 {
   "metadata": {
-    "generatedAt": "2026-12-03T02:39:13.507311Z",
-    "endpointCount": 119,
+    "generatedAt": "2026-12-03T05:48:30.159860Z",
+    "endpointCount": 123,
     "authentication": {
       "default": "bearer",
       "publicEndpoints": [
@@ -34,6 +34,7 @@
         "/store/rewards/raffle",
         "/events/active",
         "/events/ended",
+        "/events/{id}/progress",
         "/store/giftishow/products"
       ]
     }
@@ -3769,6 +3770,70 @@
       "responses": {
         "200": {
           "description": "Ended event campaigns"
+        }
+      }
+    },
+    {
+      "path": "/events/{id}/progress",
+      "method": "GET",
+      "summary": "유저별 이벤트 캠페인 진행률 및 단계 완료 상태 조회",
+      "tags": [
+        "events"
+      ],
+      "public": true,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Campaign user progress"
+        }
+      }
+    },
+    {
+      "path": "/events/{id}/spin",
+      "method": "POST",
+      "summary": "이벤트 캠페인 1단계 룰렛 스핀 실행",
+      "tags": [
+        "events"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "201": {
+          "description": "Spin result and updated progress"
+        }
+      }
+    },
+    {
+      "path": "/events/{id}/ad-step",
+      "method": "POST",
+      "summary": "이벤트 캠페인 2단계 광고 시청 미션 적립",
+      "tags": [
+        "events"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "201": {
+          "description": "Ad step result and updated progress"
+        }
+      }
+    },
+    {
+      "path": "/events/{id}/claim",
+      "method": "POST",
+      "summary": "이벤트 캠페인 100% 달성 최종 보상 수령",
+      "tags": [
+        "events"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "201": {
+          "description": "Final reward claimed"
         }
       }
     },
