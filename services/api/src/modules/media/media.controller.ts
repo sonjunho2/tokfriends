@@ -12,7 +12,9 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { PrismaService } from 'nestjs-prisma';
 import { Public } from '../auth/public.decorator';
+import { decryptAdminSettingValue } from '../admin/admin-settings.crypto';
 import type { Request, Response } from 'express';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -25,7 +27,7 @@ export class MediaController {
   private readonly s3Bucket: string;
   private readonly s3PublicUrl: string;
 
-  constructor() {
+  constructor(private readonly prisma: PrismaService) {
     if (!fs.existsSync(this.uploadDir)) {
       fs.mkdirSync(this.uploadDir, { recursive: true });
     }
@@ -50,6 +52,44 @@ export class MediaController {
     } else {
       this.s3Client = null;
     }
+  }
+
+  private async getSupabaseStorageConfig(): Promise<{
+    supabaseUrl: string;
+    supabaseServiceRoleKey: string;
+    bucket: string;
+  } | null> {
+    let supabaseUrl = (process.env.SUPABASE_URL || '').trim();
+    let supabaseServiceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+    let bucket = (process.env.SUPABASE_STORAGE_BUCKET || 'media').trim();
+
+    try {
+      const rows = await this.prisma.adminIntegrationSetting.findMany({
+        where: {
+          id: { in: ['supabase_url', 'supabase_service_role_key', 'supabase_storage_bucket'] },
+        },
+      });
+      for (const row of rows) {
+        if (!row.encryptedValue) continue;
+        const val = decryptAdminSettingValue(row.encryptedValue, row.id)?.trim();
+        if (!val) continue;
+        if (row.id === 'supabase_url') supabaseUrl = val;
+        else if (row.id === 'supabase_service_role_key') supabaseServiceRoleKey = val;
+        else if (row.id === 'supabase_storage_bucket') bucket = val;
+      }
+    } catch (err: any) {
+      this.logger.warn(`Failed to load Supabase settings from DB: ${err?.message || err}`);
+    }
+
+    if (!supabaseUrl || !supabaseServiceRoleKey) {
+      return null;
+    }
+
+    return {
+      supabaseUrl: supabaseUrl.replace(/\/+$/, ''),
+      supabaseServiceRoleKey,
+      bucket: bucket || 'media',
+    };
   }
 
   @Public()
@@ -82,10 +122,11 @@ export class MediaController {
         filename = `media_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`;
       }
 
-      // 1) S3-compatible Cloud Object Storage (AWS S3 / Cloudflare R2) 우선 업로드
+      const objectKey = `uploads/${filename}`;
+
+      // 1순위: S3 호환 오브젝트 스토리지 환경변수 (AWS S3 / Cloudflare R2)
       if (this.s3Client && this.s3Bucket) {
         try {
-          const objectKey = `uploads/${filename}`;
           await this.s3Client.send(
             new PutObjectCommand({
               Bucket: this.s3Bucket,
@@ -105,11 +146,43 @@ export class MediaController {
             data: { url: cloudUrl, filename, storage: 's3' },
           };
         } catch (err: any) {
-          this.logger.warn(`S3 upload failed, falling back to local storage: ${err?.message || err}`);
+          this.logger.warn(`S3 upload failed, falling back to Supabase/local: ${err?.message || err}`);
         }
       }
 
-      // 2) Fallback: Local disk storage
+      // 2순위: 어드민 /settings DB에 저장된 Supabase Storage REST API 직접 연동
+      const supa = await this.getSupabaseStorageConfig();
+      if (supa) {
+        try {
+          const uploadEndpoint = `${supa.supabaseUrl}/storage/v1/object/${encodeURIComponent(supa.bucket)}/${objectKey}`;
+          const resp = await fetch(uploadEndpoint, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${supa.supabaseServiceRoleKey}`,
+              apikey: supa.supabaseServiceRoleKey,
+              'Content-Type': file.mimetype || 'image/jpeg',
+              'x-upsert': 'true',
+            },
+            body: file.buffer,
+          });
+          if (resp.ok) {
+            const publicUrl = `${supa.supabaseUrl}/storage/v1/object/public/${encodeURIComponent(supa.bucket)}/${objectKey}`;
+            this.logger.log(`Uploaded media to Supabase Storage (${supa.bucket}): ${objectKey}`);
+            return {
+              ok: true,
+              url: publicUrl,
+              data: { url: publicUrl, filename, bucket: supa.bucket, storage: 'supabase' },
+            };
+          } else {
+            const errText = await resp.text().catch(() => '');
+            this.logger.warn(`Supabase Storage upload failed (${resp.status}): ${errText}`);
+          }
+        } catch (err: any) {
+          this.logger.warn(`Supabase Storage upload error, falling back to local: ${err?.message || err}`);
+        }
+      }
+
+      // 3순위: 로컬 디스크 폴백
       fs.writeFileSync(path.join(this.uploadDir, filename), file.buffer);
       this.logger.log(`Uploaded media file saved: ${filename} (${file.size || file.buffer.length} bytes)`);
     } else if (body?.url || body?.uri || body?.imageUrl) {

@@ -96,6 +96,7 @@ export const DEFAULT_INTEGRATION_SETTINGS: DefaultIntegrationSettingDef[] = [
   // 7. 클라우드 스토리지 (Supabase Storage)
   { id: 'supabase_url', label: 'Supabase 프로젝트 URL (이미지/채증 스토리지)', placeholder: 'https://xxxx.supabase.co' },
   { id: 'supabase_service_role_key', label: 'Supabase Service Role Key (비공개 관리자 키)', placeholder: 'eyJhbGciOiJIUzI1Ni...' },
+  { id: 'supabase_storage_bucket', label: 'Supabase Storage 버킷명 (Public 버킷)', placeholder: 'media' },
 ];
 
 const adminProfileArgs = Prisma.validator<Prisma.AdminProfileDefaultArgs>()({

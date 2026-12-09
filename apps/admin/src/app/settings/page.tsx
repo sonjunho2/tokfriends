@@ -75,6 +75,7 @@ interface DefaultIntegrationItemDef {
   id: string
   label: string
   placeholder: string
+  helperText?: string
   envKey: string
   category: IntegrationCategory
 }
@@ -123,6 +124,7 @@ const DEFAULT_INTEGRATION_ITEMS: DefaultIntegrationItemDef[] = [
   { id: 'ai_staff_models', label: 'AI 직원별 LLM 모델 지정 (JSON)', placeholder: '{"director":"gemini-2.5-flash",...}', envKey: 'AI_STAFF_MODELS', category: 'ai_storage' },
   { id: 'supabase_url', label: 'Supabase 프로젝트 URL', placeholder: 'https://xxxx.supabase.co', envKey: 'SUPABASE_URL', category: 'ai_storage' },
   { id: 'supabase_service_role_key', label: 'Supabase Service Role Key', placeholder: 'eyJhbGciOiJIUzI1Ni... (스토리지/채증 관리자 키)', envKey: 'SUPABASE_SERVICE_ROLE_KEY', category: 'ai_storage' },
+  { id: 'supabase_storage_bucket', label: 'Supabase Storage 버킷명', placeholder: 'media', helperText: 'Supabase Storage에 생성된 Public 버킷명 입력 (기본값: media)', envKey: 'SUPABASE_STORAGE_BUCKET', category: 'ai_storage' },
 ]
 
 type AdminIntegrationDraft = AdminIntegrationSetting & {
@@ -1419,7 +1421,9 @@ export default function SettingsPage() {
                           className="text-xs h-9 font-mono"
                         />
                         <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                          <span className="truncate max-w-[240px]">{integration.placeholder}</span>
+                          <span className="truncate max-w-[320px]">
+                            {(integration as any).helperText || integration.placeholder}
+                          </span>
                           {isConfigured && (
                             <button
                               type="button"
@@ -1506,7 +1510,9 @@ export default function SettingsPage() {
                           className="text-xs h-9 font-mono"
                         />
                         <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                          <span className="truncate max-w-[240px]">{integration.placeholder}</span>
+                          <span className="truncate max-w-[320px]">
+                            {(integration as any).helperText || integration.placeholder}
+                          </span>
                           {isConfigured && (
                             <button
                               type="button"
@@ -1573,7 +1579,9 @@ export default function SettingsPage() {
                           className="text-xs h-9 font-mono"
                         />
                         <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                          <span className="truncate max-w-[240px]">{integration.placeholder}</span>
+                          <span className="truncate max-w-[320px]">
+                            {(integration as any).helperText || integration.placeholder}
+                          </span>
                           {isConfigured && (
                             <button
                               type="button"
@@ -1718,7 +1726,9 @@ export default function SettingsPage() {
                           className="text-xs h-9 font-mono"
                         />
                         <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                          <span className="truncate max-w-[240px]">{integration.placeholder}</span>
+                          <span className="truncate max-w-[320px]">
+                            {(integration as any).helperText || integration.placeholder}
+                          </span>
                           {isConfigured && (
                             <button
                               type="button"
@@ -1805,7 +1815,9 @@ export default function SettingsPage() {
                           className="text-xs h-9 font-mono"
                         />
                         <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                          <span className="truncate max-w-[240px]">{integration.placeholder}</span>
+                          <span className="truncate max-w-[320px]">
+                            {(integration as any).helperText || integration.placeholder}
+                          </span>
                           {isConfigured && (
                             <button
                               type="button"
