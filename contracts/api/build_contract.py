@@ -1711,6 +1711,22 @@ endpoints = [
         "responses": {"201": {"description": "Event campaign duplicated"}},
     },
     {
+        "path": "/admin/events/{id}/reset-progress",
+        "method": "post",
+        "summary": "어드민 특정 이벤트 참여·소진 현황 초기화",
+        "tags": ["admin"],
+        "public": False,
+        "responses": {"201": {"description": "Campaign progress reset"}},
+    },
+    {
+        "path": "/admin/events/reset-all-progress",
+        "method": "post",
+        "summary": "어드민 전체 이벤트 참여·소진 현황 초기화",
+        "tags": ["admin"],
+        "public": False,
+        "responses": {"201": {"description": "All campaign progress reset"}},
+    },
+    {
         "path": "/store/giftishow/products",
         "method": "get",
         "summary": "기프티쇼 비즈 모바일 기프티콘 교환 상품 목록 조회",

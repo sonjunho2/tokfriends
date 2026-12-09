@@ -4239,6 +4239,12 @@ export async function duplicateAdminEvent(
   return res.data?.item || res.data;
 }
 
+export async function resetAdminEventProgress(id?: string): Promise<{ ok: boolean; message?: string }> {
+  const path = id ? `/admin/events/${id}/reset-progress` : '/admin/events/reset-all-progress';
+  const res = await api.post(path, {});
+  return res.data;
+}
+
 export interface RouletteSlotConfig {
   index: number;
   label: string;

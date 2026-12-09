@@ -330,6 +330,43 @@ export class EventsService implements OnModuleInit {
     return { ok: true, id };
   }
 
+  async resetProgress(campaignId?: string) {
+    if (campaignId) {
+      const existing = await this.prisma.eventCampaign.findUnique({ where: { id: campaignId } });
+      if (!existing) throw new NotFoundException('이벤트 캠페인을 찾을 수 없습니다.');
+      const [progDel, logDel] = await Promise.all([
+        this.prisma.eventCampaignProgress.deleteMany({ where: { campaignId } }),
+        this.prisma.rewardEventLog.deleteMany({
+          where: {
+            OR: [
+              { eventType: { startsWith: `EVENT_AD_SPIN:${campaignId}` } },
+              { eventType: { startsWith: `EVENT_ROULETTE_WIN:${campaignId}` } },
+            ],
+          },
+        }),
+      ]);
+      return {
+        ok: true,
+        deletedProgress: progDel.count,
+        deletedLogs: logDel.count,
+        message: `'${existing.title}' 참여·소진 현황이 초기화되었습니다.`,
+      };
+    }
+
+    const [progDel, logDel] = await Promise.all([
+      this.prisma.eventCampaignProgress.deleteMany({}),
+      this.prisma.rewardEventLog.deleteMany({
+        where: { eventType: { startsWith: 'EVENT_' } },
+      }),
+    ]);
+    return {
+      ok: true,
+      deletedProgress: progDel.count,
+      deletedLogs: logDel.count,
+      message: '전체 이벤트 참여·소진 현황이 초기화되었습니다.',
+    };
+  }
+
   async duplicate(id: string, overrides?: { title?: string; startAt?: string; endAt?: string }) {
     const src = await this.prisma.eventCampaign.findUnique({ where: { id } });
     if (!src) throw new NotFoundException('복제할 이벤트 캠페인을 찾을 수 없습니다.');

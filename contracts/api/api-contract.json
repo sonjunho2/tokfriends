@@ -1,7 +1,7 @@
 {
   "metadata": {
-    "generatedAt": "2026-12-03T06:56:11.589708Z",
-    "endpointCount": 124,
+    "generatedAt": "2026-12-09T03:37:56.106592Z",
+    "endpointCount": 126,
     "authentication": {
       "default": "bearer",
       "publicEndpoints": [
@@ -3930,6 +3930,38 @@
       "responses": {
         "201": {
           "description": "Event campaign duplicated"
+        }
+      }
+    },
+    {
+      "path": "/admin/events/{id}/reset-progress",
+      "method": "POST",
+      "summary": "어드민 특정 이벤트 참여·소진 현황 초기화",
+      "tags": [
+        "admin"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "201": {
+          "description": "Campaign progress reset"
+        }
+      }
+    },
+    {
+      "path": "/admin/events/reset-all-progress",
+      "method": "POST",
+      "summary": "어드민 전체 이벤트 참여·소진 현황 초기화",
+      "tags": [
+        "admin"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "201": {
+          "description": "All campaign progress reset"
         }
       }
     },

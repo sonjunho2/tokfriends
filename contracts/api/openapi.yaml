@@ -2736,6 +2736,30 @@ paths:
         -
           bearerAuth:
 
+  /admin/events/{id}/reset-progress:
+    post:
+      summary: "어드민 특정 이벤트 참여·소진 현황 초기화"
+      tags:
+        - "admin"
+      responses:
+        201:
+          description: "Campaign progress reset"
+      security:
+        -
+          bearerAuth:
+
+  /admin/events/reset-all-progress:
+    post:
+      summary: "어드민 전체 이벤트 참여·소진 현황 초기화"
+      tags:
+        - "admin"
+      responses:
+        201:
+          description: "All campaign progress reset"
+      security:
+        -
+          bearerAuth:
+
   /store/giftishow/products:
     get:
       summary: "기프티쇼 비즈 모바일 기프티콘 교환 상품 목록 조회"

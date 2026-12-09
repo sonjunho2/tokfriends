@@ -90,4 +90,14 @@ export class EventsController {
     const item = await this.eventsService.duplicate(id, body);
     return { ok: true, item };
   }
+
+  @Post('admin/events/:id/reset-progress')
+  async resetCampaignProgress(@Param('id') id: string) {
+    return this.eventsService.resetProgress(id);
+  }
+
+  @Post('admin/events/reset-all-progress')
+  async resetAllCampaignProgress() {
+    return this.eventsService.resetProgress();
+  }
 }

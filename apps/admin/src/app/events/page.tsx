@@ -10,6 +10,7 @@ import {
   Loader2,
   Plus,
   RefreshCcw,
+  RotateCcw,
   Trash2,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -49,6 +50,7 @@ import {
   deleteAdminEvent,
   duplicateAdminEvent,
   getAdminEvents,
+  resetAdminEventProgress,
   updateAdminEvent,
   type EventCampaignItem,
   type EventEngineType,
@@ -446,6 +448,20 @@ export default function AdminEventsPage() {
     }
   }
 
+  const handleResetProgress = async (item?: EventCampaignItem) => {
+    const label = item ? `'${item.title}'` : '전체 이벤트'
+    if (typeof window !== 'undefined' && !window.confirm(`${label}의 참여·소진 현황 데이터를 모두 초기화하시겠습니까?`)) {
+      return
+    }
+    try {
+      const res = await resetAdminEventProgress(item?.id)
+      toast({ title: '초기화 완료', description: res?.message || `${label} 현황이 초기화되었습니다.` })
+      await loadEvents()
+    } catch {
+      toast({ title: '초기화 실패', variant: 'destructive' })
+    }
+  }
+
   const stats = useMemo(() => {
     const now = Date.now()
     const activeCount = items.filter(
@@ -470,6 +486,10 @@ export default function AdminEventsPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => void handleResetProgress()} disabled={loading} className="h-9 text-xs text-rose-600 border-rose-200 hover:bg-rose-50">
+            <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
+            참여 현황 전체 초기화
+          </Button>
           <Button variant="outline" size="sm" onClick={() => void loadEvents()} disabled={loading} className="h-9 text-xs">
             <RefreshCcw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
             새로고침
@@ -554,6 +574,16 @@ export default function AdminEventsPage() {
                       <Badge variant="outline" className="text-[11px] font-mono border-pink-200 bg-[#FFF0F5] text-[#FF3B6B]">
                         소진 {(item.spentBudget ?? 0).toLocaleString()}
                       </Badge>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void handleResetProgress(item)}
+                        className="h-6 px-1.5 text-[10px] text-slate-500 hover:text-rose-600"
+                        title="이 캠페인 참여·소진 현황 초기화"
+                      >
+                        <RotateCcw className="w-3 h-3 mr-0.5" />
+                        초기화
+                      </Button>
                     </div>
                   </TableCell>
                   <TableCell className="text-xs text-slate-600 font-mono">
