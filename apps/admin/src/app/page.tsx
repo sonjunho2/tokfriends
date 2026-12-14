@@ -13399,6 +13399,30 @@ export default function CustomerWebStorefrontPage() {
         </div>
       )}
 
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify([
+            {
+              '@context': 'https://schema.org',
+              '@type': 'Organization',
+              name: '모꼬 MOCCO',
+              alternateName: 'MOCCO',
+              url: process.env.NEXT_PUBLIC_SITE_URL || 'https://tok-friends-admin.vercel.app',
+              description:
+                '실시간 라이브 커머스, 친구 초대 100원 3인 파티 공구, 공동구매, 무료 꿀떡 적립 및 주간 기프티콘 래플, 동네 커뮤니티 플랫폼',
+            },
+            {
+              '@context': 'https://schema.org',
+              '@type': 'WebSite',
+              name: '모꼬 MOCCO',
+              alternateName: 'MOCCO',
+              url: process.env.NEXT_PUBLIC_SITE_URL || 'https://tok-friends-admin.vercel.app',
+              inLanguage: 'ko-KR',
+            },
+          ]),
+        }}
+      />
       <RoleSwitcherFloating />
     </div>
   )
