@@ -122,8 +122,11 @@ export class EventsController {
   }
 
   @Post('admin/events/:id/raffle/draw-now')
-  async drawRaffleNow(@Param('id') id: string) {
-    return this.eventsService.executeRaffleDraw(id, true);
+  async drawRaffleNow(
+    @Param('id') id: string,
+    @Body() body?: { dryRun?: boolean },
+  ) {
+    return this.eventsService.executeRaffleDraw(id, true, Boolean(body?.dryRun));
   }
 
   @Patch('admin/events/raffle/reviews/:reviewId/hide')

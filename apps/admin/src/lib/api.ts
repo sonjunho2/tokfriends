@@ -4517,8 +4517,9 @@ export async function createEventRaffleReview(
 
 export async function drawAdminRaffleNow(
   id: string,
-): Promise<{ ok: boolean; roundNo: number; winnersCount: number; winners: RaffleWinnerItem[] }> {
-  const res = await api.post(`/admin/events/${id}/raffle/draw-now`);
+  dryRun = false,
+): Promise<{ ok: boolean; dryRun?: boolean; roundNo: number; winnersCount: number; winners: RaffleWinnerItem[] }> {
+  const res = await api.post(`/admin/events/${id}/raffle/draw-now`, { dryRun });
   return res.data;
 }
 

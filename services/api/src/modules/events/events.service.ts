@@ -1776,7 +1776,7 @@ export class EventsService implements OnModuleInit {
     };
   }
 
-  async executeRaffleDraw(campaignId: string, manual = false) {
+  async executeRaffleDraw(campaignId: string, manual = false, dryRun = false) {
     const campaign = await this.prisma.eventCampaign.findUnique({ where: { id: campaignId } });
     if (!campaign || campaign.engineType !== 'RAFFLE_CAPSULE') {
       throw new NotFoundException('추첨 이벤트를 찾을 수 없습니다.');
@@ -1786,7 +1786,7 @@ export class EventsService implements OnModuleInit {
     const cfg = this.parseRaffleConfig(rawCfg);
     const roundNo = cfg.currentRoundNo;
 
-    if (cfg.drawnRoundNos.includes(roundNo)) {
+    if (!dryRun && cfg.drawnRoundNos.includes(roundNo)) {
       if (manual) throw new BadRequestException(`${roundNo}회차 추첨이 이미 완료되었습니다.`);
       return { ok: true, skipped: true, roundNo, winnersCount: 0, winners: [] };
     }
@@ -1794,6 +1794,58 @@ export class EventsService implements OnModuleInit {
     const entries = await this.prisma.eventRaffleEntry.findMany({
       where: { campaignId, roundNo, ticketCount: { gt: 0 } },
     });
+
+    if (dryRun) {
+      const dummyNames = ['김*수', '이*희', '박*준', '최*영', '정*민', '강*호', '조*아', '윤*서', '장*우', '임*진', '한*별', '오*석', '서*연', '신*훈', '권*지', '황*빈', '안*현', '송*율', '전*람', '홍*동'];
+      const pool: Array<{ userId: string; maskedNickname: string; weight: number }> =
+        entries.length > 0
+          ? entries.map((e, idx) => ({
+              userId: e.userId,
+              maskedNickname: dummyNames[idx % dummyNames.length],
+              weight: Math.max(1, e.ticketCount),
+            }))
+          : dummyNames.map((name, idx) => ({
+              userId: `dryrun-user-${idx + 1}`,
+              maskedNickname: name,
+              weight: 1 + (idx % 4),
+            }));
+
+      const virtualWinners: any[] = [];
+      for (const prize of cfg.prizes) {
+        for (let i = 0; i < prize.winnerCount; i++) {
+          if (pool.length === 0) break;
+          const totalWeight = pool.reduce((s, p) => s + p.weight, 0);
+          let r = Math.random() * totalWeight;
+          let pickedIdx = 0;
+          for (let idx = 0; idx < pool.length; idx++) {
+            r -= pool[idx].weight;
+            if (r <= 0) {
+              pickedIdx = idx;
+              break;
+            }
+          }
+          const [picked] = pool.splice(pickedIdx, 1);
+          virtualWinners.push({
+            id: `dryrun-${prize.rankLabel}-${i}`,
+            roundNo,
+            maskedNickname: picked.maskedNickname,
+            rankLabel: prize.rankLabel,
+            prizeName: prize.prizeName,
+            prizeType: prize.prizeType,
+            couponStatus: cfg.autoSendReward ? 'DRY_RUN_READY' : 'PENDING',
+          });
+        }
+      }
+
+      return {
+        ok: true,
+        dryRun: true,
+        roundNo,
+        sourcePoolSize: entries.length > 0 ? entries.length : dummyNames.length,
+        winnersCount: virtualWinners.length,
+        winners: virtualWinners,
+      };
+    }
 
     if (entries.length === 0) {
       if (manual) throw new BadRequestException('추첨할 응모 티켓이 아직 없습니다.');
@@ -2120,26 +2172,12 @@ export class EventsService implements OnModuleInit {
         throw new BadRequestException('테스트할 100원 공구 상품이 연결되어 있지 않습니다.');
       }
 
-      const simUserId = `sim-admin-${Date.now()}`;
-      const simInvites = Array.from({ length: requiredInvites }, (_, i) => `sim-friend-${i + 1}`);
-      const created = await this.prisma.eventPartyRound.create({
-        data: {
-          campaignId,
-          userId: simUserId,
-          productId: targetProd.id,
-          sourceModel: targetProd.sourceModel,
-          roundNumber: 1,
-          requiredInvites,
-          specialPrice,
-          invitedUserIds: simInvites,
-          adVerified: true,
-          status: 'READY_TO_CLAIM',
-        },
-      });
-      await this.prisma.eventPartyRound.delete({ where: { id: created.id } }).catch(() => null);
+      const subsidyAmount = Math.max(0, Number(targetProd.originalPrice || 0) - specialPrice);
+      const expectedVendorOrderStatus = targetProd.vendorCode ? 'PENDING_VENDOR_ORDER' : 'NONE';
 
       return {
         ok: true,
+        dryRun: true,
         engineType: 'PARTY_GROUP_BUY',
         action: 'SIMULATE_ROUND',
         verified: true,
@@ -2149,13 +2187,15 @@ export class EventsService implements OnModuleInit {
           originalPrice: targetProd.originalPrice,
           specialPrice,
           sourceModel: targetProd.sourceModel,
+          vendorCode: targetProd.vendorCode || null,
         },
         roundSnapshot: {
-          roundId: created.id,
           requiredInvites,
-          invitedCount: simInvites.length,
+          invitedCount: requiredInvites,
           adVerified: true,
           requireAdView,
+          subsidyAmount,
+          expectedVendorOrderStatus,
           status: 'READY_TO_CLAIM',
           canClaimOrder: true,
         },
@@ -2170,16 +2210,23 @@ export class EventsService implements OnModuleInit {
         where: { campaignId, roundNo },
       });
       const existingTotalTickets = entries.reduce((s, e) => s + Number(e.ticketCount || 0), 0);
+      const existingSpentBonus = entries.reduce((s, e) => s + Number(e.bonusHoneyTotal || 0), 0);
       const participantCount = entries.filter((e) => e.ticketCount > 0).length;
+      const monthlyLimit = Number(campaign.monthlyBudgetLimit || 0);
 
       const allowedOpens = Math.min(count, cfg.dailyMaxCapsules);
       const blockedByDailyLimit = Math.max(0, count - allowedOpens);
       const results: Array<{ openNo: number; ticketGained: number; bonusHoney: number }> = [];
-      let totalBonusHoney = 0;
+      let simulatedBonusHoney = 0;
+      let budgetCapped = false;
 
       for (let i = 0; i < allowedOpens; i++) {
-        const bonusHoney = this.computeWeightedBonusHoney(cfg.minBonusHoney, cfg.maxBonusHoney);
-        totalBonusHoney += bonusHoney;
+        let bonusHoney = this.computeWeightedBonusHoney(cfg.minBonusHoney, cfg.maxBonusHoney);
+        if (monthlyLimit > 0 && existingSpentBonus + simulatedBonusHoney + bonusHoney > monthlyLimit) {
+          bonusHoney = 0;
+          budgetCapped = true;
+        }
+        simulatedBonusHoney += bonusHoney;
         results.push({ openNo: i + 1, ticketGained: 1, bonusHoney });
       }
 
@@ -2197,13 +2244,17 @@ export class EventsService implements OnModuleInit {
 
       return {
         ok: true,
+        dryRun: true,
         engineType: 'RAFFLE_CAPSULE',
         action: 'SIMULATE_CAPSULE',
         requestedCount: count,
         dailyMaxCapsules: cfg.dailyMaxCapsules,
         allowedOpens,
+        simulatedGainedTickets: allowedOpens,
         blockedByDailyLimit,
-        totalBonusHoney,
+        simulatedBonusHoney,
+        totalBonusHoney: simulatedBonusHoney,
+        budgetCapped,
         existingTotalTickets,
         projectedTotalTickets,
         projectedWinRatePct,

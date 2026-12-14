@@ -1808,6 +1808,9 @@ export default function AdminEventsPage() {
                   )}
                 </div>
                 <p className="text-xs text-slate-500">실제 운영 DB를 오염시키지 않고 핵심 로직을 즉시 검증합니다.</p>
+                <div className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+                  [안전 테스트 모드 (Dry-Run)] 실제 회원 통계, DB, 공지사항, 쿠폰 발송에 일절 반영되지 않습니다.
+                </div>
               </div>
               <Button
                 type="button"
@@ -1933,6 +1936,7 @@ export default function AdminEventsPage() {
                       <div className="font-bold">검증 통과: {simResult.roundSnapshot?.status} (주문 확정 가능)</div>
                       <div>대상 상품: <b>{simResult.product?.title}</b> ({simResult.product?.originalPrice?.toLocaleString()}원 → {simResult.product?.specialPrice?.toLocaleString()}원)</div>
                       <div>초대 달성: {simResult.roundSnapshot?.invitedCount} / {simResult.roundSnapshot?.requiredInvites}명 · 광고 조건 충족: {simResult.roundSnapshot?.adVerified ? '완료' : '미완료'}</div>
+                      <div>예상 지원 차액: <b>₩{(simResult.roundSnapshot?.subsidyAmount ?? 0).toLocaleString()}</b> · 예상 발주 유형: <b className="font-mono">{simResult.roundSnapshot?.expectedVendorOrderStatus}</b></div>
                     </div>
                   )}
                 </div>
@@ -1971,18 +1975,17 @@ export default function AdminEventsPage() {
                         onClick={async () => {
                           setSimRunning(true)
                           try {
-                            const res = await drawAdminRaffleNow(simTarget.id)
+                            const res = await drawAdminRaffleNow(simTarget.id, true)
                             setSimResult({ engineType: 'RAFFLE_DRAW', ...res })
-                            await loadEvents()
                           } catch (err: any) {
-                            toast({ title: '추첨 실패', description: err?.response?.data?.message || '응모 티켓이 있는지 확인해주세요.', variant: 'destructive' })
+                            toast({ title: '추첨 테스트 실패', description: err?.response?.data?.message || '오류가 발생했습니다.', variant: 'destructive' })
                           } finally {
                             setSimRunning(false)
                           }
                         }}
                         className="h-9 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
                       >
-                        지금 즉시 추첨 실행
+                        지금 즉시 추첨 및 당첨자 발표 테스트
                       </Button>
                     </div>
                   </div>
@@ -1993,14 +1996,19 @@ export default function AdminEventsPage() {
                         허용 오픈: {simResult.allowedOpens}회 (일일 한도 {simResult.dailyMaxCapsules}회 · 차단 {simResult.blockedByDailyLimit}회)
                       </div>
                       <div className="text-slate-600">
-                        총 가상 보너스 꿀떡: <b className="text-[#FF3B6B]">{simResult.totalBonusHoney}</b> · 예상 누적 티켓: <b>{simResult.projectedTotalTickets}장</b> · 예상 당첨 확률: <b>{simResult.projectedWinRatePct}%</b>
+                        총 가상 보너스 꿀떡: <b className="text-[#FF3B6B]">{simResult.simulatedBonusHoney ?? simResult.totalBonusHoney}</b> · 예상 누적 티켓: <b>{simResult.projectedTotalTickets}장</b> · 예상 당첨 확률: <b>{simResult.projectedWinRatePct}%</b>
+                        {simResult.budgetCapped && (
+                          <span className="ml-2 text-rose-600 font-bold">(월간 예산 상한 도달로 보너스 0 자동 방어)</span>
+                        )}
                       </div>
                     </div>
                   )}
 
                   {simResult?.engineType === 'RAFFLE_DRAW' && (
                     <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 space-y-1.5 text-emerald-950">
-                      <div className="font-bold">{simResult.roundNo}회차 추첨 완료 · 총 {simResult.winnersCount}명 당첨</div>
+                      <div className="font-bold">
+                        [Dry-Run 가상 추첨 결과] {simResult.roundNo}회차 · 총 {simResult.winnersCount}명 선발 (DB 미반영)
+                      </div>
                       <div className="flex flex-wrap gap-1.5 pt-1">
                         {(simResult.winners || []).map((w: any) => (
                           <Badge key={w.id} variant="outline" className="bg-white border-emerald-200 text-emerald-900 text-[11px]">
