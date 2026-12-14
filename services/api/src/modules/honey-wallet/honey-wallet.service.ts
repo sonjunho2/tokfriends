@@ -251,6 +251,53 @@ export class HoneyWalletService implements OnModuleInit {
       );`,
       `CREATE INDEX IF NOT EXISTS "EventPartyRound_campaignId_userId_idx" ON "EventPartyRound"("campaignId", "userId");`,
       `CREATE INDEX IF NOT EXISTS "EventPartyRound_userId_status_idx" ON "EventPartyRound"("userId", "status");`,
+      `CREATE TABLE IF NOT EXISTS "EventRaffleEntry" (
+        "id" TEXT NOT NULL,
+        "campaignId" TEXT NOT NULL,
+        "roundNo" INTEGER NOT NULL DEFAULT 1,
+        "userId" TEXT NOT NULL,
+        "ticketCount" INTEGER NOT NULL DEFAULT 0,
+        "bonusHoneyTotal" INTEGER NOT NULL DEFAULT 0,
+        "dailyOpenCount" INTEGER NOT NULL DEFAULT 0,
+        "lastOpenDate" TEXT,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "EventRaffleEntry_pkey" PRIMARY KEY ("id")
+      );`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS "EventRaffleEntry_campaignId_roundNo_userId_key" ON "EventRaffleEntry"("campaignId", "roundNo", "userId");`,
+      `CREATE INDEX IF NOT EXISTS "EventRaffleEntry_campaignId_roundNo_idx" ON "EventRaffleEntry"("campaignId", "roundNo");`,
+      `CREATE TABLE IF NOT EXISTS "EventRaffleWinner" (
+        "id" TEXT NOT NULL,
+        "campaignId" TEXT NOT NULL,
+        "roundNo" INTEGER NOT NULL DEFAULT 1,
+        "userId" TEXT NOT NULL,
+        "maskedNickname" TEXT NOT NULL,
+        "rankLabel" TEXT NOT NULL,
+        "prizeName" TEXT NOT NULL,
+        "prizeType" TEXT NOT NULL DEFAULT 'GIFTISHOW',
+        "goodsCode" TEXT,
+        "honeyAmount" INTEGER NOT NULL DEFAULT 0,
+        "couponStatus" TEXT NOT NULL DEFAULT 'PENDING',
+        "orderId" TEXT,
+        "drawnAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "EventRaffleWinner_pkey" PRIMARY KEY ("id")
+      );`,
+      `CREATE INDEX IF NOT EXISTS "EventRaffleWinner_campaignId_roundNo_idx" ON "EventRaffleWinner"("campaignId", "roundNo");`,
+      `CREATE INDEX IF NOT EXISTS "EventRaffleWinner_userId_idx" ON "EventRaffleWinner"("userId");`,
+      `CREATE TABLE IF NOT EXISTS "EventRaffleReview" (
+        "id" TEXT NOT NULL,
+        "winnerId" TEXT NOT NULL,
+        "campaignId" TEXT NOT NULL,
+        "userId" TEXT NOT NULL,
+        "rating" INTEGER NOT NULL DEFAULT 5,
+        "content" TEXT NOT NULL,
+        "imageUrl" TEXT,
+        "isHidden" BOOLEAN NOT NULL DEFAULT false,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "EventRaffleReview_pkey" PRIMARY KEY ("id")
+      );`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS "EventRaffleReview_winnerId_key" ON "EventRaffleReview"("winnerId");`,
+      `CREATE INDEX IF NOT EXISTS "EventRaffleReview_campaignId_isHidden_createdAt_idx" ON "EventRaffleReview"("campaignId", "isHidden", "createdAt");`,
     ];
 
     for (const sql of statements) {

@@ -1,6 +1,9 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from 'nestjs-prisma';
 import { HoneyWalletService } from '../honey-wallet/honey-wallet.service';
+import { ContentService } from '../admin/content.service';
 
 export interface RouletteSlotConfig {
   index: number;
@@ -44,6 +47,7 @@ export class EventsService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly honeyWallet: HoneyWalletService,
+    private readonly moduleRef: ModuleRef,
   ) {}
 
   async onModuleInit() {
@@ -1339,5 +1343,541 @@ export class EventsService implements OnModuleInit {
       orderNumber: order.orderNumber,
       status,
     };
+  }
+
+  // =========================================================================
+  // 주간 추첨 · 캡슐형 이벤트 엔진 (RAFFLE_CAPSULE)
+  // =========================================================================
+  private getTodayKstStr(): string {
+    const kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+    return kst.toISOString().slice(0, 10);
+  }
+
+  private maskNickname(raw?: string | null): string {
+    const s = String(raw || '').trim();
+    if (!s) return '모*회원';
+    if (s.length === 1) return `${s}*`;
+    if (s.length === 2) return `${s[0]}*`;
+    return `${s[0]}${'*'.repeat(Math.min(3, s.length - 2))}${s[s.length - 1]}`;
+  }
+
+  private getNextSunday21KstIso(): string {
+    const now = new Date();
+    const kstMs = now.getTime() + 9 * 60 * 60 * 1000;
+    const kst = new Date(kstMs);
+    const day = kst.getUTCDay();
+    const daysUntilSunday = (7 - day) % 7;
+    const target = new Date(Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate() + daysUntilSunday, 21, 0, 0));
+    if (target.getTime() <= kstMs) {
+      target.setUTCDate(target.getUTCDate() + 7);
+    }
+    return new Date(target.getTime() - 9 * 60 * 60 * 1000).toISOString();
+  }
+
+  private parseRaffleConfig(raw: any) {
+    const cfg = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>;
+    const entryConditions = Array.isArray(cfg.entryConditions) && cfg.entryConditions.length > 0
+      ? cfg.entryConditions.map(String)
+      : ['AD_WATCH', 'ATTENDANCE'];
+    const dailyMaxCapsules = Math.max(1, Math.min(50, Number(cfg.dailyMaxCapsules ?? 3)));
+    const minBonusHoney = Math.max(0, Number(cfg.minBonusHoney ?? cfg.bonusMin ?? 5));
+    const maxBonusHoney = Math.max(minBonusHoney, Number(cfg.maxBonusHoney ?? cfg.bonusMax ?? 50));
+    const showTotalTickets = cfg.showTotalTickets !== false;
+    const rawPrizes = Array.isArray(cfg.prizes) && cfg.prizes.length > 0
+      ? cfg.prizes
+      : [
+          {
+            rankLabel: '1등',
+            prizeName: String(cfg.prizeName || '교촌치킨 허니콤보 + 콜라 1.25L'),
+            prizeType: 'GIFTISHOW',
+            winnerCount: Math.max(1, Number(cfg.winnerCount || 3)),
+            goodsCode: String(cfg.goodsCode || ''),
+            honeyAmount: 0,
+          },
+        ];
+    const prizes = rawPrizes.map((p: any, idx: number) => ({
+      rankLabel: String(p?.rankLabel || `${idx + 1}등`),
+      prizeName: String(p?.prizeName || '경품'),
+      prizeType: (p?.prizeType === 'POINT' || p?.prizeType === 'PRODUCT' ? p.prizeType : 'GIFTISHOW') as
+        | 'GIFTISHOW'
+        | 'POINT'
+        | 'PRODUCT',
+      winnerCount: Math.max(1, Number(p?.winnerCount || 1)),
+      goodsCode: String(p?.goodsCode || ''),
+      honeyAmount: Math.max(0, Number(p?.honeyAmount || 0)),
+    }));
+    const drawAt = cfg.drawAt ? String(cfg.drawAt) : this.getNextSunday21KstIso();
+    const autoNotifyWinner = cfg.autoNotifyWinner !== false;
+    const autoSendReward = cfg.autoSendReward !== false;
+    const reviewBonusHoney = Math.max(0, Number(cfg.reviewBonusHoney ?? 100));
+    const currentRoundNo = Math.max(1, Number(cfg.currentRoundNo || 1));
+    const drawnRoundNos: number[] = Array.isArray(cfg.drawnRoundNos)
+      ? cfg.drawnRoundNos.map((n: any) => Number(n)).filter((n: number) => Number.isFinite(n))
+      : [];
+
+    return {
+      entryConditions,
+      dailyMaxCapsules,
+      minBonusHoney,
+      maxBonusHoney,
+      showTotalTickets,
+      prizes,
+      drawAt,
+      autoNotifyWinner,
+      autoSendReward,
+      reviewBonusHoney,
+      currentRoundNo,
+      drawnRoundNos,
+    };
+  }
+
+  async getRaffleStatus(campaignId: string, userId?: string) {
+    const campaign = await this.prisma.eventCampaign.findUnique({ where: { id: campaignId } });
+    if (!campaign) throw new NotFoundException('이벤트를 찾을 수 없습니다.');
+    const cfg = this.parseRaffleConfig(campaign.configJson);
+    const roundNo = cfg.currentRoundNo;
+    const todayKst = this.getTodayKstStr();
+
+    const entries = await this.prisma.eventRaffleEntry.findMany({
+      where: { campaignId, roundNo },
+    });
+    const totalTickets = entries.reduce((sum, e) => sum + Number(e.ticketCount || 0), 0);
+    const participantCount = entries.filter((e) => e.ticketCount > 0).length;
+
+    let myTickets = 0;
+    let dailyOpenCount = 0;
+    if (userId) {
+      const myEntry = entries.find((e) => e.userId === userId);
+      if (myEntry) {
+        myTickets = Number(myEntry.ticketCount || 0);
+        dailyOpenCount = myEntry.lastOpenDate === todayKst ? Number(myEntry.dailyOpenCount || 0) : 0;
+      }
+    }
+
+    const totalPrizeWinners = cfg.prizes.reduce((s, p) => s + p.winnerCount, 0);
+    const estimatedWinRatePct =
+      totalTickets > 0 && myTickets > 0
+        ? Math.min(100, Number(((1 - Math.pow(1 - myTickets / totalTickets, Math.min(totalPrizeWinners, participantCount || 1))) * 100).toFixed(1)))
+        : 0;
+
+    const winners = await this.prisma.eventRaffleWinner.findMany({
+      where: { campaignId },
+      orderBy: [{ drawnAt: 'desc' }],
+      take: 30,
+    });
+
+    const reviewsRaw = await this.prisma.eventRaffleReview.findMany({
+      where: { campaignId, isHidden: false },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
+    const reviewUserIds = Array.from(new Set(reviewsRaw.map((r) => r.userId)));
+    const reviewUsers = reviewUserIds.length > 0
+      ? await this.prisma.user.findMany({
+          where: { id: { in: reviewUserIds } },
+          select: { id: true, nickname: true, displayName: true },
+        })
+      : [];
+    const userMap = new Map(reviewUsers.map((u) => [u.id, u]));
+
+    const reviews = reviewsRaw.map((r) => {
+      const u = userMap.get(r.userId);
+      const win = winners.find((w) => w.id === r.winnerId);
+      return {
+        id: r.id,
+        winnerId: r.winnerId,
+        rating: r.rating,
+        content: r.content,
+        imageUrl: r.imageUrl,
+        maskedNickname: this.maskNickname(u?.nickname || u?.displayName),
+        rankLabel: win?.rankLabel || '당첨',
+        prizeName: win?.prizeName || '',
+        createdAt: r.createdAt,
+      };
+    });
+
+    let pendingReviewWin: any = null;
+    if (userId) {
+      const myWins = await this.prisma.eventRaffleWinner.findMany({
+        where: { campaignId, userId },
+        orderBy: { drawnAt: 'desc' },
+      });
+      if (myWins.length > 0) {
+        const reviewedWinIds = new Set(
+          (
+            await this.prisma.eventRaffleReview.findMany({
+              where: { campaignId, userId },
+              select: { winnerId: true },
+            })
+          ).map((r) => r.winnerId),
+        );
+        const unreviewed = myWins.find((w) => !reviewedWinIds.has(w.id));
+        if (unreviewed) {
+          pendingReviewWin = {
+            winnerId: unreviewed.id,
+            roundNo: unreviewed.roundNo,
+            rankLabel: unreviewed.rankLabel,
+            prizeName: unreviewed.prizeName,
+            drawnAt: unreviewed.drawnAt,
+          };
+        }
+      }
+    }
+
+    const drawTs = new Date(cfg.drawAt).getTime();
+    const remainingSeconds = Math.max(0, Math.floor((drawTs - Date.now()) / 1000));
+
+    return {
+      campaignId,
+      roundNo,
+      isDrawn: cfg.drawnRoundNos.includes(roundNo),
+      drawAt: cfg.drawAt,
+      remainingSeconds,
+      dailyMaxCapsules: cfg.dailyMaxCapsules,
+      dailyOpenCount,
+      remainingCapsulesToday: Math.max(0, cfg.dailyMaxCapsules - dailyOpenCount),
+      minBonusHoney: cfg.minBonusHoney,
+      maxBonusHoney: cfg.maxBonusHoney,
+      showTotalTickets: cfg.showTotalTickets,
+      entryConditions: cfg.entryConditions,
+      prizes: cfg.prizes,
+      autoNotifyWinner: cfg.autoNotifyWinner,
+      autoSendReward: cfg.autoSendReward,
+      reviewBonusHoney: cfg.reviewBonusHoney,
+      totalTickets,
+      participantCount,
+      myTickets,
+      estimatedWinRatePct,
+      winners: winners.map((w) => ({
+        id: w.id,
+        roundNo: w.roundNo,
+        maskedNickname: w.maskedNickname,
+        rankLabel: w.rankLabel,
+        prizeName: w.prizeName,
+        prizeType: w.prizeType,
+        couponStatus: w.couponStatus,
+        drawnAt: w.drawnAt,
+      })),
+      reviews,
+      pendingReviewWin,
+    };
+  }
+
+  async openRaffleCapsule(campaignId: string, userId: string) {
+    const campaign = await this.prisma.eventCampaign.findUnique({ where: { id: campaignId } });
+    if (!campaign || !campaign.isActive) {
+      throw new NotFoundException('진행 중인 이벤트를 찾을 수 없습니다.');
+    }
+    if (campaign.engineType !== 'RAFFLE_CAPSULE') {
+      throw new BadRequestException('주간 추첨·캡슐형 이벤트가 아닙니다.');
+    }
+
+    const cfg = this.parseRaffleConfig(campaign.configJson);
+    const roundNo = cfg.currentRoundNo;
+    const todayKst = this.getTodayKstStr();
+
+    const existing = await this.prisma.eventRaffleEntry.findUnique({
+      where: { campaignId_roundNo_userId: { campaignId, roundNo, userId } },
+    });
+
+    const currentDaily = existing && existing.lastOpenDate === todayKst ? Number(existing.dailyOpenCount || 0) : 0;
+    if (currentDaily >= cfg.dailyMaxCapsules) {
+      throw new BadRequestException(`오늘의 캡슐 오픈 횟수(${cfg.dailyMaxCapsules}회)를 모두 사용했습니다.`);
+    }
+
+    const bonusHoney =
+      cfg.maxBonusHoney > 0
+        ? cfg.minBonusHoney + Math.floor(Math.random() * (cfg.maxBonusHoney - cfg.minBonusHoney + 1))
+        : 0;
+
+    if (bonusHoney > 0) {
+      await this.honeyWallet.awardFreeHoney({
+        userId,
+        amount: bonusHoney,
+        source: 'EVENT_RAFFLE_CAPSULE',
+        kind: 'EVENT_CAMPAIGN_REWARD',
+        referenceId: `${campaignId}:r${roundNo}:${Date.now()}`,
+        idempotencyKey: `raffle-capsule:${campaignId}:${roundNo}:${userId}:${todayKst}:${currentDaily + 1}`,
+        memo: `${campaign.title} 캡슐 오픈 보너스`,
+      });
+    }
+
+    await this.prisma.eventRaffleEntry.upsert({
+      where: { campaignId_roundNo_userId: { campaignId, roundNo, userId } },
+      update: {
+        ticketCount: (existing?.ticketCount || 0) + 1,
+        bonusHoneyTotal: (existing?.bonusHoneyTotal || 0) + bonusHoney,
+        dailyOpenCount: currentDaily + 1,
+        lastOpenDate: todayKst,
+      },
+      create: {
+        campaignId,
+        roundNo,
+        userId,
+        ticketCount: 1,
+        bonusHoneyTotal: bonusHoney,
+        dailyOpenCount: 1,
+        lastOpenDate: todayKst,
+      },
+    });
+
+    const status = await this.getRaffleStatus(campaignId, userId);
+    return {
+      ok: true,
+      ticketGained: 1,
+      bonusHoney,
+      status,
+    };
+  }
+
+  async executeRaffleDraw(campaignId: string, manual = false) {
+    const campaign = await this.prisma.eventCampaign.findUnique({ where: { id: campaignId } });
+    if (!campaign || campaign.engineType !== 'RAFFLE_CAPSULE') {
+      throw new NotFoundException('추첨 이벤트를 찾을 수 없습니다.');
+    }
+
+    const rawCfg = (campaign.configJson && typeof campaign.configJson === 'object' ? campaign.configJson : {}) as Record<string, any>;
+    const cfg = this.parseRaffleConfig(rawCfg);
+    const roundNo = cfg.currentRoundNo;
+
+    if (cfg.drawnRoundNos.includes(roundNo)) {
+      if (manual) throw new BadRequestException(`${roundNo}회차 추첨이 이미 완료되었습니다.`);
+      return { ok: true, skipped: true, roundNo, winnersCount: 0, winners: [] };
+    }
+
+    const entries = await this.prisma.eventRaffleEntry.findMany({
+      where: { campaignId, roundNo, ticketCount: { gt: 0 } },
+    });
+
+    if (entries.length === 0) {
+      if (manual) throw new BadRequestException('추첨할 응모 티켓이 아직 없습니다.');
+      return { ok: true, skipped: true, roundNo, winnersCount: 0, winners: [] };
+    }
+
+    // 티켓 수 비례 가중치 중복 없는 선발
+    const pool = entries.map((e) => ({ userId: e.userId, weight: Math.max(1, e.ticketCount) }));
+    const createdWinners: any[] = [];
+
+    for (const prize of cfg.prizes) {
+      for (let i = 0; i < prize.winnerCount; i++) {
+        if (pool.length === 0) break;
+        const totalWeight = pool.reduce((s, p) => s + p.weight, 0);
+        let r = Math.random() * totalWeight;
+        let pickedIdx = 0;
+        for (let idx = 0; idx < pool.length; idx++) {
+          r -= pool[idx].weight;
+          if (r <= 0) {
+            pickedIdx = idx;
+            break;
+          }
+        }
+        const [picked] = pool.splice(pickedIdx, 1);
+        const user = await this.prisma.user.findUnique({
+          where: { id: picked.userId },
+          select: { id: true, nickname: true, displayName: true },
+        });
+        const maskedNickname = this.maskNickname(user?.nickname || user?.displayName);
+
+        let couponStatus: 'PENDING' | 'SENT' | 'FAILED' = 'PENDING';
+        let orderId: string | null = null;
+
+        if (cfg.autoSendReward) {
+          if (prize.prizeType === 'POINT') {
+            const pts = Math.max(1, prize.honeyAmount || 500);
+            await this.honeyWallet.awardFreeHoney({
+              userId: picked.userId,
+              amount: pts,
+              source: 'EVENT_RAFFLE_WIN',
+              kind: 'EVENT_CAMPAIGN_REWARD',
+              referenceId: `${campaignId}:r${roundNo}:${picked.userId}`,
+              idempotencyKey: `raffle-win:${campaignId}:${roundNo}:${picked.userId}`,
+              memo: `${campaign.title} ${prize.rankLabel} 당첨 (${prize.prizeName})`,
+            });
+            couponStatus = 'SENT';
+          } else if (prize.prizeType === 'GIFTISHOW') {
+            try {
+              const gProd = prize.goodsCode
+                ? await this.prisma.giftishowProduct.findUnique({ where: { goodsCode: prize.goodsCode } })
+                : await this.prisma.giftishowProduct.findFirst({ where: { isVisible: true } });
+              const trId = `RAFFLE_${Date.now()}_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+              const pinNo = `${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}`;
+              const order = await this.prisma.giftishowOrder.create({
+                data: {
+                  userId: picked.userId,
+                  goodsCode: gProd?.goodsCode || prize.goodsCode || 'RAFFLE_COUPON',
+                  goodsName: gProd?.goodsName || prize.prizeName,
+                  brandName: gProd?.brandName || 'MOCCO',
+                  phoneNumber: '01000000000',
+                  honeySpent: 0,
+                  trId,
+                  pinNo,
+                  couponImageUrl: gProd?.imageUrl || null,
+                  status: 'ISSUED',
+                  agreedNonRefund: true,
+                  expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+                },
+              });
+              orderId = order.id;
+              couponStatus = 'SENT';
+            } catch (err: any) {
+              this.logger.warn(`Raffle giftishow auto-send notice: ${err?.message || err}`);
+              couponStatus = 'FAILED';
+            }
+          }
+        }
+
+        const winRow = await this.prisma.eventRaffleWinner.create({
+          data: {
+            campaignId,
+            roundNo,
+            userId: picked.userId,
+            maskedNickname,
+            rankLabel: prize.rankLabel,
+            prizeName: prize.prizeName,
+            prizeType: prize.prizeType,
+            goodsCode: prize.goodsCode || null,
+            honeyAmount: prize.honeyAmount || 0,
+            couponStatus,
+            orderId,
+          },
+        });
+        createdWinners.push(winRow);
+      }
+    }
+
+    const nextDrawn = Array.from(new Set([...cfg.drawnRoundNos, roundNo]));
+    await this.prisma.eventCampaign.update({
+      where: { id: campaignId },
+      data: {
+        configJson: {
+          ...rawCfg,
+          drawnRoundNos: nextDrawn,
+        } as any,
+      },
+    });
+
+    if (cfg.autoNotifyWinner && createdWinners.length > 0) {
+      try {
+        const contentService = this.moduleRef.get(ContentService, { strict: false });
+        if (contentService && typeof contentService.createAnnouncement === 'function') {
+          const summaryLines = createdWinners
+            .slice(0, 15)
+            .map((w) => `- ${w.rankLabel} (${w.prizeName}): ${w.maskedNickname}님`)
+            .join('\n');
+          contentService.createAnnouncement({
+            title: `[당첨자 발표] ${campaign.title} ${roundNo}회차 결과 안내`,
+            content: `총 ${createdWinners.length}명의 당첨자가 선정되었습니다.\n\n${summaryLines}\n\n당첨자분들은 이벤트 페이지에서 당첨 인증 후기를 작성하시면 추가 보너스 꿀떡이 지급됩니다.`,
+            isActive: true,
+          });
+        }
+      } catch (err: any) {
+        this.logger.warn(`Raffle winner announcement notice: ${err?.message || err}`);
+      }
+    }
+
+    return {
+      ok: true,
+      roundNo,
+      winnersCount: createdWinners.length,
+      winners: createdWinners,
+    };
+  }
+
+  @Cron(CronExpression.EVERY_MINUTE)
+  async handleScheduledRaffleDraws() {
+    try {
+      const now = new Date();
+      const campaigns = await this.prisma.eventCampaign.findMany({
+        where: {
+          engineType: 'RAFFLE_CAPSULE',
+          isActive: true,
+          startAt: { lte: now },
+          endAt: { gte: now },
+        },
+      });
+      for (const c of campaigns) {
+        const cfg = this.parseRaffleConfig(c.configJson);
+        if (!cfg.autoNotifyWinner && !cfg.autoSendReward) continue;
+        if (cfg.drawnRoundNos.includes(cfg.currentRoundNo)) continue;
+        const drawTs = new Date(cfg.drawAt).getTime();
+        if (Number.isFinite(drawTs) && drawTs <= now.getTime()) {
+          await this.executeRaffleDraw(c.id, false).catch((err) => {
+            this.logger.warn(`Scheduled raffle draw failed (${c.id}): ${err?.message || err}`);
+          });
+        }
+      }
+    } catch {
+      // ignore scheduler noise
+    }
+  }
+
+  async createRaffleReview(
+    campaignId: string,
+    userId: string,
+    body: { rating?: number; content: string; imageUrl?: string },
+  ) {
+    const campaign = await this.prisma.eventCampaign.findUnique({ where: { id: campaignId } });
+    if (!campaign) throw new NotFoundException('이벤트를 찾을 수 없습니다.');
+
+    const content = String(body?.content || '').trim();
+    if (content.length < 5) {
+      throw new BadRequestException('당첨 인증 후기는 최소 5자 이상 작성해주세요.');
+    }
+
+    const myWins = await this.prisma.eventRaffleWinner.findMany({
+      where: { campaignId, userId },
+      orderBy: { drawnAt: 'desc' },
+    });
+    if (myWins.length === 0) {
+      throw new BadRequestException('해당 이벤트의 당첨자만 인증 후기를 작성할 수 있습니다.');
+    }
+
+    const reviewed = await this.prisma.eventRaffleReview.findMany({
+      where: { campaignId, userId },
+      select: { winnerId: true },
+    });
+    const reviewedSet = new Set(reviewed.map((r) => r.winnerId));
+    const targetWin = myWins.find((w) => !reviewedSet.has(w.id));
+    if (!targetWin) {
+      throw new BadRequestException('이미 당첨 인증 후기를 작성하셨습니다.');
+    }
+
+    const review = await this.prisma.eventRaffleReview.create({
+      data: {
+        winnerId: targetWin.id,
+        campaignId,
+        userId,
+        rating: Math.max(1, Math.min(5, Number(body?.rating || 5))),
+        content,
+        imageUrl: this.sanitizeImageUrl(body?.imageUrl),
+      },
+    });
+
+    const cfg = this.parseRaffleConfig(campaign.configJson);
+    let bonusHoney = 0;
+    if (cfg.reviewBonusHoney > 0) {
+      bonusHoney = cfg.reviewBonusHoney;
+      await this.honeyWallet.awardFreeHoney({
+        userId,
+        amount: bonusHoney,
+        source: 'EVENT_RAFFLE_REVIEW',
+        kind: 'EVENT_CAMPAIGN_REWARD',
+        referenceId: review.id,
+        idempotencyKey: `raffle-review:${review.id}`,
+        memo: `${campaign.title} 당첨 인증 후기 보너스`,
+      });
+    }
+
+    return { ok: true, review, bonusHoney };
+  }
+
+  async toggleRaffleReviewHidden(reviewId: string, isHidden: boolean) {
+    const existing = await this.prisma.eventRaffleReview.findUnique({ where: { id: reviewId } });
+    if (!existing) throw new NotFoundException('후기를 찾을 수 없습니다.');
+    const updated = await this.prisma.eventRaffleReview.update({
+      where: { id: reviewId },
+      data: { isHidden: Boolean(isHidden) },
+    });
+    return { ok: true, review: updated };
   }
 }

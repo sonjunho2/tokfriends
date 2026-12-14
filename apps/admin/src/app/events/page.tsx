@@ -51,6 +51,7 @@ import { useToast } from '@/components/ui/use-toast'
 import {
   createAdminEvent,
   deleteAdminEvent,
+  drawAdminRaffleNow,
   duplicateAdminEvent,
   getAdminEvents,
   getAdminPartyProducts,
@@ -60,6 +61,7 @@ import {
   type EventCampaignItem,
   type EventEngineType,
   type Party100ProductItem,
+  type RafflePrizeConfig,
   type RouletteSlotConfig,
 } from '@/lib/api'
 
@@ -151,6 +153,18 @@ export default function AdminEventsPage() {
   const [winnerCount, setWinnerCount] = useState('3')
   const [bonusMin, setBonusMin] = useState('5')
   const [bonusMax, setBonusMax] = useState('50')
+  const [dailyMaxCapsules, setDailyMaxCapsules] = useState('3')
+  const [showTotalTickets, setShowTotalTickets] = useState(true)
+  const [rafflePrizes, setRafflePrizes] = useState<RafflePrizeConfig[]>([
+    { rankLabel: '1등', prizeName: '교촌치킨 허니콤보 + 콜라 1.25L', prizeType: 'GIFTISHOW', winnerCount: 3, goodsCode: '', honeyAmount: 0 },
+    { rankLabel: '2등', prizeName: '스타벅스 아메리카노 T', prizeType: 'GIFTISHOW', winnerCount: 20, goodsCode: '', honeyAmount: 0 },
+    { rankLabel: '3등', prizeName: '500 무료 꿀떡', prizeType: 'POINT', winnerCount: 100, goodsCode: '', honeyAmount: 500 },
+  ])
+  const [drawAtLocal, setDrawAtLocal] = useState('')
+  const [autoNotifyWinner, setAutoNotifyWinner] = useState(true)
+  const [autoSendReward, setAutoSendReward] = useState(true)
+  const [reviewBonusHoney, setReviewBonusHoney] = useState('100')
+  const [drawingNow, setDrawingNow] = useState(false)
   const [targetUrl, setTargetUrl] = useState('')
   const [rouletteMode, setRouletteMode] = useState<'PROBABILITY' | 'SEQUENCE'>('PROBABILITY')
   const [rouletteSlots, setRouletteSlots] = useState<RouletteSlotConfig[]>(() => createDefaultSlots(6, 50))
@@ -218,6 +232,17 @@ export default function AdminEventsPage() {
     setWinnerCount('3')
     setBonusMin('5')
     setBonusMax('50')
+    setDailyMaxCapsules('3')
+    setShowTotalTickets(true)
+    setRafflePrizes([
+      { rankLabel: '1등', prizeName: '교촌치킨 허니콤보 + 콜라 1.25L', prizeType: 'GIFTISHOW', winnerCount: 3, goodsCode: '', honeyAmount: 0 },
+      { rankLabel: '2등', prizeName: '스타벅스 아메리카노 T', prizeType: 'GIFTISHOW', winnerCount: 20, goodsCode: '', honeyAmount: 0 },
+      { rankLabel: '3등', prizeName: '500 무료 꿀떡', prizeType: 'POINT', winnerCount: 100, goodsCode: '', honeyAmount: 500 },
+    ])
+    setDrawAtLocal('')
+    setAutoNotifyWinner(true)
+    setAutoSendReward(true)
+    setReviewBonusHoney('100')
     setTargetUrl('')
     setRouletteMode('PROBABILITY')
     setRouletteSlots(createDefaultSlots(6, 50))
@@ -268,8 +293,28 @@ export default function AdminEventsPage() {
     setEntryConditions(Array.isArray(cfg.entryConditions) ? cfg.entryConditions : ['ATTENDANCE', 'AD_WATCH'])
     setPrizeName(String(cfg.prizeName ?? '교촌치킨 허니콤보 + 콜라 1.25L'))
     setWinnerCount(String(cfg.winnerCount ?? 3))
-    setBonusMin(String(cfg.bonusMin ?? 5))
-    setBonusMax(String(cfg.bonusMax ?? 50))
+    setBonusMin(String(cfg.minBonusHoney ?? cfg.bonusMin ?? 5))
+    setBonusMax(String(cfg.maxBonusHoney ?? cfg.bonusMax ?? 50))
+    setDailyMaxCapsules(String(cfg.dailyMaxCapsules ?? 3))
+    setShowTotalTickets(cfg.showTotalTickets !== false)
+    setRafflePrizes(
+      Array.isArray(cfg.prizes) && cfg.prizes.length > 0
+        ? cfg.prizes
+        : [
+            {
+              rankLabel: '1등',
+              prizeName: String(cfg.prizeName ?? '교촌치킨 허니콤보 + 콜라 1.25L'),
+              prizeType: 'GIFTISHOW',
+              winnerCount: Number(cfg.winnerCount ?? 3),
+              goodsCode: '',
+              honeyAmount: 0,
+            },
+          ],
+    )
+    setDrawAtLocal(cfg.drawAt ? new Date(new Date(cfg.drawAt).getTime() + 9 * 3600 * 1000).toISOString().slice(0, 16) : '')
+    setAutoNotifyWinner(cfg.autoNotifyWinner !== false)
+    setAutoSendReward(cfg.autoSendReward !== false)
+    setReviewBonusHoney(String(cfg.reviewBonusHoney ?? 100))
     setTargetUrl(String(cfg.targetUrl ?? ''))
     setRouletteMode(cfg.rouletteMode === 'SEQUENCE' ? 'SEQUENCE' : 'PROBABILITY')
     setRouletteSlots(
@@ -374,13 +419,20 @@ export default function AdminEventsPage() {
       }
     }
     if (engineType === 'RAFFLE_CAPSULE') {
+      const existingCfg = (editing?.configJson || {}) as Record<string, any>
       return {
-        ...rewardPayload,
         entryConditions,
-        prizeName: prizeName.trim(),
-        winnerCount: Number(winnerCount || 3),
-        bonusMin: Number(bonusMin || 5),
-        bonusMax: Number(bonusMax || 50),
+        dailyMaxCapsules: Math.max(1, Number(dailyMaxCapsules || 3)),
+        minBonusHoney: Math.max(0, Number(bonusMin || 0)),
+        maxBonusHoney: Math.max(Number(bonusMin || 0), Number(bonusMax || 0)),
+        showTotalTickets,
+        prizes: rafflePrizes,
+        drawAt: drawAtLocal ? new Date(`${drawAtLocal}:00+09:00`).toISOString() : undefined,
+        autoNotifyWinner,
+        autoSendReward,
+        reviewBonusHoney: Math.max(0, Number(reviewBonusHoney || 0)),
+        currentRoundNo: existingCfg.currentRoundNo ?? 1,
+        drawnRoundNos: Array.isArray(existingCfg.drawnRoundNos) ? existingCfg.drawnRoundNos : [],
       }
     }
     return {
@@ -806,8 +858,8 @@ export default function AdminEventsPage() {
               </div>
             </div>
 
-            {/* 블록 1: 최종 보상 설정 (3인 파티 공구형에서는 숨김) */}
-            {engineType !== 'PARTY_GROUP_BUY' && (
+            {/* 블록 1: 최종 보상 설정 (3인 파티 공구형 · 주간 추첨형에서는 숨김) */}
+            {engineType !== 'PARTY_GROUP_BUY' && engineType !== 'RAFFLE_CAPSULE' && (
               <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-900">블록 1. 최종 보상 설정</span>
@@ -1125,50 +1177,263 @@ export default function AdminEventsPage() {
 
               {engineType === 'RAFFLE_CAPSULE' && (
                 <div className="space-y-3">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs">응모 조건 (복수 선택)</Label>
-                    <div className="flex flex-wrap gap-2">
-                      {[
-                        { key: 'ATTENDANCE', label: '일일 출석체크' },
-                        { key: 'AD_WATCH', label: '보상형 광고 시청' },
-                        { key: 'INVITE', label: '신규 친구 초대' },
-                      ].map((cond) => {
-                        const active = entryConditions.includes(cond.key)
-                        return (
-                          <button
-                            key={cond.key}
-                            type="button"
-                            onClick={() =>
-                              setEntryConditions((prev) =>
-                                prev.includes(cond.key) ? prev.filter((c) => c !== cond.key) : [...prev, cond.key],
-                              )
-                            }
-                            className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                              active
-                                ? 'border-[#FF3B6B] bg-[#FF3B6B]/10 text-[#FF3B6B]'
-                                : 'border-slate-200 bg-white text-slate-600'
-                            }`}
-                          >
-                            {cond.label}
-                          </button>
-                        )
-                      })}
+                  {/* 카드 1: 모꼬 캡슐 & 티켓 획득 설정 */}
+                  <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-3">
+                    <div className="text-xs font-bold text-slate-900">카드 1. 모꼬 캡슐 &amp; 티켓 획득 설정</div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs">응모 조건 (복수 선택)</Label>
+                      <div className="flex flex-wrap gap-2">
+                        {[
+                          { key: 'AD_WATCH', label: '보상형 광고 시청' },
+                          { key: 'ATTENDANCE', label: '일일 출석체크' },
+                          { key: 'INVITE', label: '신규 친구 초대' },
+                        ].map((cond) => {
+                          const active = entryConditions.includes(cond.key)
+                          return (
+                            <button
+                              key={cond.key}
+                              type="button"
+                              onClick={() =>
+                                setEntryConditions((prev) =>
+                                  prev.includes(cond.key) ? prev.filter((c) => c !== cond.key) : [...prev, cond.key],
+                                )
+                              }
+                              className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                                active
+                                  ? 'border-[#FF3B6B] bg-[#FF3B6B]/10 text-[#FF3B6B]'
+                                  : 'border-slate-200 bg-white text-slate-600'
+                              }`}
+                            >
+                              {cond.label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                      <div className="space-y-1">
+                        <Label className="text-xs">1일 최대 캡슐 오픈 횟수</Label>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={50}
+                          value={dailyMaxCapsules}
+                          onChange={(e) => setDailyMaxCapsules(e.target.value)}
+                          className="h-8 bg-white text-xs"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">최소 보너스 꿀떡 (0=미지급)</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          value={bonusMin}
+                          onChange={(e) => setBonusMin(e.target.value)}
+                          className="h-8 bg-white text-xs"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">최대 보너스 꿀떡</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          value={bonusMax}
+                          onChange={(e) => setBonusMax(e.target.value)}
+                          className="h-8 bg-white text-xs"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 h-8">
+                        <span className="text-[11px] font-medium text-slate-700">총 응모 티켓 수 노출</span>
+                        <Switch checked={showTotalTickets} onCheckedChange={setShowTotalTickets} />
+                      </div>
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <div className="space-y-1 col-span-2">
-                      <Label className="text-xs">주간 경품명</Label>
-                      <Input value={prizeName} onChange={(e) => setPrizeName(e.target.value)} className="h-8 bg-white text-xs" />
+
+                  {/* 카드 2: 다중 경품 & 등수별 당첨자 구성 */}
+                  <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-900">카드 2. 다중 경품 &amp; 등수별 당첨자 구성</span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setRafflePrizes((prev) => [
+                            ...prev,
+                            {
+                              rankLabel: `${prev.length + 1}등`,
+                              prizeName: '새 경품',
+                              prizeType: 'GIFTISHOW',
+                              winnerCount: 5,
+                              goodsCode: '',
+                              honeyAmount: 0,
+                            },
+                          ])
+                        }
+                        className="h-7 text-[11px] border-[#FF3B6B] text-[#FF3B6B] hover:bg-[#FF3B6B]/5"
+                      >
+                        <Plus className="w-3 h-3 mr-1" />
+                        경품 추가
+                      </Button>
                     </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs">당첨자 수</Label>
-                      <Input type="number" value={winnerCount} onChange={(e) => setWinnerCount(e.target.value)} className="h-8 bg-white text-xs" />
+                    <div className="space-y-2">
+                      {rafflePrizes.map((prize, idx) => (
+                        <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+                          <div className="sm:col-span-2">
+                            <Input
+                              value={prize.rankLabel}
+                              onChange={(e) =>
+                                setRafflePrizes((prev) => prev.map((p, i) => (i === idx ? { ...p, rankLabel: e.target.value } : p)))
+                              }
+                              placeholder="1등"
+                              className="h-8 bg-white text-xs font-bold"
+                            />
+                          </div>
+                          <div className="sm:col-span-3">
+                            <select
+                              value={prize.prizeType}
+                              onChange={(e) =>
+                                setRafflePrizes((prev) =>
+                                  prev.map((p, i) =>
+                                    i === idx ? { ...p, prizeType: e.target.value as 'GIFTISHOW' | 'POINT' | 'PRODUCT' } : p,
+                                  ),
+                                )
+                              }
+                              className="w-full h-8 rounded-md border border-slate-200 bg-white px-2 text-xs"
+                            >
+                              <option value="GIFTISHOW">기프티콘</option>
+                              <option value="POINT">무료 꿀떡</option>
+                              <option value="PRODUCT">실물 상품</option>
+                            </select>
+                          </div>
+                          <div className="sm:col-span-4">
+                            <Input
+                              value={prize.prizeName}
+                              onChange={(e) =>
+                                setRafflePrizes((prev) => prev.map((p, i) => (i === idx ? { ...p, prizeName: e.target.value } : p)))
+                              }
+                              placeholder="경품명 (예: 교촌치킨)"
+                              className="h-8 bg-white text-xs"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            {prize.prizeType === 'POINT' ? (
+                              <Input
+                                type="number"
+                                min={1}
+                                value={prize.honeyAmount || 500}
+                                onChange={(e) =>
+                                  setRafflePrizes((prev) =>
+                                    prev.map((p, i) => (i === idx ? { ...p, honeyAmount: Number(e.target.value || 0) } : p)),
+                                  )
+                                }
+                                placeholder="꿀떡 수"
+                                className="h-8 bg-white text-xs"
+                              />
+                            ) : (
+                              <Input
+                                value={prize.goodsCode || ''}
+                                onChange={(e) =>
+                                  setRafflePrizes((prev) => prev.map((p, i) => (i === idx ? { ...p, goodsCode: e.target.value } : p)))
+                                }
+                                placeholder="상품코드(선택)"
+                                className="h-8 bg-white text-xs font-mono"
+                              />
+                            )}
+                          </div>
+                          <div className="sm:col-span-1 flex items-center gap-1">
+                            <Input
+                              type="number"
+                              min={1}
+                              value={prize.winnerCount}
+                              onChange={(e) =>
+                                setRafflePrizes((prev) =>
+                                  prev.map((p, i) => (i === idx ? { ...p, winnerCount: Math.max(1, Number(e.target.value || 1)) } : p)),
+                                )
+                              }
+                              className="h-8 bg-white text-xs text-center px-1"
+                              title="당첨 인원"
+                            />
+                            {rafflePrizes.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => setRafflePrizes((prev) => prev.filter((_, i) => i !== idx))}
+                                className="p-1 text-slate-400 hover:text-rose-600"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
                     </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs">캡슐 최소/최대</Label>
-                      <div className="flex gap-1">
-                        <Input type="number" value={bonusMin} onChange={(e) => setBonusMin(e.target.value)} className="h-8 bg-white text-xs" />
-                        <Input type="number" value={bonusMax} onChange={(e) => setBonusMax(e.target.value)} className="h-8 bg-white text-xs" />
+                  </div>
+
+                  {/* 카드 3: 자동 추첨 일시 & 발송 · 후기 보상 */}
+                  <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-900">카드 3. 자동 추첨 일시 &amp; 발송 · 후기 보상</span>
+                      {editing && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={drawingNow}
+                          onClick={async () => {
+                            if (!editing) return
+                            setDrawingNow(true)
+                            try {
+                              const res = await drawAdminRaffleNow(editing.id)
+                              toast({
+                                title: '즉시 추첨 완료',
+                                description: `${res.roundNo}회차 당첨자 ${res.winnersCount}명이 선정되었습니다.`,
+                              })
+                              await loadEvents()
+                            } catch (err: any) {
+                              toast({
+                                title: '추첨 실패',
+                                description: err?.response?.data?.message || '응모 티켓이 있는지 확인해주세요.',
+                                variant: 'destructive',
+                              })
+                            } finally {
+                              setDrawingNow(false)
+                            }
+                          }}
+                          className="h-7 bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold"
+                        >
+                          {drawingNow && <Loader2 className="w-3 h-3 mr-1 animate-spin" />}
+                          지금 즉시 추첨 실행 (테스트)
+                        </Button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <Label className="text-xs">추첨 예정 일시 (KST)</Label>
+                        <Input
+                          type="datetime-local"
+                          value={drawAtLocal}
+                          onChange={(e) => setDrawAtLocal(e.target.value)}
+                          className="h-8 bg-white text-xs"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">당첨 후기 작성 시 보너스 꿀떡</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          value={reviewBonusHoney}
+                          onChange={(e) => setReviewBonusHoney(e.target.value)}
+                          className="h-8 bg-white text-xs"
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                        <span className="text-xs font-medium text-slate-700">정시 자동 추첨 &amp; 당첨자 공지</span>
+                        <Switch checked={autoNotifyWinner} onCheckedChange={setAutoNotifyWinner} />
+                      </div>
+                      <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                        <span className="text-xs font-medium text-slate-700">당첨 경품/쿠폰 자동 발송</span>
+                        <Switch checked={autoSendReward} onCheckedChange={setAutoSendReward} />
                       </div>
                     </div>
                   </div>

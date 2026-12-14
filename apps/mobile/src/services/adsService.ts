@@ -444,4 +444,90 @@ export async function claimEventPartyOrder(
   return res?.data || res;
 }
 
+export interface RafflePrizeConfig {
+  rankLabel: string;
+  prizeName: string;
+  prizeType: 'GIFTISHOW' | 'POINT' | 'PRODUCT';
+  winnerCount: number;
+  goodsCode?: string;
+  honeyAmount?: number;
+}
+
+export interface RaffleWinnerItem {
+  id: string;
+  roundNo: number;
+  maskedNickname: string;
+  rankLabel: string;
+  prizeName: string;
+  prizeType: string;
+  couponStatus: string;
+  drawnAt: string;
+}
+
+export interface RaffleReviewItem {
+  id: string;
+  winnerId: string;
+  rating: number;
+  content: string;
+  imageUrl?: string | null;
+  maskedNickname: string;
+  rankLabel: string;
+  prizeName: string;
+  createdAt: string;
+}
+
+export interface EventRaffleStatus {
+  campaignId: string;
+  roundNo: number;
+  isDrawn: boolean;
+  drawAt: string;
+  remainingSeconds: number;
+  dailyMaxCapsules: number;
+  dailyOpenCount: number;
+  remainingCapsulesToday: number;
+  minBonusHoney: number;
+  maxBonusHoney: number;
+  showTotalTickets: boolean;
+  entryConditions: string[];
+  prizes: RafflePrizeConfig[];
+  autoNotifyWinner: boolean;
+  autoSendReward: boolean;
+  reviewBonusHoney: number;
+  totalTickets: number;
+  participantCount: number;
+  myTickets: number;
+  estimatedWinRatePct: number;
+  winners: RaffleWinnerItem[];
+  reviews: RaffleReviewItem[];
+  pendingReviewWin: {
+    winnerId: string;
+    roundNo: number;
+    rankLabel: string;
+    prizeName: string;
+    drawnAt: string;
+  } | null;
+}
+
+export async function getEventRaffleStatus(id: string): Promise<EventRaffleStatus | null> {
+  try {
+    const res = await client.get(`/events/${id}/raffle/status`, { timeout: 5000 });
+    return res?.data || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function openEventRaffleCapsule(id: string) {
+  const res = await client.post(`/events/${id}/raffle/open-capsule`, {}, { timeout: 6000 });
+  return res?.data || res;
+}
+
+export async function createEventRaffleReview(
+  id: string,
+  body: { rating?: number; content: string; imageUrl?: string },
+) {
+  const res = await client.post(`/events/${id}/raffle/reviews`, body, { timeout: 6000 });
+  return res?.data || res;
+}
+
 

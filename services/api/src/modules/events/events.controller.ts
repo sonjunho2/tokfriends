@@ -95,6 +95,45 @@ export class EventsController {
     return this.eventsService.claimPartyOrder(id, userId, body);
   }
 
+  @Public()
+  @Get('events/:id/raffle/status')
+  async getRaffleStatus(@Param('id') id: string, @Req() req: any) {
+    const userId = req?.user?.id || req?.user?.sub;
+    const status = await this.eventsService.getRaffleStatus(id, userId);
+    return { ok: true, ...status };
+  }
+
+  @Post('events/:id/raffle/open-capsule')
+  async openRaffleCapsule(@Param('id') id: string, @Req() req: any) {
+    const userId = req?.user?.id || req?.user?.sub;
+    if (!userId) throw new UnauthorizedException('로그인이 필요합니다.');
+    return this.eventsService.openRaffleCapsule(id, userId);
+  }
+
+  @Post('events/:id/raffle/reviews')
+  async createRaffleReview(
+    @Param('id') id: string,
+    @Req() req: any,
+    @Body() body: { rating?: number; content: string; imageUrl?: string },
+  ) {
+    const userId = req?.user?.id || req?.user?.sub;
+    if (!userId) throw new UnauthorizedException('로그인이 필요합니다.');
+    return this.eventsService.createRaffleReview(id, userId, body);
+  }
+
+  @Post('admin/events/:id/raffle/draw-now')
+  async drawRaffleNow(@Param('id') id: string) {
+    return this.eventsService.executeRaffleDraw(id, true);
+  }
+
+  @Patch('admin/events/raffle/reviews/:reviewId/hide')
+  async toggleRaffleReviewHidden(
+    @Param('reviewId') reviewId: string,
+    @Body() body: { isHidden: boolean },
+  ) {
+    return this.eventsService.toggleRaffleReviewHidden(reviewId, Boolean(body?.isHidden));
+  }
+
   @Get('admin/events/party-products')
   async listAdminPartyProducts() {
     return this.eventsService.getAdminParty100Pool();

@@ -11,6 +11,7 @@ import {
   Share,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -24,12 +25,15 @@ import {
   chargeAdSpinCampaign,
   claimEventCampaign,
   claimEventPartyOrder,
+  createEventRaffleReview,
   getActiveEvents,
   getEndedEvents,
   getEventPartyStatus,
   getEventProgress,
+  getEventRaffleStatus,
   getRewardsStatus,
   getWeeklyRaffle,
+  openEventRaffleCapsule,
   openRewardCapsule,
   spinEventCampaign,
   startEventPartyRound,
@@ -37,6 +41,7 @@ import {
   type EventCampaignItem,
   type EventPartyStatus,
   type EventProgressItem,
+  type EventRaffleStatus,
   type Party100ProductItem,
 } from '../../services/adsService';
 
@@ -176,6 +181,7 @@ export default function EventsScreen({ navigation }: any) {
   const [endedList, setEndedList] = useState<EventCampaignItem[]>([]);
   const [progressMap, setProgressMap] = useState<Record<string, EventProgressItem>>({});
   const [partyStatusMap, setPartyStatusMap] = useState<Record<string, EventPartyStatus>>({});
+  const [raffleStatusMap, setRaffleStatusMap] = useState<Record<string, EventRaffleStatus>>({});
 
   // Pure roulette modal
   const [spinModalEvent, setSpinModalEvent] = useState<EventCampaignItem | null>(null);
@@ -195,6 +201,23 @@ export default function EventsScreen({ navigation }: any) {
   const [countdownSec, setCountdownSec] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [openingCapsule, setOpeningCapsule] = useState(false);
+  const [capsuleAnimModal, setCapsuleAnimModal] = useState<{
+    campaignId: string;
+    title: string;
+    phase: 'SHAKING' | 'OPENED';
+    ticketGained: number;
+    bonusHoney: number;
+  } | null>(null);
+  const capsuleShakeAnim = useRef(new Animated.Value(0)).current;
+  const [reviewModal, setReviewModal] = useState<{
+    campaignId: string;
+    rankLabel: string;
+    prizeName: string;
+    bonusHoney: number;
+  } | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewContent, setReviewContent] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
 
   const loadAll = useCallback(async () => {
     try {
@@ -239,6 +262,20 @@ export default function EventsScreen({ navigation }: any) {
         if (st) nextPartyMap[id] = st;
       }
       setPartyStatusMap(nextPartyMap);
+
+      const raffleEntries = await Promise.all(
+        act
+          .filter((ev) => ev.engineType === 'RAFFLE_CAPSULE')
+          .map(async (ev) => {
+            const st = await getEventRaffleStatus(ev.id);
+            return [ev.id, st] as const;
+          }),
+      );
+      const nextRaffleMap: Record<string, EventRaffleStatus> = {};
+      for (const [id, st] of raffleEntries) {
+        if (st) nextRaffleMap[id] = st;
+      }
+      setRaffleStatusMap(nextRaffleMap);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -761,25 +798,182 @@ export default function EventsScreen({ navigation }: any) {
                       );
                     })()}
 
-                    {tab === 'ACTIVE' && ev.engineType === 'RAFFLE_CAPSULE' && (
-                      <View style={styles.inlineInfoBox}>
-                        <Text style={styles.inlineInfoTitle}>
-                          {cfg.prizeName || raffleInfo?.prizeTitle || '주간 경품'} ({cfg.winnerCount ?? 3}명)
-                        </Text>
-                        <Text style={styles.inlineInfoSub}>
-                          내 응모권 {raffleInfo?.myTickets ?? 0}매 · 마감까지 {formatCountdown(countdownSec)}
-                        </Text>
-                        <TouchableOpacity
-                          style={styles.primaryBtn}
-                          disabled={openingCapsule}
-                          onPress={() => void handleOpenCapsule()}
-                        >
-                          <Text style={styles.primaryBtnText}>
-                            {openingCapsule ? '캡슐 여는 중...' : '모꼬 캡슐 열기'}
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                    )}
+                    {tab === 'ACTIVE' && ev.engineType === 'RAFFLE_CAPSULE' && (() => {
+                      const rStatus = raffleStatusMap[ev.id];
+                      const prizes = rStatus?.prizes || [
+                        {
+                          rankLabel: '1등',
+                          prizeName: cfg.prizeName || raffleInfo?.prizeTitle || '주간 경품',
+                          prizeType: 'GIFTISHOW' as const,
+                          winnerCount: cfg.winnerCount ?? 3,
+                        },
+                      ];
+                      const remSec = rStatus ? rStatus.remainingSeconds : countdownSec;
+                      const remainingToday = rStatus?.remainingCapsulesToday ?? Number(cfg.dailyMaxCapsules ?? 3);
+                      const showTotal = rStatus ? rStatus.showTotalTickets : cfg.showTotalTickets !== false;
+
+                      return (
+                        <View style={styles.inlineInfoBox}>
+                          <View style={styles.partyHeaderRow}>
+                            <Text style={styles.inlineInfoTitle}>
+                              {rStatus?.roundNo ?? 1}회차 추첨까지 {formatCountdown(remSec)}
+                            </Text>
+                            {showTotal && (
+                              <View style={styles.raffleTotalBadge}>
+                                <Text style={styles.raffleTotalBadgeText}>
+                                  총 {(rStatus?.totalTickets ?? 0).toLocaleString()}장 응모 중
+                                </Text>
+                              </View>
+                            )}
+                          </View>
+
+                          <View style={styles.raffleStatsGrid}>
+                            <View style={styles.raffleStatCard}>
+                              <Text style={styles.raffleStatLabel}>내 티켓</Text>
+                              <Text style={styles.raffleStatValuePink}>{rStatus?.myTickets ?? 0}장</Text>
+                            </View>
+                            <View style={styles.raffleStatCard}>
+                              <Text style={styles.raffleStatLabel}>예상 당첨 확률</Text>
+                              <Text style={styles.raffleStatValue}>{rStatus?.estimatedWinRatePct ?? 0}%</Text>
+                            </View>
+                            <View style={styles.raffleStatCard}>
+                              <Text style={styles.raffleStatLabel}>오늘 남은 기회</Text>
+                              <Text style={styles.raffleStatValue}>
+                                {remainingToday}/{rStatus?.dailyMaxCapsules ?? 3}회
+                              </Text>
+                            </View>
+                          </View>
+
+                          <View style={styles.rafflePrizeListBox}>
+                            <Text style={styles.raffleSectionTitle}>등수별 경품 라인업</Text>
+                            {prizes.map((p, idx) => (
+                              <View key={idx} style={styles.rafflePrizeRow}>
+                                <Text style={styles.rafflePrizeRank}>{p.rankLabel}</Text>
+                                <Text style={styles.rafflePrizeName} numberOfLines={1}>{p.prizeName}</Text>
+                                <Text style={styles.rafflePrizeCount}>{p.winnerCount}명</Text>
+                              </View>
+                            ))}
+                          </View>
+
+                          <TouchableOpacity
+                            style={[styles.primaryBtn, (openingCapsule || remainingToday <= 0) && styles.claimFinalBtnDisabled]}
+                            disabled={openingCapsule || remainingToday <= 0}
+                            onPress={async () => {
+                              setOpeningCapsule(true);
+                              setCapsuleAnimModal({
+                                campaignId: ev.id,
+                                title: ev.title,
+                                phase: 'SHAKING',
+                                ticketGained: 1,
+                                bonusHoney: 0,
+                              });
+                              capsuleShakeAnim.setValue(0);
+                              const loop = Animated.loop(
+                                Animated.sequence([
+                                  Animated.timing(capsuleShakeAnim, { toValue: -10, duration: 75, useNativeDriver: true }),
+                                  Animated.timing(capsuleShakeAnim, { toValue: 10, duration: 75, useNativeDriver: true }),
+                                  Animated.timing(capsuleShakeAnim, { toValue: 0, duration: 75, useNativeDriver: true }),
+                                ]),
+                              );
+                              loop.start();
+                              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+                              try {
+                                const [res] = await Promise.all([
+                                  openEventRaffleCapsule(ev.id),
+                                  new Promise((r) => setTimeout(r, 950)),
+                                ]);
+                                loop.stop();
+                                if (res?.status) {
+                                  setRaffleStatusMap((prev) => ({ ...prev, [ev.id]: res.status }));
+                                }
+                                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                                setCapsuleAnimModal({
+                                  campaignId: ev.id,
+                                  title: ev.title,
+                                  phase: 'OPENED',
+                                  ticketGained: res.ticketGained ?? 1,
+                                  bonusHoney: res.bonusHoney ?? 0,
+                                });
+                              } catch (err: any) {
+                                loop.stop();
+                                setCapsuleAnimModal(null);
+                                Alert.alert('캡슐 오픈 실패', err?.response?.data?.message || '오늘의 캡슐 횟수를 확인해주세요.');
+                              } finally {
+                                setOpeningCapsule(false);
+                              }
+                            }}
+                          >
+                            <Text style={styles.primaryBtnText}>
+                              {remainingToday <= 0 ? '오늘 캡슐 오픈 완료' : `모꼬 캡슐 열기 (${remainingToday}회 남음)`}
+                            </Text>
+                          </TouchableOpacity>
+
+                          {rStatus?.pendingReviewWin && (
+                            <View style={styles.raffleWinBanner}>
+                              <Text style={styles.raffleWinBannerTitle}>
+                                {rStatus.pendingReviewWin.rankLabel} ({rStatus.pendingReviewWin.prizeName}) 당첨!
+                              </Text>
+                              <Text style={styles.raffleWinBannerSub}>
+                                인증 후기를 작성하면 {rStatus.reviewBonusHoney > 0 ? `+${rStatus.reviewBonusHoney} 무료 꿀떡이 지급됩니다.` : '다른 회원들에게 공유됩니다.'}
+                              </Text>
+                              <TouchableOpacity
+                                style={styles.confirmBtn}
+                                onPress={() => {
+                                  setReviewRating(5);
+                                  setReviewContent('');
+                                  setReviewModal({
+                                    campaignId: ev.id,
+                                    rankLabel: rStatus.pendingReviewWin!.rankLabel,
+                                    prizeName: rStatus.pendingReviewWin!.prizeName,
+                                    bonusHoney: rStatus.reviewBonusHoney,
+                                  });
+                                }}
+                              >
+                                <Text style={styles.primaryBtnText}>당첨 인증 후기 작성하기</Text>
+                              </TouchableOpacity>
+                            </View>
+                          )}
+
+                          {(rStatus?.winners?.length || 0) > 0 && (
+                            <View style={styles.rafflePrizeListBox}>
+                              <Text style={styles.raffleSectionTitle}>최근 당첨자 발표</Text>
+                              {rStatus!.winners.slice(0, 6).map((w) => (
+                                <Text key={w.id} style={styles.inlineInfoSub}>
+                                  {w.rankLabel} · {w.maskedNickname} ({w.prizeName})
+                                </Text>
+                              ))}
+                            </View>
+                          )}
+
+                          <View style={styles.rafflePrizeListBox}>
+                            <Text style={styles.raffleSectionTitle}>실제 당첨자 인증 후기</Text>
+                            {!rStatus?.reviews || rStatus.reviews.length === 0 ? (
+                              <Text style={styles.inlineInfoSub}>아직 등록된 당첨 인증 후기가 없습니다.</Text>
+                            ) : (
+                              rStatus.reviews.map((rev) => (
+                                <View key={rev.id} style={styles.raffleReviewCard}>
+                                  <View style={styles.partyHeaderRow}>
+                                    <Text style={styles.raffleReviewAuthor}>
+                                      {rev.maskedNickname} · {rev.rankLabel}
+                                    </Text>
+                                    <Text style={styles.raffleReviewStars}>{'★'.repeat(rev.rating)}</Text>
+                                  </View>
+                                  {Boolean(rev.imageUrl) && (
+                                    <SafeProductImage
+                                      uri={rev.imageUrl}
+                                      style={styles.raffleReviewImg}
+                                      fallbackStyle={{ display: 'none' }}
+                                    />
+                                  )}
+                                  <Text style={styles.raffleReviewText}>{rev.content}</Text>
+                                </View>
+                              ))
+                            )}
+                          </View>
+                        </View>
+                      );
+                    })()}
                   </View>
                 </View>
               );
@@ -951,7 +1145,257 @@ export default function EventsScreen({ navigation }: any) {
               </>
             );
           })()}
-        </SafeAreaView>
+          {/* 모꼬 캡슐 오픈 애니메이션 모달 */}
+      <Modal
+        visible={Boolean(capsuleAnimModal)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (capsuleAnimModal?.phase === 'OPENED') setCapsuleAnimModal(null);
+        }}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>{capsuleAnimModal?.title}</Text>
+            {capsuleAnimModal?.phase === 'SHAKING' ? (
+              <>
+                <Animated.View style={[styles.wheelCircle, { transform: [{ translateX: capsuleShakeAnim }] }]}>
+                  <Ionicons name="cube" size={48} color="#FF3B6B" />
+                </Animated.View>
+                <Text style={styles.inlineInfoTitle}>캡슐을 여는 중입니다...</Text>
+              </>
+            ) : (
+              <>
+                <View style={[styles.wheelCircle, { backgroundColor: '#FF3B6B' }]}>
+                  <Ionicons name="sparkles" size={44} color="#FFFFFF" />
+                </View>
+                <Text style={styles.modalTitle}>캡슐 오픈 완료!</Text>
+                <View style={styles.resultBox}>
+                  <Text style={styles.resultText}>
+                    응모 티켓 +{capsuleAnimModal?.ticketGained ?? 1}장
+                    {(capsuleAnimModal?.bonusHoney ?? 0) > 0 ? ` · +${capsuleAnimModal?.bonusHoney} 무료 꿀떡` : ''}
+                  </Text>
+                  <TouchableOpacity style={styles.confirmBtn} onPress={() => setCapsuleAnimModal(null)}>
+                    <Text style={styles.primaryBtnText}>확인</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* 당첨 인증 후기 작성 모달 */}
+      <Modal
+        visible={Boolean(reviewModal)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setReviewModal(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { alignItems: 'stretch' }]}>
+            <Text style={styles.modalTitle}>당첨 인증 후기 작성</Text>
+            {reviewModal && (
+              <>
+                <View style={styles.raffleWinBanner}>
+                  <Text style={styles.raffleWinBannerTitle}>
+                    {reviewModal.rankLabel} · {reviewModal.prizeName}
+                  </Text>
+                  {reviewModal.bonusHoney > 0 && (
+                    <Text style={styles.raffleWinBannerSub}>
+                      작성 즉시 +{reviewModal.bonusHoney.toLocaleString()} 무료 꿀떡 지급
+                    </Text>
+                  )}
+                </View>
+                <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6 }}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <TouchableOpacity key={star} onPress={() => setReviewRating(star)}>
+                      <Ionicons
+                        name={star <= reviewRating ? 'star' : 'star-outline'}
+                        size={28}
+                        color={star <= reviewRating ? '#F59E0B' : '#CBD5E1'}
+                      />
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <TextInput
+                  multiline
+                  numberOfLines={4}
+                  value={reviewContent}
+                  onChangeText={setReviewContent}
+                  placeholder="당첨 소감 및 인증 후기를 5자 이상 남겨주세요."
+                  style={styles.reviewInput}
+                  textAlignVertical="top"
+                />
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TouchableOpacity
+                    style={[styles.stepBtnOutline, { flex: 1, alignItems: 'center', justifyContent: 'center', height: 42 }]}
+                    onPress={() => setReviewModal(null)}
+                  >
+                    <Text style={styles.stepBtnOutlineText}>취소</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.primaryBtn, { flex: 2 }, (submittingReview || reviewContent.trim().length < 5) && styles.claimFinalBtnDisabled]}
+                    disabled={submittingReview || reviewContent.trim().length < 5}
+                    onPress={async () => {
+                      setSubmittingReview(true);
+                      try {
+                        const res = await createEventRaffleReview(reviewModal.campaignId, {
+                          rating: reviewRating,
+                          content: reviewContent.trim(),
+                        });
+                        const refreshed = await getEventRaffleStatus(reviewModal.campaignId);
+                        if (refreshed) {
+                          setRaffleStatusMap((prev) => ({ ...prev, [reviewModal.campaignId]: refreshed }));
+                        }
+                        Alert.alert(
+                          '후기 등록 완료',
+                          res.bonusHoney > 0
+                            ? `보너스 ${res.bonusHoney.toLocaleString()} 무료 꿀떡이 지급되었습니다.`
+                            : '소중한 후기가 등록되었습니다.',
+                        );
+                        setReviewModal(null);
+                      } catch (err: any) {
+                        Alert.alert('등록 실패', err?.response?.data?.message || '잠시 후 다시 시도해주세요.');
+                      } finally {
+                        setSubmittingReview(false);
+                      }
+                    }}
+                  >
+                    <Text style={styles.primaryBtnText}>{submittingReview ? '등록 중...' : '후기 등록하기'}</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+      </Modal>
+      {/* 모꼬 캡슐 오픈 애니메이션 모달 */}
+      <Modal
+        visible={Boolean(capsuleAnimModal)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (capsuleAnimModal?.phase === 'OPENED') setCapsuleAnimModal(null);
+        }}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>{capsuleAnimModal?.title}</Text>
+            {capsuleAnimModal?.phase === 'SHAKING' ? (
+              <>
+                <Animated.View style={[styles.wheelCircle, { transform: [{ translateX: capsuleShakeAnim }] }]}>
+                  <Ionicons name="cube" size={48} color="#FF3B6B" />
+                </Animated.View>
+                <Text style={styles.inlineInfoTitle}>캡슐을 여는 중입니다...</Text>
+              </>
+            ) : (
+              <>
+                <View style={[styles.wheelCircle, { backgroundColor: '#FF3B6B' }]}>
+                  <Ionicons name="sparkles" size={44} color="#FFFFFF" />
+                </View>
+                <Text style={styles.modalTitle}>캡슐 오픈 완료!</Text>
+                <View style={styles.resultBox}>
+                  <Text style={styles.resultText}>
+                    응모 티켓 +{capsuleAnimModal?.ticketGained ?? 1}장
+                    {(capsuleAnimModal?.bonusHoney ?? 0) > 0 ? ` · +${capsuleAnimModal?.bonusHoney} 무료 꿀떡` : ''}
+                  </Text>
+                  <TouchableOpacity style={styles.confirmBtn} onPress={() => setCapsuleAnimModal(null)}>
+                    <Text style={styles.primaryBtnText}>확인</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* 당첨 인증 후기 작성 모달 */}
+      <Modal
+        visible={Boolean(reviewModal)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setReviewModal(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { alignItems: 'stretch' }]}>
+            <Text style={styles.modalTitle}>당첨 인증 후기 작성</Text>
+            {reviewModal && (
+              <>
+                <View style={styles.raffleWinBanner}>
+                  <Text style={styles.raffleWinBannerTitle}>
+                    {reviewModal.rankLabel} · {reviewModal.prizeName}
+                  </Text>
+                  {reviewModal.bonusHoney > 0 && (
+                    <Text style={styles.raffleWinBannerSub}>
+                      작성 즉시 +{reviewModal.bonusHoney.toLocaleString()} 무료 꿀떡 지급
+                    </Text>
+                  )}
+                </View>
+                <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6 }}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <TouchableOpacity key={star} onPress={() => setReviewRating(star)}>
+                      <Ionicons
+                        name={star <= reviewRating ? 'star' : 'star-outline'}
+                        size={28}
+                        color={star <= reviewRating ? '#F59E0B' : '#CBD5E1'}
+                      />
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <TextInput
+                  multiline
+                  numberOfLines={4}
+                  value={reviewContent}
+                  onChangeText={setReviewContent}
+                  placeholder="당첨 소감 및 인증 후기를 5자 이상 남겨주세요."
+                  style={styles.reviewInput}
+                  textAlignVertical="top"
+                />
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TouchableOpacity
+                    style={[styles.stepBtnOutline, { flex: 1, alignItems: 'center', justifyContent: 'center', height: 42 }]}
+                    onPress={() => setReviewModal(null)}
+                  >
+                    <Text style={styles.stepBtnOutlineText}>취소</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.primaryBtn, { flex: 2 }, (submittingReview || reviewContent.trim().length < 5) && styles.claimFinalBtnDisabled]}
+                    disabled={submittingReview || reviewContent.trim().length < 5}
+                    onPress={async () => {
+                      setSubmittingReview(true);
+                      try {
+                        const res = await createEventRaffleReview(reviewModal.campaignId, {
+                          rating: reviewRating,
+                          content: reviewContent.trim(),
+                        });
+                        const refreshed = await getEventRaffleStatus(reviewModal.campaignId);
+                        if (refreshed) {
+                          setRaffleStatusMap((prev) => ({ ...prev, [reviewModal.campaignId]: refreshed }));
+                        }
+                        Alert.alert(
+                          '후기 등록 완료',
+                          res.bonusHoney > 0
+                            ? `보너스 ${res.bonusHoney.toLocaleString()} 무료 꿀떡이 지급되었습니다.`
+                            : '소중한 후기가 등록되었습니다.',
+                        );
+                        setReviewModal(null);
+                      } catch (err: any) {
+                        Alert.alert('등록 실패', err?.response?.data?.message || '잠시 후 다시 시도해주세요.');
+                      } finally {
+                        setSubmittingReview(false);
+                      }
+                    }}
+                  >
+                    <Text style={styles.primaryBtnText}>{submittingReview ? '등록 중...' : '후기 등록하기'}</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+          </View>
+        </View>
       </Modal>
     </SafeAreaView>
   );
@@ -1336,5 +1780,69 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#E2E8F0',
     backgroundColor: '#FFFFFF',
+  },
+  raffleTotalBadge: {
+    backgroundColor: '#0F172A',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  raffleTotalBadgeText: { fontSize: 11, fontWeight: '700', color: '#FFFFFF' },
+  raffleStatsGrid: { flexDirection: 'row', gap: 8 },
+  raffleStatCard: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    padding: 10,
+  },
+  raffleStatLabel: { fontSize: 10, color: '#64748B', fontWeight: '600' },
+  raffleStatValue: { fontSize: 15, fontWeight: '900', color: '#0F172A', marginTop: 2 },
+  raffleStatValuePink: { fontSize: 15, fontWeight: '900', color: '#FF3B6B', marginTop: 2 },
+  rafflePrizeListBox: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    padding: 10,
+    gap: 6,
+  },
+  raffleSectionTitle: { fontSize: 12, fontWeight: '800', color: '#0F172A' },
+  rafflePrizeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  rafflePrizeRank: { fontSize: 11, fontWeight: '800', color: '#FF3B6B', width: 32 },
+  rafflePrizeName: { flex: 1, fontSize: 12, fontWeight: '600', color: '#0F172A' },
+  rafflePrizeCount: { fontSize: 11, fontWeight: '700', color: '#64748B' },
+  raffleWinBanner: {
+    backgroundColor: '#FFF1F2',
+    borderWidth: 1,
+    borderColor: '#FF3B6B',
+    borderRadius: 12,
+    padding: 12,
+    gap: 6,
+  },
+  raffleWinBannerTitle: { fontSize: 13, fontWeight: '800', color: '#FF3B6B' },
+  raffleWinBannerSub: { fontSize: 11, color: '#475569' },
+  raffleReviewCard: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    padding: 10,
+    gap: 6,
+  },
+  raffleReviewAuthor: { fontSize: 11, fontWeight: '800', color: '#0F172A' },
+  raffleReviewStars: { fontSize: 11, fontWeight: '700', color: '#F59E0B' },
+  raffleReviewImg: { width: '100%', height: 120, borderRadius: 8, backgroundColor: '#E2E8F0' },
+  raffleReviewText: { fontSize: 12, color: '#334155', lineHeight: 18 },
+  reviewInput: {
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 10,
+    padding: 12,
+    minHeight: 96,
+    fontSize: 13,
+    color: '#0F172A',
+    backgroundColor: '#F8FAFC',
   },
 });

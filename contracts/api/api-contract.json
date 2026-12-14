@@ -1,7 +1,7 @@
 {
   "metadata": {
-    "generatedAt": "2026-12-14T05:07:25.953642Z",
-    "endpointCount": 132,
+    "generatedAt": "2026-12-14T05:31:38.008594Z",
+    "endpointCount": 137,
     "authentication": {
       "default": "bearer",
       "publicEndpoints": [
@@ -36,6 +36,7 @@
         "/events/ended",
         "/events/{id}/progress",
         "/events/{id}/party/status",
+        "/events/{id}/raffle/status",
         "/store/giftishow/products"
       ]
     }
@@ -3915,6 +3916,86 @@
       "responses": {
         "201": {
           "description": "Party 100 order created"
+        }
+      }
+    },
+    {
+      "path": "/events/{id}/raffle/status",
+      "method": "GET",
+      "summary": "주간 추첨·캡슐형 현황, 티켓, 경품 라인업, 당첨자 및 후기 조회",
+      "tags": [
+        "events"
+      ],
+      "public": true,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Raffle status, tickets, winners and reviews"
+        }
+      }
+    },
+    {
+      "path": "/events/{id}/raffle/open-capsule",
+      "method": "POST",
+      "summary": "모꼬 캡슐 오픈 (응모 티켓 +1 및 보너스 꿀떡 지급)",
+      "tags": [
+        "events"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "201": {
+          "description": "Capsule opened"
+        }
+      }
+    },
+    {
+      "path": "/events/{id}/raffle/reviews",
+      "method": "POST",
+      "summary": "당첨자 전용 인증 후기 작성 및 보너스 꿀떡 지급",
+      "tags": [
+        "events"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "201": {
+          "description": "Raffle review created"
+        }
+      }
+    },
+    {
+      "path": "/admin/events/{id}/raffle/draw-now",
+      "method": "POST",
+      "summary": "어드민 주간 추첨 즉시 실행",
+      "tags": [
+        "admin"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "201": {
+          "description": "Raffle draw executed"
+        }
+      }
+    },
+    {
+      "path": "/admin/events/raffle/reviews/{reviewId}/hide",
+      "method": "PATCH",
+      "summary": "어드민 당첨 후기 숨김/노출 제어",
+      "tags": [
+        "admin"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Raffle review visibility updated"
         }
       }
     },

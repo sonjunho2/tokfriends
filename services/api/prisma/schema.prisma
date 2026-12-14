@@ -853,3 +853,52 @@ model EventPartyRound {
   @@index([userId, status])
 }
 
+model EventRaffleEntry {
+  id              String   @id @default(uuid())
+  campaignId      String
+  roundNo         Int      @default(1)
+  userId          String
+  ticketCount     Int      @default(0)
+  bonusHoneyTotal Int      @default(0)
+  dailyOpenCount  Int      @default(0)
+  lastOpenDate    String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([campaignId, roundNo, userId])
+  @@index([campaignId, roundNo])
+}
+
+model EventRaffleWinner {
+  id             String   @id @default(uuid())
+  campaignId     String
+  roundNo        Int      @default(1)
+  userId         String
+  maskedNickname String
+  rankLabel      String
+  prizeName      String
+  prizeType      String   @default("GIFTISHOW") // GIFTISHOW | POINT | PRODUCT
+  goodsCode      String?
+  honeyAmount    Int      @default(0)
+  couponStatus   String   @default("PENDING") // PENDING | SENT | FAILED
+  orderId        String?
+  drawnAt        DateTime @default(now())
+
+  @@index([campaignId, roundNo])
+  @@index([userId])
+}
+
+model EventRaffleReview {
+  id         String   @id @default(uuid())
+  winnerId   String   @unique
+  campaignId String
+  userId     String
+  rating     Int      @default(5)
+  content    String   @db.Text
+  imageUrl   String?
+  isHidden   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([campaignId, isHidden, createdAt])
+}
+

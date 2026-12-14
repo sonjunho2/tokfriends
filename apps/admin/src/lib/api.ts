@@ -4414,6 +4414,102 @@ export async function claimEventPartyOrder(
   return res.data;
 }
 
+export interface RafflePrizeConfig {
+  rankLabel: string;
+  prizeName: string;
+  prizeType: 'GIFTISHOW' | 'POINT' | 'PRODUCT';
+  winnerCount: number;
+  goodsCode?: string;
+  honeyAmount?: number;
+}
+
+export interface RaffleWinnerItem {
+  id: string;
+  roundNo: number;
+  maskedNickname: string;
+  rankLabel: string;
+  prizeName: string;
+  prizeType: string;
+  couponStatus: string;
+  drawnAt: string;
+}
+
+export interface RaffleReviewItem {
+  id: string;
+  winnerId: string;
+  rating: number;
+  content: string;
+  imageUrl?: string | null;
+  maskedNickname: string;
+  rankLabel: string;
+  prizeName: string;
+  createdAt: string;
+}
+
+export interface EventRaffleStatus {
+  campaignId: string;
+  roundNo: number;
+  isDrawn: boolean;
+  drawAt: string;
+  remainingSeconds: number;
+  dailyMaxCapsules: number;
+  dailyOpenCount: number;
+  remainingCapsulesToday: number;
+  minBonusHoney: number;
+  maxBonusHoney: number;
+  showTotalTickets: boolean;
+  entryConditions: string[];
+  prizes: RafflePrizeConfig[];
+  autoNotifyWinner: boolean;
+  autoSendReward: boolean;
+  reviewBonusHoney: number;
+  totalTickets: number;
+  participantCount: number;
+  myTickets: number;
+  estimatedWinRatePct: number;
+  winners: RaffleWinnerItem[];
+  reviews: RaffleReviewItem[];
+  pendingReviewWin: {
+    winnerId: string;
+    roundNo: number;
+    rankLabel: string;
+    prizeName: string;
+    drawnAt: string;
+  } | null;
+}
+
+export async function getEventRaffleStatus(id: string): Promise<{ ok: boolean } & EventRaffleStatus> {
+  const res = await api.get(`/events/${id}/raffle/status`);
+  return res.data;
+}
+
+export async function openEventRaffleCapsule(
+  id: string,
+): Promise<{ ok: boolean; ticketGained: number; bonusHoney: number; status: EventRaffleStatus }> {
+  const res = await api.post(`/events/${id}/raffle/open-capsule`);
+  return res.data;
+}
+
+export async function createEventRaffleReview(
+  id: string,
+  body: { rating?: number; content: string; imageUrl?: string },
+): Promise<{ ok: boolean; review: any; bonusHoney: number }> {
+  const res = await api.post(`/events/${id}/raffle/reviews`, body);
+  return res.data;
+}
+
+export async function drawAdminRaffleNow(
+  id: string,
+): Promise<{ ok: boolean; roundNo: number; winnersCount: number; winners: RaffleWinnerItem[] }> {
+  const res = await api.post(`/admin/events/${id}/raffle/draw-now`);
+  return res.data;
+}
+
+export async function toggleAdminRaffleReviewHide(reviewId: string, isHidden: boolean) {
+  const res = await api.patch(`/admin/events/raffle/reviews/${reviewId}/hide`, { isHidden });
+  return res.data;
+}
+
 
 
 

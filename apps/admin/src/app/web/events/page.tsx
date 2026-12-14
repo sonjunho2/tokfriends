@@ -14,6 +14,8 @@ import {
   PackageOpen,
   PlayCircle,
   Share2,
+  Sparkles,
+  Star,
   Ticket,
   Timer,
   Trophy,
@@ -22,23 +24,28 @@ import {
   X,
 } from 'lucide-react'
 import WebLoginModal from '@/components/auth/WebLoginModal'
+import { BannerImageUploader } from '@/components/BannerImageUploader'
 import { RouletteWheelModal } from '@/components/RouletteWheelModal'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/components/ui/use-toast'
 import {
   adStepEventCampaign,
   chargeAdSpinCampaign,
   claimEventCampaign,
   claimEventPartyOrder,
+  createEventRaffleReview,
   getActiveEvents,
   getEndedEvents,
   getEventPartyStatus,
   getEventProgress,
+  getEventRaffleStatus,
   getWebRewardsStatus,
   getWebWeeklyRaffle,
+  openEventRaffleCapsule,
   openWebRewardCapsule,
   spinEventCampaign,
   startEventPartyRound,
@@ -46,6 +53,7 @@ import {
   type EventCampaignItem,
   type EventPartyStatus,
   type EventProgressItem,
+  type EventRaffleStatus,
   type Party100ProductItem,
   type WebRewardsStatus,
 } from '@/lib/api'
@@ -150,6 +158,7 @@ export default function WebEventsHubPage() {
   const [endedList, setEndedList] = useState<EventCampaignItem[]>([])
   const [progressMap, setProgressMap] = useState<Record<string, EventProgressItem>>({})
   const [partyStatusMap, setPartyStatusMap] = useState<Record<string, EventPartyStatus>>({})
+  const [raffleStatusMap, setRaffleStatusMap] = useState<Record<string, EventRaffleStatus>>({})
   const [loading, setLoading] = useState(true)
 
   // Pure roulette modal state
@@ -171,6 +180,23 @@ export default function WebEventsHubPage() {
   const [busyCampaignId, setBusyCampaignId] = useState<string | null>(null)
   const [openingCapsule, setOpeningCapsule] = useState(false)
   const [capsuleResult, setCapsuleResult] = useState<any>(null)
+  const [capsuleAnimModal, setCapsuleAnimModal] = useState<{
+    campaignId: string
+    title: string
+    phase: 'SHAKING' | 'OPENED'
+    ticketGained: number
+    bonusHoney: number
+  } | null>(null)
+  const [reviewModal, setReviewModal] = useState<{
+    campaignId: string
+    rankLabel: string
+    prizeName: string
+    bonusHoney: number
+  } | null>(null)
+  const [reviewRating, setReviewRating] = useState(5)
+  const [reviewContent, setReviewContent] = useState('')
+  const [reviewImageUrl, setReviewImageUrl] = useState('')
+  const [submittingReview, setSubmittingReview] = useState(false)
 
   const loadAll = useCallback(async () => {
     setLoading(true)
@@ -216,6 +242,20 @@ export default function WebEventsHubPage() {
         if (st) nextPartyMap[id] = st
       }
       setPartyStatusMap(nextPartyMap)
+
+      const raffleEntries = await Promise.all(
+        act
+          .filter((ev) => ev.engineType === 'RAFFLE_CAPSULE')
+          .map(async (ev) => {
+            const st = await getEventRaffleStatus(ev.id).catch(() => null)
+            return [ev.id, st] as const
+          }),
+      )
+      const nextRaffleMap: Record<string, EventRaffleStatus> = {}
+      for (const [id, st] of raffleEntries) {
+        if (st) nextRaffleMap[id] = st
+      }
+      setRaffleStatusMap(nextRaffleMap)
     } finally {
       setLoading(false)
     }
@@ -862,39 +902,216 @@ export default function WebEventsHubPage() {
                       })()}
 
                       {/* Engine 3: RAFFLE_CAPSULE */}
-                      {ev.engineType === 'RAFFLE_CAPSULE' && (
-                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <div className="space-y-1 text-xs">
-                            <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                              <Trophy className="w-4 h-4 text-[#FF3B6B]" />
-                              {cfg.prizeName || raffleInfo?.prizeTitle || '주간 경품'} ({cfg.winnerCount ?? 3}명 추첨)
+                      {ev.engineType === 'RAFFLE_CAPSULE' && (() => {
+                        const rStatus = raffleStatusMap[ev.id]
+                        const prizes = rStatus?.prizes || [
+                          {
+                            rankLabel: '1등',
+                            prizeName: cfg.prizeName || raffleInfo?.prizeTitle || '주간 경품',
+                            prizeType: 'GIFTISHOW',
+                            winnerCount: cfg.winnerCount ?? 3,
+                          },
+                        ]
+                        const remSec = rStatus ? rStatus.remainingSeconds : countdownSec
+                        const remainingToday = rStatus?.remainingCapsulesToday ?? Number(cfg.dailyMaxCapsules ?? 3)
+                        const showTotal = rStatus ? rStatus.showTotalTickets : cfg.showTotalTickets !== false
+
+                        return (
+                          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+                                <Timer className="w-4 h-4 text-[#FF3B6B]" />
+                                <span>{rStatus?.roundNo ?? 1}회차 추첨까지 {formatCountdown(remSec)}</span>
+                              </div>
+                              {showTotal && (
+                                <Badge className="bg-slate-900 text-white border-none text-[11px] font-bold">
+                                  총 {(rStatus?.totalTickets ?? 0).toLocaleString()}장 응모 중
+                                </Badge>
+                              )}
                             </div>
-                            <div className="flex flex-wrap items-center gap-3 text-slate-600">
-                              <span className="inline-flex items-center gap-1">
-                                <Ticket className="w-3.5 h-3.5 text-[#FF3B6B]" />내 응모권: <b>{raffleInfo?.myTickets ?? 0}매</b>
-                              </span>
-                              <span className="inline-flex items-center gap-1">
-                                <Timer className="w-3.5 h-3.5" />
-                                마감까지 {formatCountdown(countdownSec)}
-                              </span>
+
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                              <div className="rounded-xl border border-slate-200 bg-white p-3">
+                                <div className="text-[11px] text-slate-500">내 보유 응모 티켓</div>
+                                <div className="text-lg font-black text-[#FF3B6B] mt-0.5 flex items-center gap-1">
+                                  <Ticket className="w-4 h-4" />
+                                  {rStatus?.myTickets ?? 0}장
+                                </div>
+                              </div>
+                              <div className="rounded-xl border border-slate-200 bg-white p-3">
+                                <div className="text-[11px] text-slate-500">예상 당첨 확률</div>
+                                <div className="text-lg font-black text-slate-900 mt-0.5">
+                                  {rStatus?.estimatedWinRatePct ?? 0}%
+                                </div>
+                              </div>
+                              <div className="col-span-2 sm:col-span-1 rounded-xl border border-slate-200 bg-white p-3">
+                                <div className="text-[11px] text-slate-500">오늘 남은 캡슐 기회</div>
+                                <div className="text-lg font-black text-slate-900 mt-0.5">
+                                  {remainingToday} / {rStatus?.dailyMaxCapsules ?? 3}회
+                                </div>
+                              </div>
                             </div>
-                            {capsuleResult && (
-                              <div className="text-[#FF3B6B] font-bold pt-1">{capsuleResult.message}</div>
+
+                            <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+                              <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                                <Trophy className="w-3.5 h-3.5 text-[#FF3B6B]" />
+                                등수별 경품 라인업
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                {prizes.map((p, idx) => (
+                                  <div key={idx} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 flex items-center justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <span className="inline-block text-[10px] font-extrabold text-[#FF3B6B]">{p.rankLabel}</span>
+                                      <div className="text-xs font-bold text-slate-900 truncate">{p.prizeName}</div>
+                                    </div>
+                                    <Badge variant="outline" className="text-[10px] shrink-0 bg-white">
+                                      {p.winnerCount}명
+                                    </Badge>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+
+                            <div className="rounded-xl border border-[#FF3B6B]/30 bg-white p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+                              <div className="flex items-center gap-3">
+                                <div className="w-12 h-12 rounded-2xl bg-[#FF3B6B]/10 border border-[#FF3B6B]/20 flex items-center justify-center shrink-0">
+                                  <PackageOpen className="w-6 h-6 text-[#FF3B6B]" />
+                                </div>
+                                <div className="text-xs">
+                                  <div className="font-bold text-slate-900">모꼬 캡슐 열고 티켓 &amp; 꿀떡 받기</div>
+                                  <div className="text-slate-500 mt-0.5">
+                                    캡슐 1회 오픈 시 응모 티켓 +1장
+                                    {(rStatus?.maxBonusHoney ?? 50) > 0 &&
+                                      ` + ${rStatus?.minBonusHoney ?? 5}~${rStatus?.maxBonusHoney ?? 50} 무료 꿀떡 랜덤 지급`}
+                                  </div>
+                                </div>
+                              </div>
+                              <Button
+                                size="sm"
+                                disabled={openingCapsule || remainingToday <= 0}
+                                onClick={() =>
+                                  requireLogin(async () => {
+                                    setOpeningCapsule(true)
+                                    setCapsuleAnimModal({
+                                      campaignId: ev.id,
+                                      title: ev.title,
+                                      phase: 'SHAKING',
+                                      ticketGained: 1,
+                                      bonusHoney: 0,
+                                    })
+                                    try {
+                                      const [res] = await Promise.all([
+                                        openEventRaffleCapsule(ev.id),
+                                        new Promise((r) => setTimeout(r, 950)),
+                                      ])
+                                      if (res?.status) {
+                                        setRaffleStatusMap((prev) => ({ ...prev, [ev.id]: res.status }))
+                                      }
+                                      setCapsuleAnimModal({
+                                        campaignId: ev.id,
+                                        title: ev.title,
+                                        phase: 'OPENED',
+                                        ticketGained: res.ticketGained ?? 1,
+                                        bonusHoney: res.bonusHoney ?? 0,
+                                      })
+                                    } catch (err: any) {
+                                      setCapsuleAnimModal(null)
+                                      toast({
+                                        title: '캡슐 오픈 실패',
+                                        description: err?.response?.data?.message || '오늘의 캡슐 횟수를 확인해주세요.',
+                                        variant: 'destructive',
+                                      })
+                                    } finally {
+                                      setOpeningCapsule(false)
+                                    }
+                                  })
+                                }
+                                className="h-10 px-5 bg-[#FF3B6B] hover:bg-[#E02956] text-white text-xs font-extrabold shrink-0 disabled:opacity-40"
+                              >
+                                <Sparkles className="w-3.5 h-3.5 mr-1.5" />
+                                {remainingToday <= 0 ? '오늘 캡슐 완료' : `캡슐 열기 (${remainingToday}회 남음)`}
+                              </Button>
+                            </div>
+
+                            {rStatus?.pendingReviewWin && (
+                              <div className="rounded-xl border border-[#FF3B6B] bg-[#FFF1F2] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="text-xs">
+                                  <div className="font-extrabold text-[#FF3B6B]">
+                                    축하합니다! {rStatus.pendingReviewWin.rankLabel} ({rStatus.pendingReviewWin.prizeName}) 당첨자입니다!
+                                  </div>
+                                  <div className="text-slate-700 mt-0.5">
+                                    당첨 인증 후기를 작성하시면{' '}
+                                    {rStatus.reviewBonusHoney > 0
+                                      ? `보너스 ${rStatus.reviewBonusHoney.toLocaleString()} 무료 꿀떡이 즉시 지급됩니다.`
+                                      : '다른 회원들에게 생생한 후기가 공유됩니다.'}
+                                  </div>
+                                </div>
+                                <Button
+                                  size="sm"
+                                  onClick={() => {
+                                    setReviewRating(5)
+                                    setReviewContent('')
+                                    setReviewImageUrl('')
+                                    setReviewModal({
+                                      campaignId: ev.id,
+                                      rankLabel: rStatus.pendingReviewWin!.rankLabel,
+                                      prizeName: rStatus.pendingReviewWin!.prizeName,
+                                      bonusHoney: rStatus.reviewBonusHoney,
+                                    })
+                                  }}
+                                  className="h-9 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shrink-0"
+                                >
+                                  당첨 인증 후기 작성하기
+                                </Button>
+                              </div>
                             )}
+
+                            {(rStatus?.winners?.length || 0) > 0 && (
+                              <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+                                <div className="text-xs font-bold text-slate-900">최근 회차 당첨자 발표</div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {rStatus!.winners.slice(0, 12).map((w) => (
+                                    <Badge key={w.id} variant="outline" className="text-[11px] bg-slate-50 border-slate-200 text-slate-700">
+                                      {w.rankLabel} · {w.maskedNickname} ({w.prizeName})
+                                    </Badge>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2.5">
+                              <div className="text-xs font-bold text-slate-900">실제 당첨자 인증 후기</div>
+                              {!rStatus?.reviews || rStatus.reviews.length === 0 ? (
+                                <div className="text-xs text-slate-400 py-3 text-center">
+                                  아직 등록된 당첨 인증 후기가 없습니다. 첫 당첨의 주인공이 되어보세요!
+                                </div>
+                              ) : (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                  {rStatus.reviews.map((rev) => (
+                                    <div key={rev.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
+                                      <div className="flex items-center justify-between text-[11px]">
+                                        <span className="font-bold text-slate-900">
+                                          {rev.maskedNickname} · <span className="text-[#FF3B6B]">{rev.rankLabel}</span>
+                                        </span>
+                                        <span className="text-amber-500 font-bold">{'★'.repeat(rev.rating)}</span>
+                                      </div>
+                                      {rev.imageUrl && (
+                                        <SafeProductImage
+                                          src={rev.imageUrl}
+                                          alt={rev.prizeName}
+                                          className="w-full h-32 rounded-lg object-cover border border-slate-200"
+                                          fallbackClassName="hidden"
+                                        />
+                                      )}
+                                      <p className="text-xs text-slate-700 leading-relaxed">{rev.content}</p>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
                           </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <Button
-                              size="sm"
-                              onClick={handleOpenCapsule}
-                              disabled={openingCapsule}
-                              className="h-9 bg-[#FF3B6B] hover:bg-[#E02956] text-white text-xs font-bold"
-                            >
-                              <PackageOpen className="w-3.5 h-3.5 mr-1.5" />
-                              {openingCapsule ? '여는 중...' : '모꼬 캡슐 열기'}
-                            </Button>
-                          </div>
-                        </div>
-                      )}
+                        )
+                      })()}
 
                       {/* Engine 4: PROMO_BANNER */}
                       {ev.engineType === 'PROMO_BANNER' && (
@@ -1087,6 +1304,136 @@ export default function WebEventsHubPage() {
               </>
             )
           })()}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(capsuleAnimModal)} onOpenChange={(open) => { if (!open && capsuleAnimModal?.phase === 'OPENED') setCapsuleAnimModal(null) }}>
+        <DialogContent className="max-w-sm text-center p-6">
+          {capsuleAnimModal && (
+            <div className="space-y-5 py-2">
+              <div className="text-xs font-bold text-[#FF3B6B]">{capsuleAnimModal.title}</div>
+              {capsuleAnimModal.phase === 'SHAKING' ? (
+                <div className="flex flex-col items-center gap-4 py-4">
+                  <div className="w-24 h-24 rounded-full bg-[#FF3B6B]/10 border-4 border-[#FF3B6B] flex items-center justify-center animate-bounce">
+                    <PackageOpen className="w-11 h-11 text-[#FF3B6B]" />
+                  </div>
+                  <div className="text-sm font-extrabold text-slate-900">캡슐을 여는 중입니다...</div>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-4 py-2">
+                  <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[#FF3B6B] to-[#FF7A9A] flex items-center justify-center shadow-lg">
+                    <Sparkles className="w-11 h-11 text-white" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="text-lg font-black text-slate-900">캡슐 오픈 완료!</div>
+                    <div className="flex items-center justify-center gap-2">
+                      <Badge className="bg-slate-900 text-white border-none text-xs px-3 py-1">
+                        응모 티켓 +{capsuleAnimModal.ticketGained}장
+                      </Badge>
+                      {capsuleAnimModal.bonusHoney > 0 && (
+                        <Badge className="bg-[#FF3B6B] text-white border-none text-xs px-3 py-1">
+                          +{capsuleAnimModal.bonusHoney} 무료 꿀떡
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                  <Button
+                    onClick={() => setCapsuleAnimModal(null)}
+                    className="w-full h-10 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+                  >
+                    확인
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(reviewModal)} onOpenChange={(open) => { if (!open) setReviewModal(null) }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-slate-900">당첨 인증 후기 작성</DialogTitle>
+          </DialogHeader>
+          {reviewModal && (
+            <div className="space-y-3 py-1">
+              <div className="rounded-lg bg-[#FFF1F2] border border-[#FF3B6B]/20 px-3 py-2 text-xs font-semibold text-[#FF3B6B]">
+                {reviewModal.rankLabel} · {reviewModal.prizeName}
+                {reviewModal.bonusHoney > 0 && ` (작성 즉시 +${reviewModal.bonusHoney} 무료 꿀떡 지급)`}
+              </div>
+              <div className="flex items-center gap-1">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    onClick={() => setReviewRating(star)}
+                    className="p-1"
+                  >
+                    <Star
+                      className={`w-6 h-6 ${star <= reviewRating ? 'text-amber-400 fill-amber-400' : 'text-slate-300'}`}
+                    />
+                  </button>
+                ))}
+              </div>
+              <Textarea
+                rows={4}
+                value={reviewContent}
+                onChange={(e) => setReviewContent(e.target.value)}
+                placeholder="당첨 소감 및 인증 후기를 5자 이상 남겨주세요."
+                className="text-xs"
+              />
+              <BannerImageUploader
+                value={reviewImageUrl}
+                onChange={setReviewImageUrl}
+                specPreset="SQUARE_CARD"
+                accentColor="#FF3B6B"
+                emptyTitle="인증 사진 첨부 (선택)"
+              />
+            </div>
+          )}
+          <DialogFooter className="border-t border-slate-100 pt-3">
+            <Button variant="outline" size="sm" onClick={() => setReviewModal(null)} className="h-9 text-xs">
+              취소
+            </Button>
+            <Button
+              size="sm"
+              disabled={submittingReview || reviewContent.trim().length < 5}
+              onClick={async () => {
+                if (!reviewModal) return
+                setSubmittingReview(true)
+                try {
+                  const res = await createEventRaffleReview(reviewModal.campaignId, {
+                    rating: reviewRating,
+                    content: reviewContent.trim(),
+                    imageUrl: reviewImageUrl.trim() || undefined,
+                  })
+                  const refreshed = await getEventRaffleStatus(reviewModal.campaignId).catch(() => null)
+                  if (refreshed) {
+                    setRaffleStatusMap((prev) => ({ ...prev, [reviewModal.campaignId]: refreshed }))
+                  }
+                  toast({
+                    title: '당첨 후기 등록 완료!',
+                    description:
+                      res.bonusHoney > 0
+                        ? `보너스 ${res.bonusHoney.toLocaleString()} 무료 꿀떡이 지급되었습니다.`
+                        : '소중한 후기가 등록되었습니다.',
+                  })
+                  setReviewModal(null)
+                } catch (err: any) {
+                  toast({
+                    title: '등록 실패',
+                    description: err?.response?.data?.message || '잠시 후 다시 시도해주세요.',
+                    variant: 'destructive',
+                  })
+                } finally {
+                  setSubmittingReview(false)
+                }
+              }}
+              className="h-9 bg-[#FF3B6B] hover:bg-[#E02956] text-white text-xs font-bold"
+            >
+              {submittingReview ? '등록 중...' : '후기 등록하기'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
