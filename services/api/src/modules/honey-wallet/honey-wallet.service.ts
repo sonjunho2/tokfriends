@@ -223,6 +223,34 @@ export class HoneyWalletService implements OnModuleInit {
         ADD COLUMN IF NOT EXISTS "bonusSpins" INTEGER NOT NULL DEFAULT 0,
         ADD COLUMN IF NOT EXISTS "dailyAdSpinCount" INTEGER NOT NULL DEFAULT 0,
         ADD COLUMN IF NOT EXISTS "lastAdSpinDate" TEXT;`,
+      `DO $$ BEGIN ALTER TYPE "WholesaleSalesType" ADD VALUE IF NOT EXISTS 'EVENT_ONLY'; EXCEPTION WHEN duplicate_object THEN null; END $$;`,
+      `ALTER TABLE "MarketProduct"
+        ADD COLUMN IF NOT EXISTS "isParty100Event" BOOLEAN NOT NULL DEFAULT false,
+        ADD COLUMN IF NOT EXISTS "party100Price" INTEGER NOT NULL DEFAULT 100,
+        ADD COLUMN IF NOT EXISTS "party100Stock" INTEGER;`,
+      `ALTER TABLE "NormalProduct"
+        ADD COLUMN IF NOT EXISTS "isParty100Event" BOOLEAN NOT NULL DEFAULT false,
+        ADD COLUMN IF NOT EXISTS "party100Price" INTEGER NOT NULL DEFAULT 100,
+        ADD COLUMN IF NOT EXISTS "party100Stock" INTEGER;`,
+      `CREATE TABLE IF NOT EXISTS "EventPartyRound" (
+        "id" TEXT NOT NULL,
+        "campaignId" TEXT NOT NULL,
+        "userId" TEXT NOT NULL,
+        "productId" TEXT NOT NULL,
+        "sourceModel" TEXT NOT NULL DEFAULT 'MARKET',
+        "roundNumber" INTEGER NOT NULL DEFAULT 1,
+        "requiredInvites" INTEGER NOT NULL DEFAULT 2,
+        "specialPrice" INTEGER NOT NULL DEFAULT 100,
+        "invitedUserIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+        "adVerified" BOOLEAN NOT NULL DEFAULT false,
+        "status" TEXT NOT NULL DEFAULT 'IN_PROGRESS',
+        "orderId" TEXT,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "EventPartyRound_pkey" PRIMARY KEY ("id")
+      );`,
+      `CREATE INDEX IF NOT EXISTS "EventPartyRound_campaignId_userId_idx" ON "EventPartyRound"("campaignId", "userId");`,
+      `CREATE INDEX IF NOT EXISTS "EventPartyRound_userId_status_idx" ON "EventPartyRound"("userId", "status");`,
     ];
 
     for (const sql of statements) {

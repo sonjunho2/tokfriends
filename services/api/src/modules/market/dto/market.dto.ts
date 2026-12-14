@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsEnum, IsNumber, IsOptional, Min, IsArray } from 'class-validator';
+import { IsString, IsNotEmpty, IsEnum, IsNumber, IsOptional, Min, IsArray, IsBoolean } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { MarketProductType, ProductStatus } from '@prisma/client';
 
@@ -101,10 +101,25 @@ export class CreateMarketProductDto {
   @IsString()
   sellerName?: string;
 
-  @ApiPropertyOptional({ description: '판매 유형 (GENERAL | GROUP_BUY)' })
+  @ApiPropertyOptional({ description: '판매 유형 (GENERAL | GROUP_BUY | EVENT_ONLY)' })
   @IsOptional()
   @IsString()
-  salesType?: 'GENERAL' | 'GROUP_BUY';
+  salesType?: 'GENERAL' | 'GROUP_BUY' | 'EVENT_ONLY';
+
+  @ApiPropertyOptional({ description: '이벤트 전용 100원 공구 대상 여부' })
+  @IsOptional()
+  @IsBoolean()
+  isParty100Event?: boolean;
+
+  @ApiPropertyOptional({ description: '100원 공구 특가' })
+  @IsOptional()
+  @IsNumber()
+  party100Price?: number;
+
+  @ApiPropertyOptional({ description: '100원 공구 이벤트 배정 수량' })
+  @IsOptional()
+  @IsNumber()
+  party100Stock?: number;
 
   @ApiPropertyOptional({ description: '매입/공급 원가' })
   @IsOptional()

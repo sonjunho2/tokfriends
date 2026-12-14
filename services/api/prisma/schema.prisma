@@ -336,6 +336,9 @@ model MarketProduct {
   targetQuantity  Int                @default(1) // 공구 목표 인원
   currentQuantity Int                @default(0) // 현재 참여 인원
   inviteRequiredCount Int            @default(0) // 초대 달성형 공구 필요 인원 (예: 2명 초대 3인 파티)
+  isParty100Event     Boolean        @default(false) // 이벤트 전용 100원 공구 대상 상품 여부
+  party100Price       Int            @default(100)   // 100원 공구 특가
+  party100Stock       Int?                           // 100원 공구 이벤트 배정 한정 수량
   thumbnailUrl    String?            // 대표 썸네일 URL
   images          Json               // 사진 URL 배열 (최대 10장)
   detailHtml      String?            @db.Text
@@ -601,7 +604,10 @@ model NormalProduct {
   vendorProductId         String?                    // 도매처 원본 상품코드
   vendorOptionId          String?                    // 도매처 원본 옵션코드
   supplyPrice             Int?                       // 도매 공급원가
-  salesType               WholesaleSalesType         @default(GENERAL) // GENERAL | GROUP_BUY
+  salesType               WholesaleSalesType         @default(GENERAL) // GENERAL | GROUP_BUY | EVENT_ONLY
+  isParty100Event         Boolean                    @default(false)   // 이벤트 전용 100원 공구 대상 상품 여부
+  party100Price           Int                        @default(100)     // 100원 공구 특가
+  party100Stock           Int?                                         // 100원 공구 이벤트 배정 한정 수량
   isAutoSync              Boolean                    @default(true) // 품절/가격 자동 동기화 여부
   liveLinks               LiveProductLink[]
   pinnedInLive            LiveRoom[]                 @relation("PinnedNormalProduct")
@@ -646,6 +652,7 @@ enum WholesaleMode {
 enum WholesaleSalesType {
   GENERAL
   GROUP_BUY
+  EVENT_ONLY
 }
 
 enum VendorOrderStatus {
@@ -824,5 +831,25 @@ model EventCampaignProgress {
 
   @@unique([campaignId, userId])
   @@index([userId])
+}
+
+model EventPartyRound {
+  id              String   @id @default(uuid())
+  campaignId      String
+  userId          String
+  productId       String
+  sourceModel     String   @default("MARKET") // MARKET | NORMAL
+  roundNumber     Int      @default(1)
+  requiredInvites Int      @default(2)
+  specialPrice    Int      @default(100)
+  invitedUserIds  String[] @default([])
+  adVerified      Boolean  @default(false)
+  status          String   @default("IN_PROGRESS") // IN_PROGRESS | READY_TO_CLAIM | CLAIMED
+  orderId         String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([campaignId, userId])
+  @@index([userId, status])
 }
 

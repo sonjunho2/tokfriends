@@ -788,6 +788,7 @@ export default function MarketScreen({ navigation, route }: any) {
   const trimmedQuery = searchQuery.trim().toLowerCase();
 
   const filteredProducts = products.filter((p) => {
+    if ((p as any).salesType === 'EVENT_ONLY') return false;
     if (!trimmedQuery) return true;
     const matchTitle = (p.title || '').toLowerCase().includes(trimmedQuery);
     const matchDesc = (p.description || '').toLowerCase().includes(trimmedQuery);
@@ -796,7 +797,8 @@ export default function MarketScreen({ navigation, route }: any) {
   });
 
   const filteredNormalProducts = normalProducts.filter((p) => {
-    const pSalesType = p.salesType || 'GENERAL';
+    const pSalesType = String(p.salesType || 'GENERAL');
+    if (pSalesType === 'EVENT_ONLY') return false;
     if (salesTypeFilter !== 'ALL' && pSalesType !== salesTypeFilter) return false;
     if (!trimmedQuery) return true;
     const matchName = (p.name || '').toLowerCase().includes(trimmedQuery);

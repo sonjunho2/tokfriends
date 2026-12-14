@@ -1,6 +1,6 @@
 export type WholesaleVendorCode = 'DOMAEMAE' | 'ONCHANNEL';
 export type WholesaleModeType = 'MOCK' | 'LIVE';
-export type WholesaleSalesTypeValue = 'GENERAL' | 'GROUP_BUY';
+export type WholesaleSalesTypeValue = 'GENERAL' | 'GROUP_BUY' | 'EVENT_ONLY';
 
 export interface WholesaleRuntimeConfig {
   vendorCode: WholesaleVendorCode;

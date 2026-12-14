@@ -23,14 +23,19 @@ import {
   adStepEventCampaign,
   chargeAdSpinCampaign,
   claimEventCampaign,
+  claimEventPartyOrder,
   getActiveEvents,
   getEndedEvents,
+  getEventPartyStatus,
   getEventProgress,
   getRewardsStatus,
   getWeeklyRaffle,
   openRewardCapsule,
   spinEventCampaign,
+  startEventPartyRound,
+  verifyEventPartyAd,
   type EventCampaignItem,
+  type EventPartyStatus,
   type EventProgressItem,
 } from '../../services/adsService';
 
@@ -125,6 +130,7 @@ export default function EventsScreen({ navigation }: any) {
   const [activeList, setActiveList] = useState<EventCampaignItem[]>([]);
   const [endedList, setEndedList] = useState<EventCampaignItem[]>([]);
   const [progressMap, setProgressMap] = useState<Record<string, EventProgressItem>>({});
+  const [partyStatusMap, setPartyStatusMap] = useState<Record<string, EventPartyStatus>>({});
 
   // Pure roulette modal
   const [spinModalEvent, setSpinModalEvent] = useState<EventCampaignItem | null>(null);
@@ -165,6 +171,20 @@ export default function EventsScreen({ navigation }: any) {
         if (p) nextMap[id] = p;
       }
       setProgressMap(nextMap);
+
+      const partyEntries = await Promise.all(
+        act
+          .filter((ev) => ev.engineType === 'PARTY_GROUP_BUY')
+          .map(async (ev) => {
+            const st = await getEventPartyStatus(ev.id);
+            return [ev.id, st] as const;
+          }),
+      );
+      const nextPartyMap: Record<string, EventPartyStatus> = {};
+      for (const [id, st] of partyEntries) {
+        if (st) nextPartyMap[id] = st;
+      }
+      setPartyStatusMap(nextPartyMap);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -506,20 +526,176 @@ export default function EventsScreen({ navigation }: any) {
                       </View>
                     )}
 
-                    {tab === 'ACTIVE' && ev.engineType === 'PARTY_GROUP_BUY' && (
-                      <View style={styles.inlineInfoBox}>
-                        <Text style={styles.inlineInfoTitle}>
-                          신규 CI 인증 친구 {Number(cfg.inviteRequiredCount ?? 2)}명 초대 · 특가{' '}
-                          {Number(cfg.dealPriceKrw ?? 100).toLocaleString()}원
-                        </Text>
-                        <TouchableOpacity
-                          style={styles.primaryBtn}
-                          onPress={() => navigation.navigate('Market')}
-                        >
-                          <Text style={styles.primaryBtnText}>특가 공동구매 보러가기</Text>
-                        </TouchableOpacity>
-                      </View>
-                    )}
+                    {tab === 'ACTIVE' && ev.engineType === 'PARTY_GROUP_BUY' && (() => {
+                      const party = partyStatusMap[ev.id];
+                      const requiredInvites = party?.requiredInvites ?? Number(cfg.requiredInvites ?? cfg.inviteRequiredCount ?? 2);
+                      const specialPrice = party?.specialPrice ?? Number(cfg.specialPrice ?? cfg.dealPriceKrw ?? 100);
+                      const maxComp = party?.maxCompletionsPerUser ?? Number(cfg.maxCompletionsPerUser ?? 3);
+                      const completedRounds = party?.completedRounds ?? 0;
+                      const activeRound = party?.activeRound || null;
+                      const catalog = party?.catalog || [];
+                      const canStart = party?.canStartNewRound ?? true;
+                      const isBusy = busyId === ev.id;
+
+                      return (
+                        <View style={styles.inlineInfoBox}>
+                          <View style={styles.partyHeaderRow}>
+                            <Text style={styles.inlineInfoTitle}>
+                              신규 친구 {requiredInvites}명 초대 시 {specialPrice.toLocaleString()}원
+                            </Text>
+                            <View style={styles.partyRoundBadge}>
+                              <Text style={styles.partyRoundBadgeText}>
+                                {completedRounds}/{maxComp === 0 ? '무제한' : `${maxComp}회`} 완료
+                              </Text>
+                            </View>
+                          </View>
+
+                          {activeRound && (
+                            <View style={styles.partyActiveCard}>
+                              <View style={styles.partyActiveTop}>
+                                {activeRound.product?.thumbnailUrl ? (
+                                  <Image
+                                    source={{ uri: activeRound.product.thumbnailUrl }}
+                                    style={styles.partyThumb}
+                                    resizeMode="cover"
+                                  />
+                                ) : (
+                                  <View style={styles.partyThumbFallback}>
+                                    <Ionicons name="cube-outline" size={20} color="#64748B" />
+                                  </View>
+                                )}
+                                <View style={{ flex: 1 }}>
+                                  <Text style={styles.partyRoundLabel}>진행 중 라운드 #{activeRound.roundNumber}</Text>
+                                  <Text style={styles.partyProdTitle} numberOfLines={1}>
+                                    {activeRound.product?.title || '100원 공구 선택 상품'}
+                                  </Text>
+                                  <Text style={styles.partyInviteStatus}>
+                                    초대 현황: {activeRound.invitedCount} / {activeRound.requiredInvites}명
+                                  </Text>
+                                </View>
+                                <Text style={styles.partyPriceTag}>{activeRound.specialPrice.toLocaleString()}원</Text>
+                              </View>
+
+                              <View style={styles.partyActionRow}>
+                                <TouchableOpacity
+                                  style={styles.stepBtnOutline}
+                                  onPress={async () => {
+                                    const code = rewardStatus?.referralCode || '';
+                                    const inviteUrl = `https://tok-friends-admin.vercel.app/?ref=${encodeURIComponent(code)}`;
+                                    try {
+                                      await Share.share({
+                                        message: `[모꼬 100원 공구] 친구 초대하고 ${activeRound.product?.title || '특가 상품'}을 ${activeRound.specialPrice}원에 받으세요!\n${inviteUrl}`,
+                                      });
+                                    } catch {}
+                                  }}
+                                >
+                                  <Text style={styles.stepBtnOutlineText}>초대 링크 공유</Text>
+                                </TouchableOpacity>
+
+                                {party?.requireAdView && !activeRound.adVerified && (
+                                  <TouchableOpacity
+                                    style={styles.stepBtnOutline}
+                                    disabled={isBusy}
+                                    onPress={async () => {
+                                      setBusyId(ev.id);
+                                      try {
+                                        const res = await verifyEventPartyAd(ev.id);
+                                        setPartyStatusMap((prev) => ({ ...prev, [ev.id]: res }));
+                                        Alert.alert('광고 조건 완료', '추가 광고 시청 조건이 충족되었습니다.');
+                                      } catch (err: any) {
+                                        Alert.alert('처리 실패', err?.response?.data?.message || '잠시 후 다시 시도해주세요.');
+                                      } finally {
+                                        setBusyId(null);
+                                      }
+                                    }}
+                                  >
+                                    <Text style={styles.stepBtnOutlineText}>광고 조건 완료</Text>
+                                  </TouchableOpacity>
+                                )}
+
+                                <TouchableOpacity
+                                  style={[
+                                    styles.partyClaimBtn,
+                                    (isBusy ||
+                                      activeRound.invitedCount < activeRound.requiredInvites ||
+                                      (Boolean(party?.requireAdView) && !activeRound.adVerified)) &&
+                                      styles.claimFinalBtnDisabled,
+                                  ]}
+                                  disabled={
+                                    isBusy ||
+                                    activeRound.invitedCount < activeRound.requiredInvites ||
+                                    (Boolean(party?.requireAdView) && !activeRound.adVerified)
+                                  }
+                                  onPress={async () => {
+                                    setBusyId(ev.id);
+                                    try {
+                                      const res = await claimEventPartyOrder(ev.id);
+                                      if (res?.status) {
+                                        setPartyStatusMap((prev) => ({ ...prev, [ev.id]: res.status }));
+                                      }
+                                      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                                      Alert.alert('100원 공구 주문 확정', `주문번호 ${res.orderNumber}가 생성되었습니다.`);
+                                    } catch (err: any) {
+                                      Alert.alert('주문 확정 실패', err?.response?.data?.message || '초대 인원 달성 후 주문 가능합니다.');
+                                    } finally {
+                                      setBusyId(null);
+                                    }
+                                  }}
+                                >
+                                  <Text style={styles.stepBtnText}>{specialPrice.toLocaleString()}원 주문 확정</Text>
+                                </TouchableOpacity>
+                              </View>
+                            </View>
+                          )}
+
+                          {catalog.length === 0 ? (
+                            <Text style={styles.inlineInfoSub}>현재 등록된 100원 공구 상품이 없습니다.</Text>
+                          ) : (
+                            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.partyCatalogScroll}>
+                              {catalog.map((prod) => (
+                                <View key={prod.id} style={styles.partyCatalogCard}>
+                                  {prod.thumbnailUrl ? (
+                                    <Image source={{ uri: prod.thumbnailUrl }} style={styles.partyCatalogThumb} resizeMode="cover" />
+                                  ) : (
+                                    <View style={styles.partyCatalogThumbFallback}>
+                                      <Ionicons name="cube-outline" size={24} color="#94A3B8" />
+                                    </View>
+                                  )}
+                                  <Text style={styles.partyCatalogTitle} numberOfLines={2}>{prod.title}</Text>
+                                  <View style={styles.partyPriceRow}>
+                                    <Text style={styles.partyStrikePrice}>{prod.originalPrice.toLocaleString()}원</Text>
+                                    <View style={styles.party100Badge}>
+                                      <Text style={styles.party100BadgeText}>{specialPrice.toLocaleString()}원</Text>
+                                    </View>
+                                  </View>
+                                  <TouchableOpacity
+                                    style={[styles.partyStartBtn, (!canStart || isBusy) && styles.claimFinalBtnDisabled]}
+                                    disabled={!canStart || isBusy}
+                                    onPress={async () => {
+                                      setBusyId(ev.id);
+                                      try {
+                                        const res = await startEventPartyRound(ev.id, prod.id);
+                                        setPartyStatusMap((prev) => ({ ...prev, [ev.id]: res }));
+                                        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                                        Alert.alert('100원 공구 시작', '초대 링크를 공유해 신규 친구를 초대해보세요.');
+                                      } catch (err: any) {
+                                        Alert.alert('시작 실패', err?.response?.data?.message || '잠시 후 다시 시도해주세요.');
+                                      } finally {
+                                        setBusyId(null);
+                                      }
+                                    }}
+                                  >
+                                    <Text style={styles.partyStartBtnText}>
+                                      {activeRound ? '진행 중' : `${specialPrice.toLocaleString()}원 공구 시작`}
+                                    </Text>
+                                  </TouchableOpacity>
+                                </View>
+                              ))}
+                            </ScrollView>
+                          )}
+                        </View>
+                      );
+                    })()}
 
                     {tab === 'ACTIVE' && ev.engineType === 'RAFFLE_CAPSULE' && (
                       <View style={styles.inlineInfoBox}>
@@ -794,4 +970,78 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 10,
   },
+  partyHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  partyRoundBadge: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  partyRoundBadgeText: { fontSize: 11, fontWeight: '700', color: '#0F172A' },
+  partyActiveCard: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#FF3B6B',
+    borderRadius: 12,
+    padding: 12,
+    gap: 10,
+  },
+  partyActiveTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  partyThumb: { width: 46, height: 46, borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0' },
+  partyThumbFallback: {
+    width: 46,
+    height: 46,
+    borderRadius: 8,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  partyRoundLabel: { fontSize: 11, fontWeight: '800', color: '#FF3B6B' },
+  partyProdTitle: { fontSize: 13, fontWeight: '700', color: '#0F172A' },
+  partyInviteStatus: { fontSize: 11, color: '#475569', marginTop: 2 },
+  partyPriceTag: { fontSize: 14, fontWeight: '900', color: '#FF3B6B' },
+  partyActionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  partyClaimBtn: {
+    backgroundColor: '#FF3B6B',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  partyCatalogScroll: { gap: 10, paddingVertical: 2 },
+  partyCatalogCard: {
+    width: 152,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    padding: 10,
+    gap: 6,
+  },
+  partyCatalogThumb: { width: '100%', height: 92, borderRadius: 8, backgroundColor: '#F1F5F9' },
+  partyCatalogThumbFallback: {
+    width: '100%',
+    height: 92,
+    borderRadius: 8,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  partyCatalogTitle: { fontSize: 12, fontWeight: '700', color: '#0F172A', minHeight: 32 },
+  partyPriceRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  partyStrikePrice: { fontSize: 11, color: '#94A3B8', textDecorationLine: 'line-through' },
+  party100Badge: { backgroundColor: '#FF3B6B', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  party100BadgeText: { fontSize: 11, fontWeight: '800', color: '#FFFFFF' },
+  partyStartBtn: {
+    height: 34,
+    borderRadius: 8,
+    backgroundColor: '#0F172A',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  partyStartBtnText: { fontSize: 11, fontWeight: '700', color: '#FFFFFF' },
 });

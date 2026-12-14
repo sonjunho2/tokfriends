@@ -66,6 +66,9 @@ export class WholesaleController {
       marginRate?: number;
       fixedPrice?: number;
       salesType?: WholesaleSalesTypeValue;
+      isParty100Event?: boolean;
+      party100Price?: number;
+      party100Stock?: number;
       category?: string;
       isAutoSync?: boolean;
       items: Array<{

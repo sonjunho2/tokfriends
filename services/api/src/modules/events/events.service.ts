@@ -219,7 +219,7 @@ export class EventsService implements OnModuleInit {
     });
   }
 
-  async syncInviterEventProgress(inviterId: string) {
+  async syncInviterEventProgress(inviterId: string, inviteeUserId?: string) {
     try {
       const now = new Date();
       const [activeCampaigns, actualInvites] = await Promise.all([
@@ -232,6 +232,32 @@ export class EventsService implements OnModuleInit {
       ]);
 
       for (const campaign of activeCampaigns) {
+        if (campaign.engineType === 'PARTY_GROUP_BUY' && inviteeUserId) {
+          const allRounds = await this.prisma.eventPartyRound.findMany({
+            where: { campaignId: campaign.id, userId: inviterId },
+            orderBy: { createdAt: 'desc' },
+          });
+          const alreadyUsedInAnyRound = allRounds.some((r) =>
+            Array.isArray(r.invitedUserIds) && r.invitedUserIds.includes(inviteeUserId),
+          );
+          if (alreadyUsedInAnyRound) continue;
+
+          const activeRound = allRounds.find((r) => r.status !== 'CLAIMED');
+          if (activeRound) {
+            const nextInvited = [...(activeRound.invitedUserIds || []), inviteeUserId];
+            const nextStatus =
+              nextInvited.length >= activeRound.requiredInvites ? 'READY_TO_CLAIM' : 'IN_PROGRESS';
+            await this.prisma.eventPartyRound.update({
+              where: { id: activeRound.id },
+              data: {
+                invitedUserIds: nextInvited,
+                status: nextStatus,
+              },
+            });
+          }
+          continue;
+        }
+
         const cfg = this.parseCampaignConfig(campaign);
         if (!cfg.enableInviteMission) continue;
 
@@ -858,6 +884,404 @@ export class EventsService implements OnModuleInit {
       productName: progress.productName,
       rewardedText,
       progress: updated,
+    };
+  }
+
+  // =========================================================================
+  // 100원 3인 파티 공구 다중 상품 · 다회차 엔진 (PARTY_GROUP_BUY)
+  // =========================================================================
+  async getParty100Catalog(selectedProductIds: string[] = []) {
+    const idFilter = Array.isArray(selectedProductIds)
+      ? selectedProductIds.map((v) => String(v || '').trim()).filter(Boolean)
+      : [];
+
+    const [marketRows, normalRows] = await Promise.all([
+      this.prisma.marketProduct.findMany({
+        where: {
+          status: 'ACTIVE',
+          OR: [
+            { isParty100Event: true },
+            ...(idFilter.length > 0 ? [{ id: { in: idFilter } }] : []),
+          ],
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.normalProduct.findMany({
+        where: {
+          status: 'ACTIVE',
+          OR: [
+            { isParty100Event: true },
+            ...(idFilter.length > 0 ? [{ id: { in: idFilter } }] : []),
+          ],
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const map = new Map<string, any>();
+    for (const n of normalRows) {
+      map.set(n.id, {
+        id: n.id,
+        sourceModel: 'NORMAL',
+        title: n.name,
+        originalPrice: Number(n.priceKrw || 0),
+        party100Price: Number(n.party100Price || 100),
+        party100Stock: n.party100Stock ?? null,
+        thumbnailUrl: n.thumbnailUrl || (Array.isArray(n.images) && n.images[0]) || null,
+        vendorCode: n.vendorCode || null,
+        salesType: String(n.salesType || 'GENERAL'),
+        isParty100Event: Boolean(n.isParty100Event),
+      });
+    }
+    for (const m of marketRows) {
+      if (map.has(m.id)) continue;
+      const imgs = Array.isArray(m.images) ? m.images : [];
+      map.set(m.id, {
+        id: m.id,
+        sourceModel: 'MARKET',
+        title: m.title,
+        originalPrice: Number(m.originalPrice || m.price || 0),
+        party100Price: Number(m.party100Price || 100),
+        party100Stock: m.party100Stock ?? null,
+        thumbnailUrl: m.thumbnailUrl || (typeof imgs[0] === 'string' ? imgs[0] : null),
+        vendorCode: m.vendorCode || null,
+        salesType: String(m.salesType || 'GENERAL'),
+        isParty100Event: Boolean(m.isParty100Event),
+      });
+    }
+    return Array.from(map.values());
+  }
+
+  async getAdminParty100Pool() {
+    const [marketRows, normalRows] = await Promise.all([
+      this.prisma.marketProduct.findMany({
+        where: { status: 'ACTIVE' },
+        orderBy: [{ isParty100Event: 'desc' }, { createdAt: 'desc' }],
+        take: 100,
+      }),
+      this.prisma.normalProduct.findMany({
+        where: { status: 'ACTIVE' },
+        orderBy: [{ isParty100Event: 'desc' }, { createdAt: 'desc' }],
+        take: 100,
+      }),
+    ]);
+
+    const map = new Map<string, any>();
+    for (const n of normalRows) {
+      map.set(n.id, {
+        id: n.id,
+        sourceModel: 'NORMAL',
+        title: n.name,
+        originalPrice: Number(n.priceKrw || 0),
+        party100Price: Number(n.party100Price || 100),
+        party100Stock: n.party100Stock ?? null,
+        thumbnailUrl: n.thumbnailUrl || (Array.isArray(n.images) && n.images[0]) || null,
+        vendorCode: n.vendorCode || null,
+        salesType: String(n.salesType || 'GENERAL'),
+        isParty100Event: Boolean(n.isParty100Event),
+      });
+    }
+    for (const m of marketRows) {
+      if (map.has(m.id)) continue;
+      const imgs = Array.isArray(m.images) ? m.images : [];
+      map.set(m.id, {
+        id: m.id,
+        sourceModel: 'MARKET',
+        title: m.title,
+        originalPrice: Number(m.originalPrice || m.price || 0),
+        party100Price: Number(m.party100Price || 100),
+        party100Stock: m.party100Stock ?? null,
+        thumbnailUrl: m.thumbnailUrl || (typeof imgs[0] === 'string' ? imgs[0] : null),
+        vendorCode: m.vendorCode || null,
+        salesType: String(m.salesType || 'GENERAL'),
+        isParty100Event: Boolean(m.isParty100Event),
+      });
+    }
+    const items = Array.from(map.values());
+    items.sort((a, b) => Number(b.isParty100Event) - Number(a.isParty100Event));
+    return { ok: true, items };
+  }
+
+  async getPartyStatus(campaignId: string, userId?: string) {
+    const campaign = await this.prisma.eventCampaign.findUnique({ where: { id: campaignId } });
+    if (!campaign) throw new NotFoundException('이벤트를 찾을 수 없습니다.');
+
+    const cfg = (campaign.configJson && typeof campaign.configJson === 'object' ? campaign.configJson : {}) as Record<string, any>;
+    const requiredInvites = Math.max(1, Math.min(10, Number(cfg.requiredInvites || 2)));
+    const specialPrice = Math.max(0, Number(cfg.specialPrice ?? 100));
+    const maxCompletionsPerUser = Math.max(0, Number(cfg.maxCompletionsPerUser ?? 3));
+    const requireAdView = Boolean(cfg.requireAdView);
+    const selectedProductIds = Array.isArray(cfg.selectedProductIds)
+      ? cfg.selectedProductIds.map((v: any) => String(v || '').trim()).filter(Boolean)
+      : [];
+
+    const catalog = await this.getParty100Catalog(selectedProductIds);
+
+    let completedRounds = 0;
+    let activeRound: any = null;
+    let claimedRounds: any[] = [];
+
+    if (userId) {
+      const rounds = await this.prisma.eventPartyRound.findMany({
+        where: { campaignId, userId },
+        orderBy: { createdAt: 'desc' },
+      });
+      claimedRounds = rounds.filter((r) => r.status === 'CLAIMED');
+      completedRounds = claimedRounds.length;
+      const foundActive = rounds.find((r) => r.status === 'IN_PROGRESS' || r.status === 'READY_TO_CLAIM') || null;
+      if (foundActive) {
+        const matchedProduct = catalog.find((p) => p.id === foundActive.productId) || null;
+        activeRound = {
+          id: foundActive.id,
+          campaignId: foundActive.campaignId,
+          productId: foundActive.productId,
+          sourceModel: foundActive.sourceModel,
+          roundNumber: foundActive.roundNumber,
+          requiredInvites: foundActive.requiredInvites,
+          specialPrice: foundActive.specialPrice,
+          invitedUserIds: foundActive.invitedUserIds || [],
+          invitedCount: (foundActive.invitedUserIds || []).length,
+          adVerified: Boolean(foundActive.adVerified),
+          status: foundActive.status,
+          orderId: foundActive.orderId || null,
+          product: matchedProduct,
+        };
+      }
+    }
+
+    const canStartNewRound =
+      !activeRound && (maxCompletionsPerUser === 0 || completedRounds < maxCompletionsPerUser);
+
+    return {
+      campaignId,
+      requiredInvites,
+      specialPrice,
+      maxCompletionsPerUser,
+      requireAdView,
+      completedRounds,
+      canStartNewRound,
+      catalog,
+      activeRound,
+      claimedRounds: claimedRounds.map((r) => ({
+        id: r.id,
+        productId: r.productId,
+        roundNumber: r.roundNumber,
+        specialPrice: r.specialPrice,
+        orderId: r.orderId,
+        createdAt: r.createdAt,
+      })),
+    };
+  }
+
+  async startPartyRound(campaignId: string, userId: string, productId: string) {
+    const campaign = await this.prisma.eventCampaign.findUnique({ where: { id: campaignId } });
+    if (!campaign || !campaign.isActive) {
+      throw new NotFoundException('진행 중인 이벤트를 찾을 수 없습니다.');
+    }
+    if (campaign.engineType !== 'PARTY_GROUP_BUY') {
+      throw new BadRequestException('3인 파티 공구형 이벤트가 아닙니다.');
+    }
+    if (!productId) {
+      throw new BadRequestException('상품을 선택해 주세요.');
+    }
+
+    const cfg = (campaign.configJson && typeof campaign.configJson === 'object' ? campaign.configJson : {}) as Record<string, any>;
+    const requiredInvites = Math.max(1, Math.min(10, Number(cfg.requiredInvites || 2)));
+    const specialPrice = Math.max(0, Number(cfg.specialPrice ?? 100));
+    const maxCompletionsPerUser = Math.max(0, Number(cfg.maxCompletionsPerUser ?? 3));
+
+    const existingRounds = await this.prisma.eventPartyRound.findMany({
+      where: { campaignId, userId },
+    });
+    const active = existingRounds.find((r) => r.status === 'IN_PROGRESS' || r.status === 'READY_TO_CLAIM');
+    if (active) {
+      throw new BadRequestException('이미 진행 중인 100원 공구 라운드가 있습니다.');
+    }
+    const completedCount = existingRounds.filter((r) => r.status === 'CLAIMED').length;
+    if (maxCompletionsPerUser > 0 && completedCount >= maxCompletionsPerUser) {
+      throw new BadRequestException(`최대 ${maxCompletionsPerUser}회까지 참여 가능합니다.`);
+    }
+
+    const normalProd = await this.prisma.normalProduct.findUnique({ where: { id: productId } });
+    const marketProd = normalProd
+      ? null
+      : await this.prisma.marketProduct.findUnique({ where: { id: productId } });
+
+    if (!normalProd && !marketProd) {
+      throw new NotFoundException('선택한 상품을 찾을 수 없습니다.');
+    }
+
+    const sourceModel = normalProd ? 'NORMAL' : 'MARKET';
+    const itemSpecialPrice = normalProd
+      ? Number(normalProd.party100Price || specialPrice)
+      : Number(marketProd?.party100Price || specialPrice);
+
+    await this.prisma.eventPartyRound.create({
+      data: {
+        campaignId,
+        userId,
+        productId,
+        sourceModel,
+        roundNumber: completedCount + 1,
+        requiredInvites,
+        specialPrice: itemSpecialPrice,
+        invitedUserIds: [],
+        adVerified: false,
+        status: 'IN_PROGRESS',
+      },
+    });
+
+    return this.getPartyStatus(campaignId, userId);
+  }
+
+  async verifyPartyAdStep(campaignId: string, userId: string) {
+    const active = await this.prisma.eventPartyRound.findFirst({
+      where: {
+        campaignId,
+        userId,
+        status: { in: ['IN_PROGRESS', 'READY_TO_CLAIM'] },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!active) {
+      throw new NotFoundException('진행 중인 100원 공구 라운드가 없습니다.');
+    }
+
+    await this.prisma.eventPartyRound.update({
+      where: { id: active.id },
+      data: { adVerified: true },
+    });
+
+    return this.getPartyStatus(campaignId, userId);
+  }
+
+  async claimPartyOrder(
+    campaignId: string,
+    userId: string,
+    body?: { recipientName?: string; recipientPhone?: string; shippingAddress?: string },
+  ) {
+    const campaign = await this.prisma.eventCampaign.findUnique({ where: { id: campaignId } });
+    if (!campaign) throw new NotFoundException('이벤트를 찾을 수 없습니다.');
+    const cfg = (campaign.configJson && typeof campaign.configJson === 'object' ? campaign.configJson : {}) as Record<string, any>;
+
+    const active = await this.prisma.eventPartyRound.findFirst({
+      where: {
+        campaignId,
+        userId,
+        status: { in: ['IN_PROGRESS', 'READY_TO_CLAIM'] },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!active) {
+      throw new NotFoundException('진행 중인 100원 공구 라운드가 없습니다.');
+    }
+
+    const invitedCount = (active.invitedUserIds || []).length;
+    if (invitedCount < active.requiredInvites) {
+      throw new BadRequestException(
+        `신규 친구 ${active.requiredInvites}명 초대 완료 후 주문할 수 있습니다. (현재 ${invitedCount}명)`,
+      );
+    }
+    if (cfg.requireAdView && !active.adVerified) {
+      throw new BadRequestException('추가 광고 시청 조건을 먼저 완료해 주세요.');
+    }
+
+    let marketProduct = await this.prisma.marketProduct.findUnique({
+      where: { id: active.productId },
+    });
+
+    if (!marketProduct && active.sourceModel === 'NORMAL') {
+      const normal = await this.prisma.normalProduct.findUnique({
+        where: { id: active.productId },
+      });
+      if (!normal) throw new NotFoundException('상품을 찾을 수 없습니다.');
+
+      const seller = await this.prisma.user.findFirst({
+        where: { role: { in: ['SUPER_ADMIN', 'ADMIN', 'HQ'] } },
+        orderBy: { createdAt: 'asc' },
+      });
+      const fallbackUser = seller || (await this.prisma.user.findFirst({ orderBy: { createdAt: 'asc' } }));
+      if (!fallbackUser) throw new BadRequestException('판매자 계정을 찾을 수 없습니다.');
+
+      marketProduct = await this.prisma.marketProduct.create({
+        data: {
+          id: normal.id,
+          sellerId: fallbackUser.id,
+          type: 'B2C_GROUP',
+          title: normal.name.slice(0, 100),
+          description: normal.description || normal.name,
+          category: normal.category || 'FOOD_GROUP',
+          price: normal.priceKrw,
+          originalPrice: normal.priceKrw,
+          supplyPrice: normal.supplyPrice,
+          salesType: 'EVENT_ONLY',
+          vendorCode: normal.vendorCode,
+          vendorProductId: normal.vendorProductId,
+          vendorOptionId: normal.vendorOptionId,
+          isParty100Event: true,
+          party100Price: normal.party100Price,
+          party100Stock: normal.party100Stock,
+          thumbnailUrl: normal.thumbnailUrl,
+          images: Array.isArray(normal.images) ? normal.images : [],
+          detailHtml: normal.detailHtml,
+          options: normal.options ?? undefined,
+          status: 'ACTIVE',
+        },
+      });
+    }
+
+    if (!marketProduct) {
+      throw new NotFoundException('주문 가능한 상품을 찾을 수 없습니다.');
+    }
+
+    const orderNumber = `PARTY-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const order = await this.prisma.escrowOrder.create({
+      data: {
+        orderNumber,
+        productId: marketProduct.id,
+        buyerId: userId,
+        sellerId: marketProduct.sellerId,
+        amount: active.specialPrice,
+        platformFee: 0,
+        sellerPayout: active.specialPrice,
+        status: 'PAID_ESCROW',
+        pgProvider: 'MOCCO_EVENT_PARTY',
+        vendorCode: marketProduct.vendorCode,
+        vendorOrderStatus: marketProduct.vendorCode ? 'PENDING_VENDOR_ORDER' : 'NONE',
+        inviteRequiredCount: active.requiredInvites,
+        invitedUserIds: active.invitedUserIds || [],
+        recipientName: body?.recipientName || null,
+        recipientPhone: body?.recipientPhone || null,
+        shippingAddress: body?.shippingAddress || null,
+      },
+    });
+
+    if (active.sourceModel === 'NORMAL') {
+      const n = await this.prisma.normalProduct.findUnique({ where: { id: active.productId } });
+      if (n && typeof n.party100Stock === 'number' && n.party100Stock > 0) {
+        await this.prisma.normalProduct.update({
+          where: { id: n.id },
+          data: { party100Stock: n.party100Stock - 1 },
+        });
+      }
+    } else if (typeof marketProduct.party100Stock === 'number' && marketProduct.party100Stock > 0) {
+      await this.prisma.marketProduct.update({
+        where: { id: marketProduct.id },
+        data: { party100Stock: marketProduct.party100Stock - 1 },
+      });
+    }
+
+    await this.prisma.eventPartyRound.update({
+      where: { id: active.id },
+      data: { status: 'CLAIMED', orderId: order.id },
+    });
+
+    const status = await this.getPartyStatus(campaignId, userId);
+    return {
+      ok: true,
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      status,
     };
   }
 }

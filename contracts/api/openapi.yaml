@@ -2678,6 +2678,62 @@ paths:
         -
           bearerAuth:
 
+  /events/{id}/party/status:
+    get:
+      summary: "100원 3인 파티 공구 카탈로그 및 진행 라운드 조회"
+      tags:
+        - "events"
+      responses:
+        200:
+          description: "Party 100 group-buy catalog and active round"
+  /events/{id}/party/start:
+    post:
+      summary: "100원 3인 파티 공구 상품 선택 및 새 라운드 시작"
+      tags:
+        - "events"
+      responses:
+        201:
+          description: "Party round started"
+      security:
+        -
+          bearerAuth:
+
+  /events/{id}/party/ad-step:
+    post:
+      summary: "100원 3인 파티 공구 추가 광고 시청 조건 완료"
+      tags:
+        - "events"
+      responses:
+        201:
+          description: "Party ad step verified"
+      security:
+        -
+          bearerAuth:
+
+  /events/{id}/party/claim-order:
+    post:
+      summary: "100원 3인 파티 공구 초대 달성 후 100원 주문 확정"
+      tags:
+        - "events"
+      responses:
+        201:
+          description: "Party 100 order created"
+      security:
+        -
+          bearerAuth:
+
+  /admin/events/party-products:
+    get:
+      summary: "어드민 100원 파티 공구 연결 가능 상품 풀 조회"
+      tags:
+        - "admin"
+      responses:
+        200:
+          description: "Pool of products for 100-won party event"
+      security:
+        -
+          bearerAuth:
+
   /admin/events:
     get:
       summary: "어드민 전체 이벤트 캠페인 목록 조회"

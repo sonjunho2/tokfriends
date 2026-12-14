@@ -467,6 +467,9 @@ export class WholesaleService implements OnModuleInit {
     marginRate?: number;
     fixedPrice?: number;
     salesType?: WholesaleSalesTypeValue;
+    isParty100Event?: boolean;
+    party100Price?: number;
+    party100Stock?: number;
     category?: string;
     isAutoSync?: boolean;
     items: Array<{
@@ -491,7 +494,15 @@ export class WholesaleService implements OnModuleInit {
 
     const merchantId = await this.ensureHqMerchantId();
     const marginRate = typeof dto.marginRate === 'number' && dto.marginRate >= 0 ? dto.marginRate : 25;
-    const salesType: WholesaleSalesTypeValue = dto.salesType === 'GROUP_BUY' ? 'GROUP_BUY' : 'GENERAL';
+    const salesType: WholesaleSalesTypeValue =
+      dto.salesType === 'GROUP_BUY'
+        ? 'GROUP_BUY'
+        : dto.salesType === 'EVENT_ONLY'
+        ? 'EVENT_ONLY'
+        : 'GENERAL';
+    const isParty100Event = Boolean(dto.isParty100Event) || salesType === 'EVENT_ONLY';
+    const party100Price = Math.max(0, Number(dto.party100Price ?? 100));
+    const party100Stock = dto.party100Stock !== undefined && dto.party100Stock !== null ? Number(dto.party100Stock) : null;
 
     const vendorProductIds = dto.items.map((i) => i.vendorProductId);
     const existingRows = await this.prisma.normalProduct.findMany({
@@ -561,6 +572,9 @@ export class WholesaleService implements OnModuleInit {
           vendorOptionId: item.vendorOptionId || null,
           supplyPrice: supply,
           salesType,
+          isParty100Event,
+          party100Price,
+          party100Stock,
           isAutoSync: dto.isAutoSync ?? true,
         },
         select: {

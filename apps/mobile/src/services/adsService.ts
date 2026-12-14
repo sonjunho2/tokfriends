@@ -363,4 +363,80 @@ export async function claimEventCampaign(id: string) {
   return res?.data || res;
 }
 
+export interface Party100ProductItem {
+  id: string;
+  sourceModel: 'MARKET' | 'NORMAL';
+  title: string;
+  originalPrice: number;
+  party100Price: number;
+  party100Stock: number | null;
+  thumbnailUrl: string | null;
+  vendorCode: string | null;
+  salesType: string;
+  isParty100Event: boolean;
+}
+
+export interface EventPartyRound {
+  id: string;
+  campaignId: string;
+  productId: string;
+  sourceModel: string;
+  roundNumber: number;
+  requiredInvites: number;
+  specialPrice: number;
+  invitedUserIds: string[];
+  invitedCount: number;
+  adVerified: boolean;
+  status: 'IN_PROGRESS' | 'READY_TO_CLAIM' | 'CLAIMED';
+  orderId: string | null;
+  product: Party100ProductItem | null;
+}
+
+export interface EventPartyStatus {
+  campaignId: string;
+  requiredInvites: number;
+  specialPrice: number;
+  maxCompletionsPerUser: number;
+  requireAdView: boolean;
+  completedRounds: number;
+  canStartNewRound: boolean;
+  catalog: Party100ProductItem[];
+  activeRound: EventPartyRound | null;
+  claimedRounds: Array<{
+    id: string;
+    productId: string;
+    roundNumber: number;
+    specialPrice: number;
+    orderId: string | null;
+    createdAt: string;
+  }>;
+}
+
+export async function getEventPartyStatus(id: string): Promise<EventPartyStatus | null> {
+  try {
+    const res = await client.get(`/events/${id}/party/status`, { timeout: 5000 });
+    return res?.data || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function startEventPartyRound(id: string, productId: string): Promise<EventPartyStatus> {
+  const res = await client.post(`/events/${id}/party/start`, { productId }, { timeout: 6000 });
+  return res?.data || res;
+}
+
+export async function verifyEventPartyAd(id: string): Promise<EventPartyStatus> {
+  const res = await client.post(`/events/${id}/party/ad-step`, {}, { timeout: 6000 });
+  return res?.data || res;
+}
+
+export async function claimEventPartyOrder(
+  id: string,
+  body?: { recipientName?: string; recipientPhone?: string; shippingAddress?: string },
+) {
+  const res = await client.post(`/events/${id}/party/claim-order`, body || {}, { timeout: 6000 });
+  return res?.data || res;
+}
+
 

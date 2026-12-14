@@ -46,7 +46,10 @@ export interface CreateProductPayload {
   shippingFee: number
   isFreeShipping: boolean
   freeShippingThreshold?: number
-  salesType?: 'GENERAL' | 'GROUP_BUY'
+  salesType?: 'GENERAL' | 'GROUP_BUY' | 'EVENT_ONLY'
+  isParty100Event?: boolean
+  party100Price?: number
+  party100Stock?: number
   supplyPrice?: number
   detailHtml?: string
   options?: Array<{
@@ -129,7 +132,9 @@ export function MarketProductCreateModal({
   const [price, setPrice] = useState('')
   const [originalPrice, setOriginalPrice] = useState('')
   const [supplyPrice, setSupplyPrice] = useState('')
-  const [salesType, setSalesType] = useState<'GENERAL' | 'GROUP_BUY'>('GENERAL')
+  const [salesType, setSalesType] = useState<'GENERAL' | 'GROUP_BUY' | 'EVENT_ONLY'>('GENERAL')
+  const [isParty100Event, setIsParty100Event] = useState(false)
+  const [party100Stock, setParty100Stock] = useState('50')
   const [detailHtml, setDetailHtml] = useState('')
   const [optionsList, setOptionsList] = useState<
     Array<{ name: string; value: string; extraPrice: number; stock: number }>
@@ -320,7 +325,13 @@ export function MarketProductCreateModal({
       shippingFee: isFreeShipping ? 0 : Number(shippingFee) || 0,
       isFreeShipping,
       freeShippingThreshold: isFreeShipping ? 0 : 50000,
-      salesType: productType === 'B2C_GROUP' ? 'GROUP_BUY' : salesType,
+      salesType: salesType === 'EVENT_ONLY' ? 'EVENT_ONLY' : productType === 'B2C_GROUP' ? 'GROUP_BUY' : salesType,
+      isParty100Event: salesType === 'EVENT_ONLY' ? true : isParty100Event,
+      party100Price: 100,
+      party100Stock:
+        (salesType === 'EVENT_ONLY' || isParty100Event) && Number(party100Stock) > 0
+          ? Number(party100Stock)
+          : undefined,
       supplyPrice: supplyPrice ? Number(supplyPrice) : undefined,
       detailHtml: detailHtml.trim() || undefined,
       options: optionsList.length > 0 ? optionsList : undefined,
@@ -1040,14 +1051,19 @@ export function MarketProductCreateModal({
             <div className="text-xs font-bold text-indigo-300">통합 상품 규격 (일반/공동구매 · 원가 · 옵션 · 상세HTML)</div>
             <div className="grid sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-300">판매 유형</label>
+                <label className="text-xs font-semibold text-slate-300">노출 채널 / 판매 유형</label>
                 <select
                   value={salesType}
-                  onChange={(e) => setSalesType(e.target.value as 'GENERAL' | 'GROUP_BUY')}
+                  onChange={(e) => {
+                    const next = e.target.value as 'GENERAL' | 'GROUP_BUY' | 'EVENT_ONLY'
+                    setSalesType(next)
+                    if (next === 'EVENT_ONLY') setIsParty100Event(true)
+                  }}
                   className="w-full px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white text-sm"
                 >
-                  <option value="GENERAL">일반 마켓 (GENERAL)</option>
-                  <option value="GROUP_BUY">공동구매 (GROUP_BUY)</option>
+                  <option value="GENERAL">일반 마켓 등록 (GENERAL)</option>
+                  <option value="GROUP_BUY">일반 공동구매 등록 (GROUP_BUY)</option>
+                  <option value="EVENT_ONLY">일반 마켓 미노출 (이벤트 전용)</option>
                 </select>
               </div>
               <div className="space-y-1.5">
@@ -1060,6 +1076,32 @@ export function MarketProductCreateModal({
                   className="w-full px-4 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm"
                 />
               </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 pt-1 border-t border-slate-700/70">
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-200 cursor-pointer pt-2">
+                <input
+                  type="checkbox"
+                  checked={salesType === 'EVENT_ONLY' ? true : isParty100Event}
+                  disabled={salesType === 'EVENT_ONLY'}
+                  onChange={(e) => setIsParty100Event(e.target.checked)}
+                  className="rounded border-slate-600 text-[#FF3B6B] focus:ring-[#FF3B6B]"
+                />
+                <span>이벤트 100원 공구 상품으로 함께 등록</span>
+              </label>
+              {(isParty100Event || salesType === 'EVENT_ONLY') && (
+                <div className="flex items-center gap-2 pt-2">
+                  <span className="text-xs text-slate-400">이벤트 배정 수량</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={party100Stock}
+                    onChange={(e) => setParty100Stock(e.target.value)}
+                    placeholder="무제한"
+                    className="w-24 px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs"
+                  />
+                </div>
+              )}
             </div>
 
             <div className="space-y-2">

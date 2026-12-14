@@ -55,6 +55,7 @@ export class MarketService {
 
     const where: any = {
       status: { in: [ProductStatus.ACTIVE, ProductStatus.RESERVED] },
+      salesType: { not: 'EVENT_ONLY' },
     };
 
     if (sellerId) {
@@ -377,7 +378,10 @@ export class MarketService {
           price: dto.price,
           originalPrice: dto.originalPrice,
           supplyPrice: dto.supplyPrice,
-          salesType: dto.salesType || (dto.type === MarketProductType.B2C_GROUP ? 'GROUP_BUY' : 'GENERAL'),
+          salesType: (dto.salesType || (dto.type === MarketProductType.B2C_GROUP ? 'GROUP_BUY' : 'GENERAL')) as any,
+          isParty100Event: Boolean(dto.isParty100Event) || dto.salesType === 'EVENT_ONLY',
+          party100Price: dto.party100Price !== undefined ? Number(dto.party100Price) : 100,
+          party100Stock: dto.party100Stock !== undefined ? Number(dto.party100Stock) : null,
           vendorCode: dto.vendorCode || null,
           vendorProductId: dto.vendorProductId || null,
           targetQuantity: dto.targetQuantity || 1,

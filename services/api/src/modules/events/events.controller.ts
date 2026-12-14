@@ -56,6 +56,50 @@ export class EventsController {
     return this.eventsService.claimCampaignReward(id, userId);
   }
 
+  @Public()
+  @Get('events/:id/party/status')
+  async getPartyStatus(@Param('id') id: string, @Req() req: any) {
+    const userId = req?.user?.id || req?.user?.sub;
+    const status = await this.eventsService.getPartyStatus(id, userId);
+    return { ok: true, ...status };
+  }
+
+  @Post('events/:id/party/start')
+  async startPartyRound(
+    @Param('id') id: string,
+    @Req() req: any,
+    @Body() body: { productId: string },
+  ) {
+    const userId = req?.user?.id || req?.user?.sub;
+    if (!userId) throw new UnauthorizedException('로그인이 필요합니다.');
+    const status = await this.eventsService.startPartyRound(id, userId, body?.productId);
+    return { ok: true, ...status };
+  }
+
+  @Post('events/:id/party/ad-step')
+  async verifyPartyAdStep(@Param('id') id: string, @Req() req: any) {
+    const userId = req?.user?.id || req?.user?.sub;
+    if (!userId) throw new UnauthorizedException('로그인이 필요합니다.');
+    const status = await this.eventsService.verifyPartyAdStep(id, userId);
+    return { ok: true, ...status };
+  }
+
+  @Post('events/:id/party/claim-order')
+  async claimPartyOrder(
+    @Param('id') id: string,
+    @Req() req: any,
+    @Body() body?: { recipientName?: string; recipientPhone?: string; shippingAddress?: string },
+  ) {
+    const userId = req?.user?.id || req?.user?.sub;
+    if (!userId) throw new UnauthorizedException('로그인이 필요합니다.');
+    return this.eventsService.claimPartyOrder(id, userId, body);
+  }
+
+  @Get('admin/events/party-products')
+  async listAdminPartyProducts() {
+    return this.eventsService.getAdminParty100Pool();
+  }
+
   @Get('admin/events')
   async listAdminEvents() {
     const items = await this.eventsService.listAllAdmin();

@@ -801,7 +801,9 @@ export class MerchantsService implements OnModuleInit {
     limit?: number;
   }) {
     const { category, search, sort = 'recent', page = 1, limit = 20 } = params;
-    let list = (await this.getMergedNormalProducts()).filter((p) => p.status === NormalProductStatus.ACTIVE);
+    let list = (await this.getMergedNormalProducts()).filter(
+      (p) => p.status === NormalProductStatus.ACTIVE && (p as any).salesType !== 'EVENT_ONLY',
+    );
 
     if (category && category !== 'ALL' && category !== 'all') {
       const cat = category.toUpperCase();

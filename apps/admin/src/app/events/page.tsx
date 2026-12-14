@@ -3,15 +3,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Calendar,
+  Check,
   Copy,
   Edit2,
   Gift,
   Home,
   Loader2,
+  Package,
   Plus,
   RefreshCcw,
   RotateCcw,
   Trash2,
+  X,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { BannerImageUploader } from '@/components/BannerImageUploader'
@@ -50,10 +53,12 @@ import {
   deleteAdminEvent,
   duplicateAdminEvent,
   getAdminEvents,
+  getAdminPartyProducts,
   resetAdminEventProgress,
   updateAdminEvent,
   type EventCampaignItem,
   type EventEngineType,
+  type Party100ProductItem,
   type RouletteSlotConfig,
 } from '@/lib/api'
 
@@ -108,6 +113,10 @@ export default function AdminEventsPage() {
   const [invitePercentPerUser, setInvitePercentPerUser] = useState('20')
   const [inviteRequiredCount, setInviteRequiredCount] = useState('2')
   const [dealPriceKrw, setDealPriceKrw] = useState('100')
+  const [maxCompletionsPerUser, setMaxCompletionsPerUser] = useState('3')
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([])
+  const [partyPool, setPartyPool] = useState<Party100ProductItem[]>([])
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [linkedProductId, setLinkedProductId] = useState('')
   const [requireAdWatch, setRequireAdWatch] = useState(false)
   const [entryConditions, setEntryConditions] = useState<string[]>(['ATTENDANCE', 'AD_WATCH'])
@@ -172,8 +181,11 @@ export default function AdminEventsPage() {
     setInvitePercentPerUser('20')
     setInviteRequiredCount('2')
     setDealPriceKrw('100')
+    setMaxCompletionsPerUser('3')
+    setSelectedProductIds([])
     setLinkedProductId('')
     setRequireAdWatch(false)
+    void getAdminPartyProducts().then((res) => setPartyPool(res.items || [])).catch(() => {})
     setEntryConditions(['ATTENDANCE', 'AD_WATCH'])
     setPrizeName('교촌치킨 허니콤보 + 콜라 1.25L')
     setWinnerCount('3')
@@ -219,10 +231,13 @@ export default function AdminEventsPage() {
     setEnableInviteMission(cfg.enableInviteMission !== false)
     setRequiredInvites(String(cfg.requiredInvites ?? 1))
     setInvitePercentPerUser(String(cfg.invitePercentPerUser ?? 20))
-    setInviteRequiredCount(String(cfg.inviteRequiredCount ?? 2))
-    setDealPriceKrw(String(cfg.dealPriceKrw ?? 100))
+    setInviteRequiredCount(String(cfg.requiredInvites ?? cfg.inviteRequiredCount ?? 2))
+    setDealPriceKrw(String(cfg.specialPrice ?? cfg.dealPriceKrw ?? 100))
+    setMaxCompletionsPerUser(String(cfg.maxCompletionsPerUser ?? 3))
+    setSelectedProductIds(Array.isArray(cfg.selectedProductIds) ? cfg.selectedProductIds : [])
     setLinkedProductId(String(cfg.linkedProductId ?? ''))
-    setRequireAdWatch(Boolean(cfg.requireAdWatch))
+    setRequireAdWatch(Boolean(cfg.requireAdView ?? cfg.requireAdWatch))
+    void getAdminPartyProducts().then((res) => setPartyPool(res.items || [])).catch(() => {})
     setEntryConditions(Array.isArray(cfg.entryConditions) ? cfg.entryConditions : ['ATTENDANCE', 'AD_WATCH'])
     setPrizeName(String(cfg.prizeName ?? '교촌치킨 허니콤보 + 콜라 1.25L'))
     setWinnerCount(String(cfg.winnerCount ?? 3))
@@ -316,11 +331,17 @@ export default function AdminEventsPage() {
       }
     }
     if (engineType === 'PARTY_GROUP_BUY') {
+      const reqInv = Math.max(1, Math.min(5, Number(inviteRequiredCount || 2)))
+      const spPrice = Math.max(0, Number(dealPriceKrw ?? 100))
+      const maxComp = Math.max(0, Number(maxCompletionsPerUser ?? 3))
       return {
-        ...rewardPayload,
-        inviteRequiredCount: Math.max(1, Math.min(5, Number(inviteRequiredCount || 2))),
-        dealPriceKrw: Number(dealPriceKrw || 100),
-        linkedProductId: linkedProductId.trim(),
+        requiredInvites: reqInv,
+        specialPrice: spPrice,
+        maxCompletionsPerUser: maxComp,
+        requireAdView: requireAdWatch,
+        selectedProductIds,
+        inviteRequiredCount: reqInv,
+        dealPriceKrw: spPrice,
         requireAdWatch,
         targetTab: 'B2C_GROUP',
       }
@@ -758,8 +779,9 @@ export default function AdminEventsPage() {
               </div>
             </div>
 
-            {/* 블록 1: 최종 보상 설정 */}
-            <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3">
+            {/* 블록 1: 최종 보상 설정 (3인 파티 공구형에서는 숨김) */}
+            {engineType !== 'PARTY_GROUP_BUY' && (
+              <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-900">블록 1. 최종 보상 설정</span>
                 <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
@@ -813,7 +835,8 @@ export default function AdminEventsPage() {
                   </div>
                 </div>
               )}
-            </div>
+              </div>
+            )}
 
             {/* Engine-specific Config */}
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-3">
@@ -951,23 +974,134 @@ export default function AdminEventsPage() {
 
               {engineType === 'PARTY_GROUP_BUY' && (
                 <div className="space-y-3">
-                  <div className="grid grid-cols-3 gap-3">
-                    <div className="space-y-1">
-                      <Label className="text-xs">필요 초대 인원 (1~5명)</Label>
-                      <Input type="number" min={1} max={5} value={inviteRequiredCount} onChange={(e) => setInviteRequiredCount(e.target.value)} className="h-8 bg-white text-xs" />
+                  <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-3">
+                    <div className="text-xs font-bold text-slate-900">100원 파티 공구 규칙 및 상품 설정</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                      <div className="space-y-1">
+                        <Label className="text-xs">필요 초대 인원 (1~5명)</Label>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={5}
+                          value={inviteRequiredCount}
+                          onChange={(e) => setInviteRequiredCount(e.target.value)}
+                          className="h-8 bg-white text-xs"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">특가 판매가 (원)</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          value={dealPriceKrw}
+                          onChange={(e) => setDealPriceKrw(e.target.value)}
+                          className="h-8 bg-white text-xs"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">1인당 최대 성공 횟수 (0=무제한)</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          value={maxCompletionsPerUser}
+                          onChange={(e) => setMaxCompletionsPerUser(e.target.value)}
+                          className="h-8 bg-white text-xs"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 h-8">
+                        <span className="text-[11px] font-medium text-slate-700">추가 광고 시청 필수</span>
+                        <Switch checked={requireAdWatch} onCheckedChange={setRequireAdWatch} />
+                      </div>
                     </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs">특가 판매가 (원)</Label>
-                      <Input type="number" value={dealPriceKrw} onChange={(e) => setDealPriceKrw(e.target.value)} className="h-8 bg-white text-xs" />
+
+                    <div className="pt-2 border-t border-slate-100 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-semibold text-slate-800">100원 공구 대상 상품</div>
+                          <div className="text-[11px] text-slate-500">
+                            도매 소싱/상품 등록에서 &apos;이벤트 100원 공구&apos;로 체크된 상품은 자동 연동되며, 여기서 추가 지정할 수 있습니다.
+                          </div>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            void getAdminPartyProducts().then((res) => setPartyPool(res.items || [])).catch(() => {})
+                            setPickerOpen(true)
+                          }}
+                          className="h-8 text-xs border-[#FF3B6B] text-[#FF3B6B] hover:bg-[#FF3B6B]/5"
+                        >
+                          <Plus className="w-3.5 h-3.5 mr-1" />
+                          100원 공구 상품 선택 피커 ({selectedProductIds.length}개 선택)
+                        </Button>
+                      </div>
+
+                      {selectedProductIds.length > 0 && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {selectedProductIds.map((pid) => {
+                            const prod = partyPool.find((p) => p.id === pid)
+                            return (
+                              <div
+                                key={pid}
+                                className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2"
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  {prod?.thumbnailUrl ? (
+                                    <img
+                                      src={prod.thumbnailUrl}
+                                      alt={prod.title}
+                                      className="w-9 h-9 rounded object-cover border border-slate-200 shrink-0"
+                                    />
+                                  ) : (
+                                    <div className="w-9 h-9 rounded bg-slate-200 flex items-center justify-center shrink-0">
+                                      <Package className="w-4 h-4 text-slate-500" />
+                                    </div>
+                                  )}
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-semibold text-slate-800 truncate">
+                                      {prod?.title || pid}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
+                                      {prod ? (
+                                        <>
+                                          <span className="line-through">{prod.originalPrice.toLocaleString()}원</span>
+                                          <span className="font-bold text-[#FF3B6B]">{Number(dealPriceKrw || 100)}원</span>
+                                          {prod.vendorCode && (
+                                            <Badge variant="outline" className="text-[10px] px-1 py-0">
+                                              {prod.vendorCode}
+                                            </Badge>
+                                          )}
+                                        </>
+                                      ) : (
+                                        <span>ID: {pid}</span>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedProductIds((prev) => prev.filter((id) => id !== pid))}
+                                  className="p-1 text-slate-400 hover:text-rose-600"
+                                  title="제거"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
+
+                      {partyPool.filter((p) => p.isParty100Event && !selectedProductIds.includes(p.id)).length > 0 && (
+                        <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-3 py-2 text-[11px] text-slate-600">
+                          소싱/등록에서 자동 연동된 100원 공구 상품:{' '}
+                          <span className="font-semibold text-slate-800">
+                            {partyPool.filter((p) => p.isParty100Event && !selectedProductIds.includes(p.id)).length}개
+                          </span>
+                        </div>
+                      )}
                     </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs">연결 상품 ID (선택)</Label>
-                      <Input value={linkedProductId} onChange={(e) => setLinkedProductId(e.target.value)} className="h-8 bg-white text-xs" />
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2">
-                    <span className="text-xs font-medium text-slate-700">추가 광고 시청 조건 필수</span>
-                    <Switch checked={requireAdWatch} onCheckedChange={setRequireAdWatch} />
                   </div>
                 </div>
               )}
@@ -1051,6 +1185,87 @@ export default function AdminEventsPage() {
             <Button size="sm" onClick={() => void handleSave()} disabled={saving} className="h-9 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
               {saving && <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />}
               저장하기
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
+        <DialogContent className="max-w-2xl max-h-[82vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-slate-900">100원 공구 대상 상품 선택</DialogTitle>
+          </DialogHeader>
+          <div className="flex-1 overflow-y-auto space-y-2 py-2">
+            {partyPool.length === 0 ? (
+              <div className="text-center py-10 text-xs text-slate-500">
+                선택 가능한 활성 상품이 없습니다. 도매 소싱 또는 상품 등록에서 상품을 먼저 등록해주세요.
+              </div>
+            ) : (
+              partyPool.map((prod) => {
+                const selected = selectedProductIds.includes(prod.id)
+                return (
+                  <button
+                    key={prod.id}
+                    type="button"
+                    onClick={() =>
+                      setSelectedProductIds((prev) =>
+                        prev.includes(prod.id) ? prev.filter((id) => id !== prod.id) : [...prev, prod.id],
+                      )
+                    }
+                    className={`w-full flex items-center justify-between gap-3 rounded-xl border p-2.5 text-left transition-colors ${
+                      selected
+                        ? 'border-[#FF3B6B] bg-[#FF3B6B]/5'
+                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      {prod.thumbnailUrl ? (
+                        <img
+                          src={prod.thumbnailUrl}
+                          alt={prod.title}
+                          className="w-11 h-11 rounded-lg object-cover border border-slate-200 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-11 h-11 rounded-lg bg-slate-100 flex items-center justify-center shrink-0">
+                          <Package className="w-5 h-5 text-slate-400" />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-bold text-slate-900 truncate">{prod.title}</span>
+                          {prod.isParty100Event && (
+                            <Badge className="bg-[#FF3B6B]/10 text-[#FF3B6B] border-[#FF3B6B]/20 text-[10px] px-1.5 py-0">
+                              100원 공구 등록됨
+                            </Badge>
+                          )}
+                          {prod.vendorCode && (
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                              {prod.vendorCode}
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          정상가 <span className="line-through">{prod.originalPrice.toLocaleString()}원</span> →{' '}
+                          <span className="font-bold text-[#FF3B6B]">{Number(dealPriceKrw || 100)}원</span>
+                          {typeof prod.party100Stock === 'number' && ` · 이벤트 수량 ${prod.party100Stock}개`}
+                        </div>
+                      </div>
+                    </div>
+                    <div
+                      className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 ${
+                        selected ? 'bg-[#FF3B6B] border-[#FF3B6B] text-white' : 'border-slate-300 bg-white'
+                      }`}
+                    >
+                      {selected && <Check className="w-3.5 h-3.5" />}
+                    </div>
+                  </button>
+                )
+              })
+            )}
+          </div>
+          <DialogFooter className="border-t border-slate-100 pt-3">
+            <Button size="sm" onClick={() => setPickerOpen(false)} className="h-9 bg-slate-900 text-white text-xs">
+              선택 완료 ({selectedProductIds.length}개)
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -1,7 +1,7 @@
 {
   "metadata": {
-    "generatedAt": "2026-12-09T03:37:56.106592Z",
-    "endpointCount": 126,
+    "generatedAt": "2026-12-14T04:50:13.948830Z",
+    "endpointCount": 131,
     "authentication": {
       "default": "bearer",
       "publicEndpoints": [
@@ -35,6 +35,7 @@
         "/events/active",
         "/events/ended",
         "/events/{id}/progress",
+        "/events/{id}/party/status",
         "/store/giftishow/products"
       ]
     }
@@ -3850,6 +3851,86 @@
       "responses": {
         "201": {
           "description": "Final reward claimed"
+        }
+      }
+    },
+    {
+      "path": "/events/{id}/party/status",
+      "method": "GET",
+      "summary": "100원 3인 파티 공구 카탈로그 및 진행 라운드 조회",
+      "tags": [
+        "events"
+      ],
+      "public": true,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Party 100 group-buy catalog and active round"
+        }
+      }
+    },
+    {
+      "path": "/events/{id}/party/start",
+      "method": "POST",
+      "summary": "100원 3인 파티 공구 상품 선택 및 새 라운드 시작",
+      "tags": [
+        "events"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "201": {
+          "description": "Party round started"
+        }
+      }
+    },
+    {
+      "path": "/events/{id}/party/ad-step",
+      "method": "POST",
+      "summary": "100원 3인 파티 공구 추가 광고 시청 조건 완료",
+      "tags": [
+        "events"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "201": {
+          "description": "Party ad step verified"
+        }
+      }
+    },
+    {
+      "path": "/events/{id}/party/claim-order",
+      "method": "POST",
+      "summary": "100원 3인 파티 공구 초대 달성 후 100원 주문 확정",
+      "tags": [
+        "events"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "201": {
+          "description": "Party 100 order created"
+        }
+      }
+    },
+    {
+      "path": "/admin/events/party-products",
+      "method": "GET",
+      "summary": "어드민 100원 파티 공구 연결 가능 상품 풀 조회",
+      "tags": [
+        "admin"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Pool of products for 100-won party event"
         }
       }
     },

@@ -3584,7 +3584,7 @@ export async function deleteAdminAd(id: string): Promise<boolean> {
 // ===== B2B 도매처(도매매 / 온채널) 위탁판매 연동 API =====
 export type WholesaleVendorCode = 'DOMAEMAE' | 'ONCHANNEL';
 export type WholesaleMode = 'MOCK' | 'LIVE';
-export type WholesaleSalesType = 'GENERAL' | 'GROUP_BUY';
+export type WholesaleSalesType = 'GENERAL' | 'GROUP_BUY' | 'EVENT_ONLY';
 
 export interface WholesaleConfigItem {
   id: string;
@@ -3712,6 +3712,9 @@ export async function importWholesaleProducts(payload: {
   marginRate?: number;
   fixedPrice?: number;
   salesType?: WholesaleSalesType;
+  isParty100Event?: boolean;
+  party100Price?: number;
+  party100Stock?: number;
   category?: string;
   isAutoSync?: boolean;
   items: Array<{
@@ -4318,6 +4321,83 @@ export async function adStepEventCampaign(id: string) {
 
 export async function claimEventCampaign(id: string) {
   const res = await api.post(`/events/${id}/claim`);
+  return res.data;
+}
+
+export interface Party100ProductItem {
+  id: string;
+  sourceModel: 'MARKET' | 'NORMAL';
+  title: string;
+  originalPrice: number;
+  party100Price: number;
+  party100Stock: number | null;
+  thumbnailUrl: string | null;
+  vendorCode: string | null;
+  salesType: string;
+  isParty100Event: boolean;
+}
+
+export interface EventPartyRound {
+  id: string;
+  campaignId: string;
+  productId: string;
+  sourceModel: string;
+  roundNumber: number;
+  requiredInvites: number;
+  specialPrice: number;
+  invitedUserIds: string[];
+  invitedCount: number;
+  adVerified: boolean;
+  status: 'IN_PROGRESS' | 'READY_TO_CLAIM' | 'CLAIMED';
+  orderId: string | null;
+  product: Party100ProductItem | null;
+}
+
+export interface EventPartyStatus {
+  campaignId: string;
+  requiredInvites: number;
+  specialPrice: number;
+  maxCompletionsPerUser: number;
+  requireAdView: boolean;
+  completedRounds: number;
+  canStartNewRound: boolean;
+  catalog: Party100ProductItem[];
+  activeRound: EventPartyRound | null;
+  claimedRounds: Array<{
+    id: string;
+    productId: string;
+    roundNumber: number;
+    specialPrice: number;
+    orderId: string | null;
+    createdAt: string;
+  }>;
+}
+
+export async function getAdminPartyProducts(): Promise<{ ok: boolean; items: Party100ProductItem[] }> {
+  const res = await api.get('/admin/events/party-products');
+  return res.data;
+}
+
+export async function getEventPartyStatus(id: string): Promise<{ ok: boolean } & EventPartyStatus> {
+  const res = await api.get(`/events/${id}/party/status`);
+  return res.data;
+}
+
+export async function startEventPartyRound(id: string, productId: string): Promise<{ ok: boolean } & EventPartyStatus> {
+  const res = await api.post(`/events/${id}/party/start`, { productId });
+  return res.data;
+}
+
+export async function verifyEventPartyAd(id: string): Promise<{ ok: boolean } & EventPartyStatus> {
+  const res = await api.post(`/events/${id}/party/ad-step`);
+  return res.data;
+}
+
+export async function claimEventPartyOrder(
+  id: string,
+  body?: { recipientName?: string; recipientPhone?: string; shippingAddress?: string },
+): Promise<{ ok: boolean; orderId: string; orderNumber: string; status: EventPartyStatus }> {
+  const res = await api.post(`/events/${id}/party/claim-order`, body || {});
   return res.data;
 }
 

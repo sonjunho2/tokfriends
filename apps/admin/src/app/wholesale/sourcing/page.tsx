@@ -63,6 +63,8 @@ export default function WholesaleSourcingPage() {
   // 일괄 등록 옵션
   const [marginRate, setMarginRate] = useState<number>(25)
   const [salesType, setSalesType] = useState<WholesaleSalesType>('GENERAL')
+  const [isParty100Event, setIsParty100Event] = useState<boolean>(false)
+  const [party100Stock, setParty100Stock] = useState<string>('50')
   const [importCategory, setImportCategory] = useState<string>('AUTO')
   const [isImporting, setIsImporting] = useState(false)
 
@@ -141,6 +143,12 @@ export default function WholesaleSourcingPage() {
         vendorCode,
         marginRate,
         salesType,
+        isParty100Event: salesType === 'EVENT_ONLY' ? true : isParty100Event,
+        party100Price: 100,
+        party100Stock:
+          (salesType === 'EVENT_ONLY' || isParty100Event) && Number(party100Stock) > 0
+            ? Number(party100Stock)
+            : undefined,
         category: importCategory,
         isAutoSync: true,
         items: targets.map((t) => ({
@@ -317,12 +325,42 @@ export default function WholesaleSourcingPage() {
 
           <select
             value={salesType}
-            onChange={(e) => setSalesType(e.target.value as WholesaleSalesType)}
+            onChange={(e) => {
+              const next = e.target.value as WholesaleSalesType
+              setSalesType(next)
+              if (next === 'EVENT_ONLY') setIsParty100Event(true)
+            }}
             className="h-8 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-700"
           >
             <option value="GENERAL">일반 마켓 등록</option>
-            <option value="GROUP_BUY">공동구매 등록</option>
+            <option value="GROUP_BUY">일반 공동구매 등록</option>
+            <option value="EVENT_ONLY">일반 마켓 미노출(이벤트 전용)</option>
           </select>
+
+          <label className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 h-8 text-xs font-medium text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={salesType === 'EVENT_ONLY' ? true : isParty100Event}
+              disabled={salesType === 'EVENT_ONLY'}
+              onChange={(e) => setIsParty100Event(e.target.checked)}
+              className="rounded border-slate-300 text-[#FF3B6B] focus:ring-[#FF3B6B]"
+            />
+            <span>이벤트 100원 공구 상품으로 함께 등록</span>
+          </label>
+
+          {(isParty100Event || salesType === 'EVENT_ONLY') && (
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-semibold text-slate-600">이벤트 배정 수량</span>
+              <Input
+                type="number"
+                min={1}
+                placeholder="무제한"
+                value={party100Stock}
+                onChange={(e) => setParty100Stock(e.target.value)}
+                className="w-20 h-8 text-xs text-right font-mono bg-slate-50 border-slate-200"
+              />
+            </div>
+          )}
 
           <select
             value={importCategory}
