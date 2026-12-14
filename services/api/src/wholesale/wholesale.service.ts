@@ -543,10 +543,17 @@ export class WholesaleService implements OnModuleInit {
         ? [{ name: '옵션', value: '기본 옵션', extraPrice: 0, stock: Number(item.stock ?? 100), vendorOptionId: item.vendorOptionId }]
         : [];
 
+      const normalizedImageUrl =
+        item.imageUrl && String(item.imageUrl).trim().startsWith('http://')
+          ? `https://${String(item.imageUrl).trim().slice(7)}`
+          : item.imageUrl
+          ? String(item.imageUrl).trim()
+          : '';
+
       const detailHtml =
         item.detailHtml ||
-        (item.imageUrl
-          ? `<div class="wholesale-detail"><img src="${item.imageUrl}" alt="${item.name}" /><p>${item.description || item.name}</p></div>`
+        (normalizedImageUrl
+          ? `<div class="wholesale-detail"><img src="${normalizedImageUrl}" alt="${item.name}" /><p>${item.description || item.name}</p></div>`
           : `<p>${item.description || item.name}</p>`);
 
       const created = await this.prisma.normalProduct.create({
@@ -560,8 +567,8 @@ export class WholesaleService implements OnModuleInit {
           priceKrw,
           salePriceKrw: calcSalePrice,
           stock: Math.max(1, Number(item.stock ?? 100)),
-          thumbnailUrl: item.imageUrl || null,
-          images: item.imageUrl ? [item.imageUrl] : [],
+          thumbnailUrl: normalizedImageUrl || null,
+          images: normalizedImageUrl ? [normalizedImageUrl] : [],
           detailHtml,
           options: normalizedOptions as any,
           category: dto.category && dto.category !== 'AUTO' ? dto.category : item.category || 'GENERAL',

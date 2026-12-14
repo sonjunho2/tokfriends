@@ -4332,6 +4332,11 @@ export interface Party100ProductItem {
   party100Price: number;
   party100Stock: number | null;
   thumbnailUrl: string | null;
+  images?: string[];
+  description?: string;
+  detailHtml?: string | null;
+  shippingFee?: number;
+  category?: string;
   vendorCode: string | null;
   salesType: string;
   isParty100Event: boolean;
@@ -4375,6 +4380,14 @@ export interface EventPartyStatus {
 
 export async function getAdminPartyProducts(): Promise<{ ok: boolean; items: Party100ProductItem[] }> {
   const res = await api.get('/admin/events/party-products');
+  return res.data;
+}
+
+export async function updateAdminPartyProductThumbnail(
+  id: string,
+  thumbnailUrl: string,
+): Promise<{ ok: boolean; id: string; thumbnailUrl: string }> {
+  const res = await api.patch(`/admin/events/party-products/${id}/thumbnail`, { thumbnailUrl });
   return res.data;
 }
 

@@ -1711,6 +1711,14 @@ endpoints = [
         "responses": {"200": {"description": "Pool of products for 100-won party event"}},
     },
     {
+        "path": "/admin/events/party-products/{id}/thumbnail",
+        "method": "patch",
+        "summary": "어드민 100원 파티 공구 상품 썸네일 교체",
+        "tags": ["admin"],
+        "public": False,
+        "responses": {"200": {"description": "Updated product thumbnail"}},
+    },
+    {
         "path": "/admin/events",
         "method": "get",
         "summary": "어드민 전체 이벤트 캠페인 목록 조회",

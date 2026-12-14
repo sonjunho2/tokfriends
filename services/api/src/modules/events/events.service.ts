@@ -890,6 +890,70 @@ export class EventsService implements OnModuleInit {
   // =========================================================================
   // 100원 3인 파티 공구 다중 상품 · 다회차 엔진 (PARTY_GROUP_BUY)
   // =========================================================================
+  private sanitizeImageUrl(url?: string | null): string | null {
+    const trimmed = String(url || '').trim();
+    if (!trimmed) return null;
+    if (trimmed.startsWith('http://')) {
+      return `https://${trimmed.slice(7)}`;
+    }
+    return trimmed;
+  }
+
+  private sanitizeDetailHtml(html?: string | null): string | null {
+    if (!html) return null;
+    return String(html).replace(/src=(["'])http:\/\//gi, 'src=$1https://');
+  }
+
+  private mapNormalPartyItem(n: any) {
+    const rawImages = Array.isArray(n.images) ? n.images : [];
+    const images = rawImages
+      .map((u: any) => this.sanitizeImageUrl(typeof u === 'string' ? u : null))
+      .filter(Boolean) as string[];
+    const thumb = this.sanitizeImageUrl(n.thumbnailUrl) || images[0] || null;
+    return {
+      id: n.id,
+      sourceModel: 'NORMAL' as const,
+      title: n.name,
+      originalPrice: Number(n.priceKrw || 0),
+      party100Price: Number(n.party100Price || 100),
+      party100Stock: n.party100Stock ?? null,
+      thumbnailUrl: thumb,
+      images: images.length > 0 ? images : thumb ? [thumb] : [],
+      description: n.description || '',
+      detailHtml: this.sanitizeDetailHtml(n.detailHtml),
+      shippingFee: Number(n.shippingFee || 0),
+      category: n.category || '생활/특가',
+      vendorCode: n.vendorCode || null,
+      salesType: String(n.salesType || 'GENERAL'),
+      isParty100Event: Boolean(n.isParty100Event),
+    };
+  }
+
+  private mapMarketPartyItem(m: any) {
+    const rawImages = Array.isArray(m.images) ? m.images : [];
+    const images = rawImages
+      .map((u: any) => this.sanitizeImageUrl(typeof u === 'string' ? u : null))
+      .filter(Boolean) as string[];
+    const thumb = this.sanitizeImageUrl(m.thumbnailUrl) || images[0] || null;
+    return {
+      id: m.id,
+      sourceModel: 'MARKET' as const,
+      title: m.title,
+      originalPrice: Number(m.originalPrice || m.price || 0),
+      party100Price: Number(m.party100Price || 100),
+      party100Stock: m.party100Stock ?? null,
+      thumbnailUrl: thumb,
+      images: images.length > 0 ? images : thumb ? [thumb] : [],
+      description: m.description || '',
+      detailHtml: this.sanitizeDetailHtml(m.detailHtml),
+      shippingFee: 0,
+      category: m.category || '공동구매',
+      vendorCode: m.vendorCode || null,
+      salesType: String(m.salesType || 'GENERAL'),
+      isParty100Event: Boolean(m.isParty100Event),
+    };
+  }
+
   async getParty100Catalog(selectedProductIds: string[] = []) {
     const idFilter = Array.isArray(selectedProductIds)
       ? selectedProductIds.map((v) => String(v || '').trim()).filter(Boolean)
@@ -920,34 +984,11 @@ export class EventsService implements OnModuleInit {
 
     const map = new Map<string, any>();
     for (const n of normalRows) {
-      map.set(n.id, {
-        id: n.id,
-        sourceModel: 'NORMAL',
-        title: n.name,
-        originalPrice: Number(n.priceKrw || 0),
-        party100Price: Number(n.party100Price || 100),
-        party100Stock: n.party100Stock ?? null,
-        thumbnailUrl: n.thumbnailUrl || (Array.isArray(n.images) && n.images[0]) || null,
-        vendorCode: n.vendorCode || null,
-        salesType: String(n.salesType || 'GENERAL'),
-        isParty100Event: Boolean(n.isParty100Event),
-      });
+      map.set(n.id, this.mapNormalPartyItem(n));
     }
     for (const m of marketRows) {
       if (map.has(m.id)) continue;
-      const imgs = Array.isArray(m.images) ? m.images : [];
-      map.set(m.id, {
-        id: m.id,
-        sourceModel: 'MARKET',
-        title: m.title,
-        originalPrice: Number(m.originalPrice || m.price || 0),
-        party100Price: Number(m.party100Price || 100),
-        party100Stock: m.party100Stock ?? null,
-        thumbnailUrl: m.thumbnailUrl || (typeof imgs[0] === 'string' ? imgs[0] : null),
-        vendorCode: m.vendorCode || null,
-        salesType: String(m.salesType || 'GENERAL'),
-        isParty100Event: Boolean(m.isParty100Event),
-      });
+      map.set(m.id, this.mapMarketPartyItem(m));
     }
     return Array.from(map.values());
   }
@@ -968,38 +1009,53 @@ export class EventsService implements OnModuleInit {
 
     const map = new Map<string, any>();
     for (const n of normalRows) {
-      map.set(n.id, {
-        id: n.id,
-        sourceModel: 'NORMAL',
-        title: n.name,
-        originalPrice: Number(n.priceKrw || 0),
-        party100Price: Number(n.party100Price || 100),
-        party100Stock: n.party100Stock ?? null,
-        thumbnailUrl: n.thumbnailUrl || (Array.isArray(n.images) && n.images[0]) || null,
-        vendorCode: n.vendorCode || null,
-        salesType: String(n.salesType || 'GENERAL'),
-        isParty100Event: Boolean(n.isParty100Event),
-      });
+      map.set(n.id, this.mapNormalPartyItem(n));
     }
     for (const m of marketRows) {
       if (map.has(m.id)) continue;
-      const imgs = Array.isArray(m.images) ? m.images : [];
-      map.set(m.id, {
-        id: m.id,
-        sourceModel: 'MARKET',
-        title: m.title,
-        originalPrice: Number(m.originalPrice || m.price || 0),
-        party100Price: Number(m.party100Price || 100),
-        party100Stock: m.party100Stock ?? null,
-        thumbnailUrl: m.thumbnailUrl || (typeof imgs[0] === 'string' ? imgs[0] : null),
-        vendorCode: m.vendorCode || null,
-        salesType: String(m.salesType || 'GENERAL'),
-        isParty100Event: Boolean(m.isParty100Event),
-      });
+      map.set(m.id, this.mapMarketPartyItem(m));
     }
     const items = Array.from(map.values());
     items.sort((a, b) => Number(b.isParty100Event) - Number(a.isParty100Event));
     return { ok: true, items };
+  }
+
+  async updateAdminPartyProductThumbnail(
+    productId: string,
+    thumbnailUrl: string,
+  ) {
+    const cleanUrl = this.sanitizeImageUrl(thumbnailUrl);
+    if (!cleanUrl) {
+      throw new BadRequestException('유효한 이미지 URL을 입력해주세요.');
+    }
+
+    const [normal, market] = await Promise.all([
+      this.prisma.normalProduct.findUnique({ where: { id: productId } }),
+      this.prisma.marketProduct.findUnique({ where: { id: productId } }),
+    ]);
+
+    if (!normal && !market) {
+      throw new NotFoundException('상품을 찾을 수 없습니다.');
+    }
+
+    if (normal) {
+      const existingImages = Array.isArray(normal.images) ? normal.images : [];
+      const nextImages = [cleanUrl, ...existingImages.filter((u) => u && u !== cleanUrl)];
+      await this.prisma.normalProduct.update({
+        where: { id: productId },
+        data: { thumbnailUrl: cleanUrl, images: nextImages },
+      });
+    }
+    if (market) {
+      const existingImages = Array.isArray(market.images) ? market.images : [];
+      const nextImages = [cleanUrl, ...existingImages.filter((u) => typeof u === 'string' && u && u !== cleanUrl)];
+      await this.prisma.marketProduct.update({
+        where: { id: productId },
+        data: { thumbnailUrl: cleanUrl, images: nextImages },
+      });
+    }
+
+    return { ok: true, id: productId, thumbnailUrl: cleanUrl };
   }
 
   async getPartyStatus(campaignId: string, userId?: string) {

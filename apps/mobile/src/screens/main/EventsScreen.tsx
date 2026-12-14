@@ -37,7 +37,52 @@ import {
   type EventCampaignItem,
   type EventPartyStatus,
   type EventProgressItem,
+  type Party100ProductItem,
 } from '../../services/adsService';
+
+function SafeProductImage({
+  uri,
+  style,
+  fallbackStyle,
+  iconSize = 22,
+}: {
+  uri?: string | null;
+  style: any;
+  fallbackStyle: any;
+  iconSize?: number;
+}) {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => {
+    setBroken(false);
+  }, [uri]);
+
+  if (!uri || broken) {
+    return (
+      <View style={fallbackStyle}>
+        <Ionicons name="cube-outline" size={iconSize} color="#94A3B8" />
+      </View>
+    );
+  }
+  return <Image source={{ uri }} style={style} resizeMode="cover" onError={() => setBroken(true)} />;
+}
+
+function extractDetailParts(html?: string | null): { images: string[]; text: string } {
+  if (!html) return { images: [], text: '' };
+  const imgs: string[] = [];
+  const imgRegex = /<img[^>]+src=["']([^"']+)["'][^>]*>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = imgRegex.exec(html)) !== null) {
+    if (m[1]) imgs.push(m[1].startsWith('http://') ? `https://${m[1].slice(7)}` : m[1]);
+  }
+  const text = html
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .trim();
+  return { images: imgs, text };
+}
 
 function formatDDay(endAt: string): string {
   const diff = new Date(endAt).getTime() - Date.now();
@@ -134,6 +179,15 @@ export default function EventsScreen({ navigation }: any) {
 
   // Pure roulette modal
   const [spinModalEvent, setSpinModalEvent] = useState<EventCampaignItem | null>(null);
+  const [partyDetailModal, setPartyDetailModal] = useState<{
+    campaignId: string;
+    product: Party100ProductItem;
+    requiredInvites: number;
+    specialPrice: number;
+    canStart: boolean;
+    hasActiveRound: boolean;
+  } | null>(null);
+  const [detailImageIdx, setDetailImageIdx] = useState(0);
 
   // Raffle / reward status
   const [rewardStatus, setRewardStatus] = useState<any>(null);
@@ -553,17 +607,12 @@ export default function EventsScreen({ navigation }: any) {
                           {activeRound && (
                             <View style={styles.partyActiveCard}>
                               <View style={styles.partyActiveTop}>
-                                {activeRound.product?.thumbnailUrl ? (
-                                  <Image
-                                    source={{ uri: activeRound.product.thumbnailUrl }}
-                                    style={styles.partyThumb}
-                                    resizeMode="cover"
-                                  />
-                                ) : (
-                                  <View style={styles.partyThumbFallback}>
-                                    <Ionicons name="cube-outline" size={20} color="#64748B" />
-                                  </View>
-                                )}
+                                <SafeProductImage
+                                  uri={activeRound.product?.thumbnailUrl}
+                                  style={styles.partyThumb}
+                                  fallbackStyle={styles.partyThumbFallback}
+                                  iconSize={20}
+                                />
                                 <View style={{ flex: 1 }}>
                                   <Text style={styles.partyRoundLabel}>진행 중 라운드 #{activeRound.roundNumber}</Text>
                                   <Text style={styles.partyProdTitle} numberOfLines={1}>
@@ -654,20 +703,35 @@ export default function EventsScreen({ navigation }: any) {
                             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.partyCatalogScroll}>
                               {catalog.map((prod) => (
                                 <View key={prod.id} style={styles.partyCatalogCard}>
-                                  {prod.thumbnailUrl ? (
-                                    <Image source={{ uri: prod.thumbnailUrl }} style={styles.partyCatalogThumb} resizeMode="cover" />
-                                  ) : (
-                                    <View style={styles.partyCatalogThumbFallback}>
-                                      <Ionicons name="cube-outline" size={24} color="#94A3B8" />
+                                  <TouchableOpacity
+                                    activeOpacity={0.85}
+                                    onPress={() => {
+                                      setDetailImageIdx(0);
+                                      setPartyDetailModal({
+                                        campaignId: ev.id,
+                                        product: prod,
+                                        requiredInvites,
+                                        specialPrice,
+                                        canStart,
+                                        hasActiveRound: Boolean(activeRound),
+                                      });
+                                    }}
+                                  >
+                                    <SafeProductImage
+                                      uri={prod.thumbnailUrl}
+                                      style={styles.partyCatalogThumb}
+                                      fallbackStyle={styles.partyCatalogThumbFallback}
+                                      iconSize={24}
+                                    />
+                                    <Text style={styles.partyCatalogTitle} numberOfLines={2}>{prod.title}</Text>
+                                    <View style={styles.partyPriceRow}>
+                                      <Text style={styles.partyStrikePrice}>{prod.originalPrice.toLocaleString()}원</Text>
+                                      <View style={styles.party100Badge}>
+                                        <Text style={styles.party100BadgeText}>{specialPrice.toLocaleString()}원</Text>
+                                      </View>
                                     </View>
-                                  )}
-                                  <Text style={styles.partyCatalogTitle} numberOfLines={2}>{prod.title}</Text>
-                                  <View style={styles.partyPriceRow}>
-                                    <Text style={styles.partyStrikePrice}>{prod.originalPrice.toLocaleString()}원</Text>
-                                    <View style={styles.party100Badge}>
-                                      <Text style={styles.party100BadgeText}>{specialPrice.toLocaleString()}원</Text>
-                                    </View>
-                                  </View>
+                                    <Text style={styles.partyDetailHint}>상세 보기 &gt;</Text>
+                                  </TouchableOpacity>
                                   <TouchableOpacity
                                     style={[styles.partyStartBtn, (!canStart || isBusy) && styles.claimFinalBtnDisabled]}
                                     disabled={!canStart || isBusy}
@@ -732,6 +796,163 @@ export default function EventsScreen({ navigation }: any) {
         onSpin={handleRunPureSpin}
         onChargeAdSpin={handleChargeAdSpin}
       />
+
+      {/* 100원 공구 전용 상품 상세 모달 */}
+      <Modal
+        visible={Boolean(partyDetailModal)}
+        animationType="slide"
+        onRequestClose={() => setPartyDetailModal(null)}
+      >
+        <SafeAreaView style={styles.detailModalSafe}>
+          {partyDetailModal && (() => {
+            const p = partyDetailModal.product;
+            const allImages =
+              p.images && p.images.length > 0 ? p.images : p.thumbnailUrl ? [p.thumbnailUrl] : [];
+            const activeUri = allImages[detailImageIdx] || p.thumbnailUrl || null;
+            const discountPct =
+              p.originalPrice > 0
+                ? Math.max(1, Math.min(99, Math.round(((p.originalPrice - partyDetailModal.specialPrice) / p.originalPrice) * 100)))
+                : 99;
+            const detailParts = extractDetailParts(p.detailHtml);
+
+            return (
+              <>
+                <View style={styles.detailHeader}>
+                  <Text style={styles.detailHeaderTitle} numberOfLines={1}>{p.title}</Text>
+                  <TouchableOpacity onPress={() => setPartyDetailModal(null)} style={styles.detailCloseBtn}>
+                    <Ionicons name="close" size={22} color="#0F172A" />
+                  </TouchableOpacity>
+                </View>
+
+                <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.detailBody}>
+                  <View style={styles.detailHeroBox}>
+                    <SafeProductImage
+                      uri={activeUri}
+                      style={styles.detailHeroImg}
+                      fallbackStyle={styles.detailHeroFallback}
+                      iconSize={48}
+                    />
+                    <View style={styles.detailDiscountBadge}>
+                      <Text style={styles.detailDiscountBadgeText}>
+                        {discountPct}% OFF · {partyDetailModal.specialPrice.toLocaleString()}원 특가
+                      </Text>
+                    </View>
+                  </View>
+
+                  {allImages.length > 1 && (
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                      {allImages.map((imgUri, idx) => (
+                        <TouchableOpacity
+                          key={`${imgUri}-${idx}`}
+                          onPress={() => setDetailImageIdx(idx)}
+                          style={[
+                            styles.detailThumbBtn,
+                            idx === detailImageIdx && styles.detailThumbBtnActive,
+                          ]}
+                        >
+                          <SafeProductImage
+                            uri={imgUri}
+                            style={styles.detailThumbMini}
+                            fallbackStyle={styles.detailThumbMiniFallback}
+                            iconSize={18}
+                          />
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  )}
+
+                  <View style={styles.detailMetaRow}>
+                    {Boolean(p.category) && (
+                      <View style={styles.detailCategoryTag}>
+                        <Text style={styles.detailCategoryTagText}>{p.category}</Text>
+                      </View>
+                    )}
+                    {typeof p.party100Stock === 'number' && (
+                      <View style={styles.detailStockTag}>
+                        <Text style={styles.detailStockTagText}>남은 수량 {p.party100Stock}개</Text>
+                      </View>
+                    )}
+                  </View>
+
+                  <Text style={styles.detailProdTitle}>{p.title}</Text>
+                  <View style={styles.detailPriceRow}>
+                    <Text style={styles.detailSpecialPrice}>{partyDetailModal.specialPrice.toLocaleString()}원</Text>
+                    <Text style={styles.detailOriginalPrice}>{p.originalPrice.toLocaleString()}원</Text>
+                  </View>
+
+                  <View style={styles.detailInfoCard}>
+                    <View style={styles.detailInfoLine}>
+                      <Text style={styles.detailInfoLabel}>배송비</Text>
+                      <Text style={styles.detailInfoValue}>
+                        {Number(p.shippingFee || 0) === 0 ? '무료배송' : `${Number(p.shippingFee).toLocaleString()}원`}
+                      </Text>
+                    </View>
+                    <View style={styles.detailInfoLine}>
+                      <Text style={styles.detailInfoLabel}>참여 조건</Text>
+                      <Text style={styles.detailInfoValue}>
+                        신규 친구 {partyDetailModal.requiredInvites}명 초대 시 {partyDetailModal.specialPrice.toLocaleString()}원 구매
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.detailSection}>
+                    <Text style={styles.detailSectionTitle}>상품 상세 정보</Text>
+                    {Boolean(p.description) && (
+                      <Text style={styles.detailDescText}>{p.description}</Text>
+                    )}
+                    {detailParts.images.map((dImg, idx) => (
+                      <SafeProductImage
+                        key={`${dImg}-${idx}`}
+                        uri={dImg}
+                        style={styles.detailContentImg}
+                        fallbackStyle={styles.detailContentImgFallback}
+                        iconSize={28}
+                      />
+                    ))}
+                    {Boolean(detailParts.text && detailParts.text !== p.description) && (
+                      <Text style={styles.detailDescText}>{detailParts.text}</Text>
+                    )}
+                    {!p.description && !detailParts.text && detailParts.images.length === 0 && (
+                      <Text style={styles.detailEmptyText}>등록된 상세 설명이 없습니다.</Text>
+                    )}
+                  </View>
+                </ScrollView>
+
+                <View style={styles.detailFooter}>
+                  <TouchableOpacity
+                    style={[
+                      styles.primaryBtn,
+                      (!partyDetailModal.canStart || busyId === partyDetailModal.campaignId) && styles.claimFinalBtnDisabled,
+                    ]}
+                    disabled={!partyDetailModal.canStart || busyId === partyDetailModal.campaignId}
+                    onPress={async () => {
+                      const target = partyDetailModal;
+                      setBusyId(target.campaignId);
+                      try {
+                        const res = await startEventPartyRound(target.campaignId, target.product.id);
+                        setPartyStatusMap((prev) => ({ ...prev, [target.campaignId]: res }));
+                        setPartyDetailModal(null);
+                        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                        Alert.alert('100원 공구 시작', '초대 링크를 공유해 신규 친구를 초대해보세요.');
+                      } catch (err: any) {
+                        Alert.alert('시작 실패', err?.response?.data?.message || '잠시 후 다시 시도해주세요.');
+                      } finally {
+                        setBusyId(null);
+                      }
+                    }}
+                  >
+                    <Text style={styles.primaryBtnText}>
+                      {partyDetailModal.hasActiveRound
+                        ? '진행 중인 라운드 완료 후 도전 가능'
+                        : `이 상품 ${partyDetailModal.specialPrice.toLocaleString()}원 공구 시작하기`}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            );
+          })()}
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -1044,4 +1265,76 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   partyStartBtnText: { fontSize: 11, fontWeight: '700', color: '#FFFFFF' },
+  partyDetailHint: { fontSize: 10, fontWeight: '600', color: '#64748B', marginTop: 2 },
+  detailModalSafe: { flex: 1, backgroundColor: '#FFFFFF' },
+  detailHeader: {
+    height: 52,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+  },
+  detailHeaderTitle: { flex: 1, fontSize: 15, fontWeight: '800', color: '#0F172A', marginRight: 8 },
+  detailCloseBtn: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
+  detailBody: { padding: 16, gap: 14, paddingBottom: 32 },
+  detailHeroBox: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F1F5F9',
+    position: 'relative',
+  },
+  detailHeroImg: { width: '100%', height: '100%' },
+  detailHeroFallback: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F5F9' },
+  detailDiscountBadge: {
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    backgroundColor: '#FF3B6B',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  detailDiscountBadgeText: { fontSize: 12, fontWeight: '800', color: '#FFFFFF' },
+  detailThumbBtn: { borderRadius: 8, borderWidth: 2, borderColor: '#E2E8F0', overflow: 'hidden' },
+  detailThumbBtnActive: { borderColor: '#FF3B6B' },
+  detailThumbMini: { width: 52, height: 52 },
+  detailThumbMiniFallback: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F5F9' },
+  detailMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  detailCategoryTag: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
+  detailCategoryTagText: { fontSize: 11, fontWeight: '600', color: '#475569' },
+  detailStockTag: { backgroundColor: '#0F172A', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
+  detailStockTagText: { fontSize: 11, fontWeight: '700', color: '#FFFFFF' },
+  detailProdTitle: { fontSize: 18, fontWeight: '800', color: '#0F172A', lineHeight: 24 },
+  detailPriceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  detailSpecialPrice: { fontSize: 24, fontWeight: '900', color: '#FF3B6B' },
+  detailOriginalPrice: { fontSize: 14, color: '#94A3B8', textDecorationLine: 'line-through' },
+  detailInfoCard: {
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    padding: 12,
+    gap: 8,
+  },
+  detailInfoLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  detailInfoLabel: { fontSize: 12, fontWeight: '600', color: '#64748B' },
+  detailInfoValue: { fontSize: 12, fontWeight: '700', color: '#0F172A', flexShrink: 1, textAlign: 'right' },
+  detailSection: { borderTopWidth: 1, borderTopColor: '#F1F5F9', paddingTop: 14, gap: 10 },
+  detailSectionTitle: { fontSize: 14, fontWeight: '800', color: '#0F172A' },
+  detailDescText: { fontSize: 13, color: '#334155', lineHeight: 20 },
+  detailContentImg: { width: '100%', height: 220, borderRadius: 10, backgroundColor: '#F1F5F9' },
+  detailContentImgFallback: { width: '100%', height: 120, borderRadius: 10, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
+  detailEmptyText: { fontSize: 12, color: '#94A3B8' },
+  detailFooter: {
+    padding: 16,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
+  },
 });

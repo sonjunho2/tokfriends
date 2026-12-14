@@ -56,6 +56,7 @@ import {
   getAdminPartyProducts,
   resetAdminEventProgress,
   updateAdminEvent,
+  updateAdminPartyProductThumbnail,
   type EventCampaignItem,
   type EventEngineType,
   type Party100ProductItem,
@@ -72,6 +73,29 @@ const ENGINE_LABELS: Record<EventEngineType, string> = {
 function toDateInputValue(iso?: string) {
   if (!iso) return ''
   return String(iso).slice(0, 10)
+}
+
+function PartyProductThumb({ src, alt, sizeClass = 'w-9 h-9' }: { src?: string | null; alt: string; sizeClass?: string }) {
+  const [broken, setBroken] = useState(false)
+  useEffect(() => {
+    setBroken(false)
+  }, [src])
+
+  if (!src || broken) {
+    return (
+      <div className={`${sizeClass} rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0`}>
+        <Package className="w-4 h-4 text-slate-400" />
+      </div>
+    )
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      onError={() => setBroken(true)}
+      className={`${sizeClass} rounded-lg object-cover border border-slate-200 shrink-0`}
+    />
+  )
 }
 
 export default function AdminEventsPage() {
@@ -117,6 +141,9 @@ export default function AdminEventsPage() {
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([])
   const [partyPool, setPartyPool] = useState<Party100ProductItem[]>([])
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [thumbEditTarget, setThumbEditTarget] = useState<Party100ProductItem | null>(null)
+  const [thumbEditUrl, setThumbEditUrl] = useState('')
+  const [savingThumb, setSavingThumb] = useState(false)
   const [linkedProductId, setLinkedProductId] = useState('')
   const [requireAdWatch, setRequireAdWatch] = useState(false)
   const [entryConditions, setEntryConditions] = useState<string[]>(['ATTENDANCE', 'AD_WATCH'])
@@ -1047,17 +1074,7 @@ export default function AdminEventsPage() {
                                 className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2"
                               >
                                 <div className="flex items-center gap-2 min-w-0">
-                                  {prod?.thumbnailUrl ? (
-                                    <img
-                                      src={prod.thumbnailUrl}
-                                      alt={prod.title}
-                                      className="w-9 h-9 rounded object-cover border border-slate-200 shrink-0"
-                                    />
-                                  ) : (
-                                    <div className="w-9 h-9 rounded bg-slate-200 flex items-center justify-center shrink-0">
-                                      <Package className="w-4 h-4 text-slate-500" />
-                                    </div>
-                                  )}
+                                  <PartyProductThumb src={prod?.thumbnailUrl} alt={prod?.title || pid} sizeClass="w-9 h-9" />
                                   <div className="min-w-0">
                                     <div className="text-xs font-semibold text-slate-800 truncate">
                                       {prod?.title || pid}
@@ -1204,32 +1221,31 @@ export default function AdminEventsPage() {
               partyPool.map((prod) => {
                 const selected = selectedProductIds.includes(prod.id)
                 return (
-                  <button
+                  <div
                     key={prod.id}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={() =>
                       setSelectedProductIds((prev) =>
                         prev.includes(prod.id) ? prev.filter((id) => id !== prod.id) : [...prev, prod.id],
                       )
                     }
-                    className={`w-full flex items-center justify-between gap-3 rounded-xl border p-2.5 text-left transition-colors ${
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setSelectedProductIds((prev) =>
+                          prev.includes(prod.id) ? prev.filter((id) => id !== prod.id) : [...prev, prod.id],
+                        )
+                      }
+                    }}
+                    className={`w-full flex items-center justify-between gap-3 rounded-xl border p-2.5 text-left transition-colors cursor-pointer ${
                       selected
                         ? 'border-[#FF3B6B] bg-[#FF3B6B]/5'
                         : 'border-slate-200 bg-white hover:bg-slate-50'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      {prod.thumbnailUrl ? (
-                        <img
-                          src={prod.thumbnailUrl}
-                          alt={prod.title}
-                          className="w-11 h-11 rounded-lg object-cover border border-slate-200 shrink-0"
-                        />
-                      ) : (
-                        <div className="w-11 h-11 rounded-lg bg-slate-100 flex items-center justify-center shrink-0">
-                          <Package className="w-5 h-5 text-slate-400" />
-                        </div>
-                      )}
+                      <PartyProductThumb src={prod.thumbnailUrl} alt={prod.title} sizeClass="w-11 h-11" />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <span className="text-xs font-bold text-slate-900 truncate">{prod.title}</span>
@@ -1251,14 +1267,27 @@ export default function AdminEventsPage() {
                         </div>
                       </div>
                     </div>
-                    <div
-                      className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 ${
-                        selected ? 'bg-[#FF3B6B] border-[#FF3B6B] text-white' : 'border-slate-300 bg-white'
-                      }`}
-                    >
-                      {selected && <Check className="w-3.5 h-3.5" />}
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setThumbEditTarget(prod)
+                          setThumbEditUrl(prod.thumbnailUrl || '')
+                        }}
+                        className="px-2 py-1 rounded-md border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                      >
+                        이미지 변경
+                      </button>
+                      <div
+                        className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 ${
+                          selected ? 'bg-[#FF3B6B] border-[#FF3B6B] text-white' : 'border-slate-300 bg-white'
+                        }`}
+                      >
+                        {selected && <Check className="w-3.5 h-3.5" />}
+                      </div>
                     </div>
-                  </button>
+                  </div>
                 )
               })
             )}
@@ -1266,6 +1295,69 @@ export default function AdminEventsPage() {
           <DialogFooter className="border-t border-slate-100 pt-3">
             <Button size="sm" onClick={() => setPickerOpen(false)} className="h-9 bg-slate-900 text-white text-xs">
               선택 완료 ({selectedProductIds.length}개)
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(thumbEditTarget)} onOpenChange={(open) => { if (!open) setThumbEditTarget(null) }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-sm font-bold text-slate-900">
+              상품 썸네일 이미지 변경
+            </DialogTitle>
+          </DialogHeader>
+          {thumbEditTarget && (
+            <div className="space-y-3 py-1">
+              <div className="text-xs font-semibold text-slate-700 truncate">{thumbEditTarget.title}</div>
+              <BannerImageUploader
+                value={thumbEditUrl}
+                onChange={setThumbEditUrl}
+                specPreset="SQUARE_CARD"
+                accentColor="#FF3B6B"
+                emptyTitle="새 상품 썸네일을 업로드하세요 (1:1)"
+              />
+            </div>
+          )}
+          <DialogFooter className="border-t border-slate-100 pt-3">
+            <Button variant="outline" size="sm" onClick={() => setThumbEditTarget(null)} className="h-8 text-xs">
+              취소
+            </Button>
+            <Button
+              size="sm"
+              disabled={savingThumb || !thumbEditUrl.trim()}
+              onClick={async () => {
+                if (!thumbEditTarget || !thumbEditUrl.trim()) return
+                setSavingThumb(true)
+                try {
+                  const res = await updateAdminPartyProductThumbnail(thumbEditTarget.id, thumbEditUrl.trim())
+                  setPartyPool((prev) =>
+                    prev.map((item) =>
+                      item.id === thumbEditTarget.id
+                        ? {
+                            ...item,
+                            thumbnailUrl: res.thumbnailUrl,
+                            images: [res.thumbnailUrl, ...(item.images || []).filter((u) => u !== res.thumbnailUrl)],
+                          }
+                        : item,
+                    ),
+                  )
+                  toast({ title: '이미지 변경 완료', description: '상품 썸네일이 업데이트되었습니다.' })
+                  setThumbEditTarget(null)
+                } catch (err: any) {
+                  toast({
+                    title: '변경 실패',
+                    description: err?.response?.data?.message || '잠시 후 다시 시도해주세요.',
+                    variant: 'destructive',
+                  })
+                } finally {
+                  setSavingThumb(false)
+                }
+              }}
+              className="h-8 bg-slate-900 text-white text-xs font-semibold"
+            >
+              {savingThumb && <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />}
+              저장하기
             </Button>
           </DialogFooter>
         </DialogContent>

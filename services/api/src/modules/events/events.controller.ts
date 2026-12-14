@@ -100,6 +100,14 @@ export class EventsController {
     return this.eventsService.getAdminParty100Pool();
   }
 
+  @Patch('admin/events/party-products/:id/thumbnail')
+  async updateAdminPartyProductThumbnail(
+    @Param('id') id: string,
+    @Body() body: { thumbnailUrl: string },
+  ) {
+    return this.eventsService.updateAdminPartyProductThumbnail(id, body?.thumbnailUrl);
+  }
+
   @Get('admin/events')
   async listAdminEvents() {
     const items = await this.eventsService.listAllAdmin();

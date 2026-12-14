@@ -1,7 +1,7 @@
 {
   "metadata": {
-    "generatedAt": "2026-12-14T04:50:13.948830Z",
-    "endpointCount": 131,
+    "generatedAt": "2026-12-14T05:07:25.953642Z",
+    "endpointCount": 132,
     "authentication": {
       "default": "bearer",
       "publicEndpoints": [
@@ -3931,6 +3931,22 @@
       "responses": {
         "200": {
           "description": "Pool of products for 100-won party event"
+        }
+      }
+    },
+    {
+      "path": "/admin/events/party-products/{id}/thumbnail",
+      "method": "PATCH",
+      "summary": "어드민 100원 파티 공구 상품 썸네일 교체",
+      "tags": [
+        "admin"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Updated product thumbnail"
         }
       }
     },

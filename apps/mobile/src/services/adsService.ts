@@ -371,6 +371,11 @@ export interface Party100ProductItem {
   party100Price: number;
   party100Stock: number | null;
   thumbnailUrl: string | null;
+  images?: string[];
+  description?: string;
+  detailHtml?: string | null;
+  shippingFee?: number;
+  category?: string;
   vendorCode: string | null;
   salesType: string;
   isParty100Event: boolean;

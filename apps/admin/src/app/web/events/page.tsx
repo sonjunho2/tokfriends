@@ -17,13 +17,16 @@ import {
   Ticket,
   Timer,
   Trophy,
+  Truck,
   Users,
+  X,
 } from 'lucide-react'
 import WebLoginModal from '@/components/auth/WebLoginModal'
 import { RouletteWheelModal } from '@/components/RouletteWheelModal'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useToast } from '@/components/ui/use-toast'
 import {
   adStepEventCampaign,
@@ -43,6 +46,7 @@ import {
   type EventCampaignItem,
   type EventPartyStatus,
   type EventProgressItem,
+  type Party100ProductItem,
   type WebRewardsStatus,
 } from '@/lib/api'
 import { useWebAuth } from '@/lib/auth-context'
@@ -61,6 +65,35 @@ function formatCountdown(sec: number): string {
   const m = Math.floor((sec % 3600) / 60)
   const s = sec % 60
   return `${d}일 ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
+
+function SafeProductImage({
+  src,
+  alt,
+  className = 'w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0',
+  fallbackClassName = 'w-12 h-12 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0',
+}: {
+  src?: string | null
+  alt: string
+  className?: string
+  fallbackClassName?: string
+}) {
+  const [broken, setBroken] = useState(false)
+  useEffect(() => {
+    setBroken(false)
+  }, [src])
+
+  if (!src || broken) {
+    return (
+      <div className={fallbackClassName}>
+        <Package className="w-5 h-5 text-slate-400" />
+      </div>
+    )
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt={alt} onError={() => setBroken(true)} className={className} />
+  )
 }
 
 function EventBannerGraphic({ ev, badgeText }: { ev: EventCampaignItem; badgeText: string }) {
@@ -121,6 +154,15 @@ export default function WebEventsHubPage() {
 
   // Pure roulette modal state
   const [spinModalEvent, setSpinModalEvent] = useState<EventCampaignItem | null>(null)
+  const [partyDetailModal, setPartyDetailModal] = useState<{
+    campaignId: string
+    product: Party100ProductItem
+    requiredInvites: number
+    specialPrice: number
+    canStart: boolean
+    hasActiveRound: boolean
+  } | null>(null)
+  const [detailImageIdx, setDetailImageIdx] = useState(0)
 
   // Raffle & reward status
   const [rewardStatus, setRewardStatus] = useState<WebRewardsStatus | null>(null)
@@ -604,18 +646,10 @@ export default function WebEventsHubPage() {
                               <div className="rounded-xl border border-[#FF3B6B]/30 bg-white p-3.5 space-y-3">
                                 <div className="flex items-center justify-between gap-3">
                                   <div className="flex items-center gap-3 min-w-0">
-                                    {activeRound.product?.thumbnailUrl ? (
-                                      // eslint-disable-next-line @next/next/no-img-element
-                                      <img
-                                        src={activeRound.product.thumbnailUrl}
-                                        alt={activeRound.product.title}
-                                        className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0"
-                                      />
-                                    ) : (
-                                      <div className="w-12 h-12 rounded-lg bg-slate-100 flex items-center justify-center shrink-0">
-                                        <Package className="w-5 h-5 text-slate-400" />
-                                      </div>
-                                    )}
+                                    <SafeProductImage
+                                      src={activeRound.product?.thumbnailUrl}
+                                      alt={activeRound.product?.title || '100원 공구 상품'}
+                                    />
                                     <div className="min-w-0">
                                       <div className="text-[11px] font-bold text-[#FF3B6B]">
                                         진행 중 라운드 #{activeRound.roundNumber}
@@ -740,19 +774,22 @@ export default function WebEventsHubPage() {
                                     key={prod.id}
                                     className="rounded-xl border border-slate-200 bg-white p-3 flex flex-col justify-between gap-2.5"
                                   >
-                                    <div className="flex items-center gap-2.5 min-w-0">
-                                      {prod.thumbnailUrl ? (
-                                        // eslint-disable-next-line @next/next/no-img-element
-                                        <img
-                                          src={prod.thumbnailUrl}
-                                          alt={prod.title}
-                                          className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0"
-                                        />
-                                      ) : (
-                                        <div className="w-12 h-12 rounded-lg bg-slate-100 flex items-center justify-center shrink-0">
-                                          <Package className="w-5 h-5 text-slate-400" />
-                                        </div>
-                                      )}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setDetailImageIdx(0)
+                                        setPartyDetailModal({
+                                          campaignId: ev.id,
+                                          product: prod,
+                                          requiredInvites,
+                                          specialPrice,
+                                          canStart,
+                                          hasActiveRound: Boolean(activeRound),
+                                        })
+                                      }}
+                                      className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-90 transition-opacity"
+                                    >
+                                      <SafeProductImage src={prod.thumbnailUrl} alt={prod.title} />
                                       <div className="min-w-0">
                                         <div className="text-xs font-bold text-slate-900 line-clamp-2">{prod.title}</div>
                                         <div className="flex items-center gap-1.5 mt-0.5">
@@ -763,36 +800,59 @@ export default function WebEventsHubPage() {
                                             {specialPrice.toLocaleString()}원
                                           </Badge>
                                         </div>
+                                        <div className="text-[10px] font-semibold text-slate-500 mt-0.5">
+                                          상품 상세 보기 &gt;
+                                        </div>
                                       </div>
+                                    </button>
+                                    <div className="flex items-center gap-1.5">
+                                      <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => {
+                                          setDetailImageIdx(0)
+                                          setPartyDetailModal({
+                                            campaignId: ev.id,
+                                            product: prod,
+                                            requiredInvites,
+                                            specialPrice,
+                                            canStart,
+                                            hasActiveRound: Boolean(activeRound),
+                                          })
+                                        }}
+                                        className="h-8 px-2.5 text-[11px] font-semibold border-slate-200 text-slate-700 shrink-0"
+                                      >
+                                        상세 보기
+                                      </Button>
+                                      <Button
+                                        size="sm"
+                                        disabled={!canStart || isBusy}
+                                        onClick={() =>
+                                          requireLogin(async () => {
+                                            setBusyCampaignId(ev.id)
+                                            try {
+                                              const res = await startEventPartyRound(ev.id, prod.id)
+                                              setPartyStatusMap((prev) => ({ ...prev, [ev.id]: res }))
+                                              toast({
+                                                title: '100원 공구 시작!',
+                                                description: '초대 링크를 공유해 신규 친구를 초대해보세요.',
+                                              })
+                                            } catch (err: any) {
+                                              toast({
+                                                title: '시작 실패',
+                                                description: err?.response?.data?.message || '잠시 후 다시 시도해주세요.',
+                                                variant: 'destructive',
+                                              })
+                                            } finally {
+                                              setBusyCampaignId(null)
+                                            }
+                                          })
+                                        }
+                                        className="flex-1 h-8 bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold disabled:opacity-40"
+                                      >
+                                        {activeRound ? '라운드 진행 중' : `${specialPrice.toLocaleString()}원 공구 시작`}
+                                      </Button>
                                     </div>
-                                    <Button
-                                      size="sm"
-                                      disabled={!canStart || isBusy}
-                                      onClick={() =>
-                                        requireLogin(async () => {
-                                          setBusyCampaignId(ev.id)
-                                          try {
-                                            const res = await startEventPartyRound(ev.id, prod.id)
-                                            setPartyStatusMap((prev) => ({ ...prev, [ev.id]: res }))
-                                            toast({
-                                              title: '100원 공구 시작!',
-                                              description: '초대 링크를 공유해 신규 친구를 초대해보세요.',
-                                            })
-                                          } catch (err: any) {
-                                            toast({
-                                              title: '시작 실패',
-                                              description: err?.response?.data?.message || '잠시 후 다시 시도해주세요.',
-                                              variant: 'destructive',
-                                            })
-                                          } finally {
-                                            setBusyCampaignId(null)
-                                          }
-                                        })
-                                      }
-                                      className="w-full h-8 bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold disabled:opacity-40"
-                                    >
-                                      {activeRound ? '진행 중인 라운드 완료 후 도전' : `이 상품 ${specialPrice.toLocaleString()}원 공구 시작`}
-                                    </Button>
                                   </div>
                                 ))}
                               </div>
@@ -867,6 +927,168 @@ export default function WebEventsHubPage() {
         onSpin={handleRunPureSpin}
         onChargeAdSpin={handleChargeAdSpin}
       />
+
+      {/* 100원 공구 전용 상품 상세 보기 모달 */}
+      <Dialog open={Boolean(partyDetailModal)} onOpenChange={(open) => { if (!open) setPartyDetailModal(null) }}>
+        <DialogContent className="max-w-lg max-h-[88vh] flex flex-col p-0 overflow-hidden">
+          {partyDetailModal && (() => {
+            const p = partyDetailModal.product
+            const allImages =
+              p.images && p.images.length > 0 ? p.images : p.thumbnailUrl ? [p.thumbnailUrl] : []
+            const activeSrc = allImages[detailImageIdx] || p.thumbnailUrl || null
+            const discountPct =
+              p.originalPrice > 0
+                ? Math.max(1, Math.min(99, Math.round(((p.originalPrice - partyDetailModal.specialPrice) / p.originalPrice) * 100)))
+                : 99
+
+            return (
+              <>
+                <DialogHeader className="px-5 pt-4 pb-3 border-b border-slate-100">
+                  <DialogTitle className="text-sm font-bold text-slate-900 pr-6 line-clamp-1">
+                    {p.title}
+                  </DialogTitle>
+                </DialogHeader>
+
+                <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+                  {/* 이미지 갤러리 */}
+                  <div className="space-y-2">
+                    <div className="relative aspect-square w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+                      <SafeProductImage
+                        src={activeSrc}
+                        alt={p.title}
+                        className="w-full h-full object-cover"
+                        fallbackClassName="w-full h-full bg-slate-100 flex items-center justify-center"
+                      />
+                      <Badge className="absolute top-3 left-3 bg-[#FF3B6B] text-white border-none text-xs font-extrabold px-2.5 py-1">
+                        {discountPct}% OFF · {partyDetailModal.specialPrice.toLocaleString()}원 특가
+                      </Badge>
+                    </div>
+                    {allImages.length > 1 && (
+                      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                        {allImages.map((imgUrl, idx) => (
+                          <button
+                            key={`${imgUrl}-${idx}`}
+                            type="button"
+                            onClick={() => setDetailImageIdx(idx)}
+                            className={`rounded-lg overflow-hidden border-2 shrink-0 ${
+                              idx === detailImageIdx ? 'border-[#FF3B6B]' : 'border-slate-200'
+                            }`}
+                          >
+                            <SafeProductImage src={imgUrl} alt={`${p.title} ${idx + 1}`} className="w-14 h-14 object-cover" fallbackClassName="w-14 h-14 bg-slate-100 flex items-center justify-center" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 가격 및 혜택 */}
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      {p.category && (
+                        <Badge variant="outline" className="text-[11px] border-slate-200 text-slate-600">
+                          {p.category}
+                        </Badge>
+                      )}
+                      {typeof p.party100Stock === 'number' && (
+                        <Badge className="bg-slate-900 text-white border-none text-[11px]">
+                          남은 이벤트 수량 {p.party100Stock}개
+                        </Badge>
+                      )}
+                    </div>
+                    <h3 className="text-base font-extrabold text-slate-900 leading-snug">{p.title}</h3>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-2xl font-black text-[#FF3B6B]">
+                        {partyDetailModal.specialPrice.toLocaleString()}원
+                      </span>
+                      <span className="text-sm text-slate-400 line-through">
+                        {p.originalPrice.toLocaleString()}원
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* 배송 및 참여 조건 */}
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2 text-xs text-slate-700">
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-slate-600">
+                        <Truck className="w-3.5 h-3.5 text-slate-500" />
+                        배송비
+                      </span>
+                      <span className="font-bold text-slate-900">
+                        {Number(p.shippingFee || 0) === 0 ? '무료배송' : `${Number(p.shippingFee).toLocaleString()}원`}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-slate-600">
+                        <Users className="w-3.5 h-3.5 text-[#FF3B6B]" />
+                        참여 조건
+                      </span>
+                      <span className="font-bold text-slate-900">
+                        신규 CI 인증 친구 {partyDetailModal.requiredInvites}명 초대 시 {partyDetailModal.specialPrice.toLocaleString()}원 구매 가능
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* 상품 상세 설명 & HTML */}
+                  <div className="space-y-2 pt-2 border-t border-slate-100">
+                    <div className="text-xs font-bold text-slate-900">상품 상세 정보</div>
+                    {p.description && (
+                      <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">{p.description}</p>
+                    )}
+                    {p.detailHtml && (
+                      <div
+                        className="prose prose-sm max-w-none text-xs text-slate-700 [&_img]:rounded-lg [&_img]:max-w-full [&_img]:h-auto [&_img]:my-2"
+                        onErrorCapture={(e) => {
+                          if (e.target instanceof HTMLImageElement) {
+                            e.target.style.display = 'none'
+                          }
+                        }}
+                        dangerouslySetInnerHTML={{ __html: p.detailHtml }}
+                      />
+                    )}
+                    {!p.description && !p.detailHtml && (
+                      <p className="text-xs text-slate-400">등록된 상세 설명이 없습니다.</p>
+                    )}
+                  </div>
+                </div>
+
+                <DialogFooter className="px-5 py-3 border-t border-slate-100 bg-white">
+                  <Button
+                    disabled={!partyDetailModal.canStart || busyCampaignId === partyDetailModal.campaignId}
+                    onClick={() =>
+                      requireLogin(async () => {
+                        const target = partyDetailModal
+                        setBusyCampaignId(target.campaignId)
+                        try {
+                          const res = await startEventPartyRound(target.campaignId, target.product.id)
+                          setPartyStatusMap((prev) => ({ ...prev, [target.campaignId]: res }))
+                          setPartyDetailModal(null)
+                          toast({
+                            title: '100원 공구 시작!',
+                            description: '초대 링크를 공유해 신규 친구를 초대해보세요.',
+                          })
+                        } catch (err: any) {
+                          toast({
+                            title: '시작 실패',
+                            description: err?.response?.data?.message || '잠시 후 다시 시도해주세요.',
+                            variant: 'destructive',
+                          })
+                        } finally {
+                          setBusyCampaignId(null)
+                        }
+                      })
+                    }
+                    className="w-full h-11 bg-[#FF3B6B] hover:bg-[#E02956] text-white text-sm font-extrabold disabled:opacity-40"
+                  >
+                    {partyDetailModal.hasActiveRound
+                      ? '진행 중인 라운드 완료 후 도전 가능'
+                      : `이 상품 ${partyDetailModal.specialPrice.toLocaleString()}원 공구 시작하기`}
+                  </Button>
+                </DialogFooter>
+              </>
+            )
+          })()}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
