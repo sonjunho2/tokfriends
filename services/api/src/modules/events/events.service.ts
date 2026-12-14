@@ -459,7 +459,8 @@ export class EventsService implements OnModuleInit {
     if (campaignId) {
       const existing = await this.prisma.eventCampaign.findUnique({ where: { id: campaignId } });
       if (!existing) throw new NotFoundException('이벤트 캠페인을 찾을 수 없습니다.');
-      const [progDel, logDel] = await Promise.all([
+
+      const [progDel, logDel, partyDel, reviewDel, winnerDel, entryDel] = await Promise.all([
         this.prisma.eventCampaignProgress.deleteMany({ where: { campaignId } }),
         this.prisma.rewardEventLog.deleteMany({
           where: {
@@ -469,25 +470,72 @@ export class EventsService implements OnModuleInit {
             ],
           },
         }),
+        this.prisma.eventPartyRound.deleteMany({ where: { campaignId } }),
+        this.prisma.eventRaffleReview.deleteMany({ where: { campaignId } }),
+        this.prisma.eventRaffleWinner.deleteMany({ where: { campaignId } }),
+        this.prisma.eventRaffleEntry.deleteMany({ where: { campaignId } }),
       ]);
+
+      const rawCfg = (existing.configJson && typeof existing.configJson === 'object' ? existing.configJson : {}) as Record<string, any>;
+      if (Array.isArray(rawCfg.drawnRoundNos) && rawCfg.drawnRoundNos.length > 0) {
+        await this.prisma.eventCampaign.update({
+          where: { id: campaignId },
+          data: {
+            configJson: {
+              ...rawCfg,
+              drawnRoundNos: [],
+            } as any,
+          },
+        });
+      }
+
       return {
         ok: true,
         deletedProgress: progDel.count,
         deletedLogs: logDel.count,
+        deletedPartyRounds: partyDel.count,
+        deletedRaffleEntries: entryDel.count,
+        deletedRaffleWinners: winnerDel.count,
+        deletedRaffleReviews: reviewDel.count,
         message: `'${existing.title}' 참여·소진 현황이 초기화되었습니다.`,
       };
     }
 
-    const [progDel, logDel] = await Promise.all([
+    const [progDel, logDel, partyDel, reviewDel, winnerDel, entryDel, allCampaigns] = await Promise.all([
       this.prisma.eventCampaignProgress.deleteMany({}),
       this.prisma.rewardEventLog.deleteMany({
         where: { eventType: { startsWith: 'EVENT_' } },
       }),
+      this.prisma.eventPartyRound.deleteMany({}),
+      this.prisma.eventRaffleReview.deleteMany({}),
+      this.prisma.eventRaffleWinner.deleteMany({}),
+      this.prisma.eventRaffleEntry.deleteMany({}),
+      this.prisma.eventCampaign.findMany({ select: { id: true, configJson: true } }),
     ]);
+
+    for (const c of allCampaigns) {
+      const rawCfg = (c.configJson && typeof c.configJson === 'object' ? c.configJson : {}) as Record<string, any>;
+      if (Array.isArray(rawCfg.drawnRoundNos) && rawCfg.drawnRoundNos.length > 0) {
+        await this.prisma.eventCampaign.update({
+          where: { id: c.id },
+          data: {
+            configJson: {
+              ...rawCfg,
+              drawnRoundNos: [],
+            } as any,
+          },
+        });
+      }
+    }
+
     return {
       ok: true,
       deletedProgress: progDel.count,
       deletedLogs: logDel.count,
+      deletedPartyRounds: partyDel.count,
+      deletedRaffleEntries: entryDel.count,
+      deletedRaffleWinners: winnerDel.count,
+      deletedRaffleReviews: reviewDel.count,
       message: '전체 이벤트 참여·소진 현황이 초기화되었습니다.',
     };
   }
