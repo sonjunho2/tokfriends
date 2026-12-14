@@ -182,6 +182,14 @@ export class EventsController {
     return { ok: true, item };
   }
 
+  @Post('admin/events/:id/simulate')
+  async simulateAdminEvent(
+    @Param('id') id: string,
+    @Body() body: { action?: string; count?: number; productId?: string },
+  ) {
+    return this.eventsService.simulateCampaign(id, body || {});
+  }
+
   @Post('admin/events/:id/reset-progress')
   async resetCampaignProgress(@Param('id') id: string) {
     return this.eventsService.resetProgress(id);

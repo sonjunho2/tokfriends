@@ -6,10 +6,12 @@ import {
   Check,
   Copy,
   Edit2,
+  ExternalLink,
   Gift,
   Home,
   Loader2,
   Package,
+  Play,
   Plus,
   RefreshCcw,
   RotateCcw,
@@ -56,6 +58,7 @@ import {
   getAdminEvents,
   getAdminPartyProducts,
   resetAdminEventProgress,
+  simulateAdminEvent,
   updateAdminEvent,
   updateAdminPartyProductThumbnail,
   type EventCampaignItem,
@@ -146,6 +149,10 @@ export default function AdminEventsPage() {
   const [thumbEditTarget, setThumbEditTarget] = useState<Party100ProductItem | null>(null)
   const [thumbEditUrl, setThumbEditUrl] = useState('')
   const [savingThumb, setSavingThumb] = useState(false)
+  const [simTarget, setSimTarget] = useState<EventCampaignItem | null>(null)
+  const [simRunning, setSimRunning] = useState(false)
+  const [simResult, setSimResult] = useState<any>(null)
+  const [simProductId, setSimProductId] = useState('')
   const [linkedProductId, setLinkedProductId] = useState('')
   const [requireAdWatch, setRequireAdWatch] = useState(false)
   const [entryConditions, setEntryConditions] = useState<string[]>(['ATTENDANCE', 'AD_WATCH'])
@@ -668,12 +675,43 @@ export default function AdminEventsPage() {
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge variant="outline" className="text-[11px] font-mono border-slate-200 bg-white text-slate-700">
-                        참여 {(item.participantCount ?? 0).toLocaleString()}명 · 완료 {(item.completedCount ?? 0).toLocaleString()}명
-                      </Badge>
-                      <Badge variant="outline" className="text-[11px] font-mono border-pink-200 bg-[#FFF0F5] text-[#FF3B6B]">
-                        소진 {(item.spentBudget ?? 0).toLocaleString()}
-                      </Badge>
+                      {item.engineType === 'WELCOME_SPIN' && (
+                        <>
+                          <Badge variant="outline" className="text-[11px] font-mono border-slate-200 bg-white text-slate-700">
+                            참여 {(item.engineMetrics?.participantCount ?? item.participantCount ?? 0).toLocaleString()}명 · 스핀 {(item.engineMetrics?.totalSpins ?? 0).toLocaleString()}회
+                          </Badge>
+                          <Badge variant="outline" className="text-[11px] font-mono border-pink-200 bg-[#FFF0F5] text-[#FF3B6B]">
+                            지급 {(item.engineMetrics?.completedCount ?? item.completedCount ?? 0).toLocaleString()}건 · 소진 ₩{(item.engineMetrics?.budgetSpent ?? item.spentBudget ?? 0).toLocaleString()}
+                          </Badge>
+                        </>
+                      )}
+                      {item.engineType === 'PARTY_GROUP_BUY' && (
+                        <>
+                          <Badge variant="outline" className="text-[11px] font-mono border-slate-200 bg-white text-slate-700">
+                            진행 {(item.engineMetrics?.activeRounds ?? 0).toLocaleString()}팀 · 성사 {(item.engineMetrics?.completedOrders ?? 0).toLocaleString()}건
+                          </Badge>
+                          <Badge variant="outline" className="text-[11px] font-mono border-pink-200 bg-[#FFF0F5] text-[#FF3B6B]">
+                            상품 {(item.engineMetrics?.productCount ?? 0).toLocaleString()}종 · 지원 ₩{(item.engineMetrics?.subsidySpent ?? 0).toLocaleString()}
+                          </Badge>
+                        </>
+                      )}
+                      {item.engineType === 'RAFFLE_CAPSULE' && (
+                        <>
+                          <Badge variant="outline" className="text-[11px] font-mono border-slate-200 bg-white text-slate-700">
+                            응모 {(item.engineMetrics?.participantCount ?? 0).toLocaleString()}명 · 티켓 {(item.engineMetrics?.totalTickets ?? 0).toLocaleString()}장
+                          </Badge>
+                          <Badge variant="outline" className="text-[11px] font-mono border-pink-200 bg-[#FFF0F5] text-[#FF3B6B]">
+                            {item.engineMetrics?.isDrawn
+                              ? `추첨 완료 · 당첨 ${(item.engineMetrics?.drawnWinners ?? 0).toLocaleString()}명`
+                              : `경품 ${(item.engineMetrics?.prizeCount ?? 1).toLocaleString()}종 · 추첨 대기`}
+                          </Badge>
+                        </>
+                      )}
+                      {item.engineType === 'PROMO_BANNER' && (
+                        <Badge variant="outline" className="text-[11px] border-slate-200 bg-white text-slate-500">
+                          배너 노출형
+                        </Badge>
+                      )}
                       <Button
                         variant="ghost"
                         size="sm"
@@ -703,6 +741,23 @@ export default function AdminEventsPage() {
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="inline-flex items-center gap-1">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setSimTarget(item)
+                          setSimResult(null)
+                          setSimProductId('')
+                          if (item.engineType === 'PARTY_GROUP_BUY') {
+                            void getAdminPartyProducts().then((res) => setPartyPool(res.items || [])).catch(() => {})
+                          }
+                        }}
+                        className="h-7 px-2 text-[11px] border-[#FF3B6B]/40 text-[#FF3B6B] hover:bg-[#FF3B6B]/5 font-semibold"
+                        title="이벤트 동작 시뮬레이션 및 미리보기"
+                      >
+                        <Play className="w-3 h-3 mr-1" />
+                        테스트
+                      </Button>
                       <Button
                         variant="outline"
                         size="sm"
@@ -1623,6 +1678,244 @@ export default function AdminEventsPage() {
             >
               {savingThumb && <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />}
               저장하기
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 이벤트 동작 시뮬레이터 모달 */}
+      <Dialog open={Boolean(simTarget)} onOpenChange={(open) => { if (!open) setSimTarget(null) }}>
+        <DialogContent className="max-w-2xl max-h-[86vh] flex flex-col">
+          <DialogHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <DialogTitle className="text-base font-bold text-slate-900">
+                    {simTarget?.title}
+                  </DialogTitle>
+                  {simTarget && (
+                    <Badge variant="outline" className="text-[11px] border-slate-200 bg-slate-50">
+                      {ENGINE_LABELS[simTarget.engineType]}
+                    </Badge>
+                  )}
+                </div>
+                <p className="text-xs text-slate-500">실제 운영 DB를 오염시키지 않고 핵심 로직을 즉시 검증합니다.</p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => window.open('/web/events', '_blank', 'noopener,noreferrer')}
+                className="h-8 text-xs font-semibold border-slate-300"
+              >
+                <ExternalLink className="w-3.5 h-3.5 mr-1.5" />
+                고객 웹 실제 화면 미리보기
+              </Button>
+            </div>
+          </DialogHeader>
+
+          {simTarget && (
+            <div className="flex-1 overflow-y-auto space-y-4 py-2 text-xs">
+              {simTarget.engineType === 'WELCOME_SPIN' && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <div>
+                      <div className="font-bold text-slate-900">룰렛 확률 · 시퀀스 검증</div>
+                      <div className="text-[11px] text-slate-500">설정된 슬롯 가중치/순서대로 10회 연속 가상 회전을 실행합니다.</div>
+                    </div>
+                    <Button
+                      size="sm"
+                      disabled={simRunning}
+                      onClick={async () => {
+                        setSimRunning(true)
+                        try {
+                          const res = await simulateAdminEvent(simTarget.id, { action: 'SIMULATE_SPINS', count: 10 })
+                          setSimResult(res)
+                        } catch (err: any) {
+                          toast({ title: '시뮬레이션 실패', description: err?.response?.data?.message || '오류가 발생했습니다.', variant: 'destructive' })
+                        } finally {
+                          setSimRunning(false)
+                        }
+                      }}
+                      className="h-9 bg-[#FF3B6B] hover:bg-[#E02956] text-white text-xs font-bold"
+                    >
+                      {simRunning && <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />}
+                      10회 연속 확률/시퀀스 시뮬레이션
+                    </Button>
+                  </div>
+
+                  {simResult?.engineType === 'WELCOME_SPIN' && (
+                    <div className="space-y-3">
+                      <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-900 font-semibold">
+                        샘플 1회차 당첨: [{simResult.sampleResult?.label}] ({simResult.sampleResult?.slotType === 'LOSE' ? '꽝' : `+${simResult.sampleResult?.valuePercent}% 게이지`}) · 모드: {simResult.rouletteMode}
+                      </div>
+                      <div className="rounded-xl border border-slate-200 overflow-hidden">
+                        <Table>
+                          <TableHeader className="bg-slate-50">
+                            <TableRow>
+                              <TableHead className="text-[11px]">칸</TableHead>
+                              <TableHead className="text-[11px]">표시 문구</TableHead>
+                              <TableHead className="text-[11px] text-right">설정 확률</TableHead>
+                              <TableHead className="text-[11px] text-right">당첨 횟수</TableHead>
+                              <TableHead className="text-[11px] text-right">실제 비율</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {(simResult.distribution || []).map((row: any) => (
+                              <TableRow key={row.index}>
+                                <TableCell className="text-xs font-mono">{row.index + 1}번</TableCell>
+                                <TableCell className="text-xs font-semibold">{row.label}</TableCell>
+                                <TableCell className="text-xs text-right font-mono">{row.configuredProb}%</TableCell>
+                                <TableCell className="text-xs text-right font-mono font-bold text-[#FF3B6B]">{row.hitCount}회</TableCell>
+                                <TableCell className="text-xs text-right font-mono">{row.actualRatePct}%</TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {simTarget.engineType === 'PARTY_GROUP_BUY' && (
+                <div className="space-y-3">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
+                    <div className="font-bold text-slate-900">100원 파티 공구 라운드 · 초대 달성 검증</div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={simProductId}
+                        onChange={(e) => setSimProductId(e.target.value)}
+                        className="flex-1 min-w-[200px] h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs"
+                      >
+                        <option value="">연결된 첫 번째 100원 공구 상품 자동 선택</option>
+                        {partyPool.filter((p) => p.isParty100Event).map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.title} (정상가 {p.originalPrice.toLocaleString()}원 → {p.party100Price}원)
+                          </option>
+                        ))}
+                      </select>
+                      <Button
+                        size="sm"
+                        disabled={simRunning}
+                        onClick={async () => {
+                          setSimRunning(true)
+                          try {
+                            const res = await simulateAdminEvent(simTarget.id, {
+                              action: 'SIMULATE_ROUND',
+                              productId: simProductId || undefined,
+                            })
+                            setSimResult(res)
+                          } catch (err: any) {
+                            toast({ title: '시뮬레이션 실패', description: err?.response?.data?.message || '오류가 발생했습니다.', variant: 'destructive' })
+                          } finally {
+                            setSimRunning(false)
+                          }
+                        }}
+                        className="h-9 bg-[#FF3B6B] hover:bg-[#E02956] text-white text-xs font-bold"
+                      >
+                        {simRunning && <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />}
+                        가상 3인 파티 라운드 생성·달성 테스트
+                      </Button>
+                    </div>
+                  </div>
+
+                  {simResult?.engineType === 'PARTY_GROUP_BUY' && (
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 space-y-1.5 text-emerald-950">
+                      <div className="font-bold">검증 통과: {simResult.roundSnapshot?.status} (주문 확정 가능)</div>
+                      <div>대상 상품: <b>{simResult.product?.title}</b> ({simResult.product?.originalPrice?.toLocaleString()}원 → {simResult.product?.specialPrice?.toLocaleString()}원)</div>
+                      <div>초대 달성: {simResult.roundSnapshot?.invitedCount} / {simResult.roundSnapshot?.requiredInvites}명 · 광고 조건 충족: {simResult.roundSnapshot?.adVerified ? '완료' : '미완료'}</div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {simTarget.engineType === 'RAFFLE_CAPSULE' && (
+                <div className="space-y-3">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-slate-900">캡슐 오픈 · 즉시 추첨 검증</div>
+                      <div className="text-[11px] text-slate-500">가상 캡슐 5회 오픈으로 일일 제한·보너스 꿀떡·예상 확률을 점검하거나 즉시 추첨을 실행합니다.</div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={simRunning}
+                        onClick={async () => {
+                          setSimRunning(true)
+                          try {
+                            const res = await simulateAdminEvent(simTarget.id, { action: 'SIMULATE_CAPSULE', count: 5 })
+                            setSimResult(res)
+                          } catch (err: any) {
+                            toast({ title: '시뮬레이션 실패', description: err?.response?.data?.message || '오류가 발생했습니다.', variant: 'destructive' })
+                          } finally {
+                            setSimRunning(false)
+                          }
+                        }}
+                        className="h-9 text-xs font-bold border-slate-300"
+                      >
+                        가상 캡슐 5회 오픈 테스트
+                      </Button>
+                      <Button
+                        size="sm"
+                        disabled={simRunning}
+                        onClick={async () => {
+                          setSimRunning(true)
+                          try {
+                            const res = await drawAdminRaffleNow(simTarget.id)
+                            setSimResult({ engineType: 'RAFFLE_DRAW', ...res })
+                            await loadEvents()
+                          } catch (err: any) {
+                            toast({ title: '추첨 실패', description: err?.response?.data?.message || '응모 티켓이 있는지 확인해주세요.', variant: 'destructive' })
+                          } finally {
+                            setSimRunning(false)
+                          }
+                        }}
+                        className="h-9 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+                      >
+                        지금 즉시 추첨 실행
+                      </Button>
+                    </div>
+                  </div>
+
+                  {simResult?.engineType === 'RAFFLE_CAPSULE' && (
+                    <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+                      <div className="font-bold text-slate-900">
+                        허용 오픈: {simResult.allowedOpens}회 (일일 한도 {simResult.dailyMaxCapsules}회 · 차단 {simResult.blockedByDailyLimit}회)
+                      </div>
+                      <div className="text-slate-600">
+                        총 가상 보너스 꿀떡: <b className="text-[#FF3B6B]">{simResult.totalBonusHoney}</b> · 예상 누적 티켓: <b>{simResult.projectedTotalTickets}장</b> · 예상 당첨 확률: <b>{simResult.projectedWinRatePct}%</b>
+                      </div>
+                    </div>
+                  )}
+
+                  {simResult?.engineType === 'RAFFLE_DRAW' && (
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 space-y-1.5 text-emerald-950">
+                      <div className="font-bold">{simResult.roundNo}회차 추첨 완료 · 총 {simResult.winnersCount}명 당첨</div>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {(simResult.winners || []).map((w: any) => (
+                          <Badge key={w.id} variant="outline" className="bg-white border-emerald-200 text-emerald-900 text-[11px]">
+                            {w.rankLabel} · {w.maskedNickname} ({w.prizeName})
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {simTarget.engineType === 'PROMO_BANNER' && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-slate-600">
+                  일반 안내·배너형 이벤트입니다. 우측 상단의 <b>[고객 웹 실제 화면 미리보기]</b> 버튼을 눌러 노출 상태를 확인해주세요.
+                </div>
+              )}
+            </div>
+          )}
+
+          <DialogFooter className="border-t border-slate-100 pt-3">
+            <Button size="sm" variant="outline" onClick={() => setSimTarget(null)} className="h-9 text-xs">
+              닫기
             </Button>
           </DialogFooter>
         </DialogContent>

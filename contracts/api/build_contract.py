@@ -1799,6 +1799,14 @@ endpoints = [
         "responses": {"201": {"description": "Event campaign duplicated"}},
     },
     {
+        "path": "/admin/events/{id}/simulate",
+        "method": "post",
+        "summary": "어드민 이벤트 동작 시뮬레이션 테스트",
+        "tags": ["admin"],
+        "public": False,
+        "responses": {"201": {"description": "Simulation result"}},
+    },
+    {
         "path": "/admin/events/{id}/reset-progress",
         "method": "post",
         "summary": "어드민 특정 이벤트 참여·소진 현황 초기화",

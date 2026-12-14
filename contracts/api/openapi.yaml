@@ -2860,6 +2860,18 @@ paths:
         -
           bearerAuth:
 
+  /admin/events/{id}/simulate:
+    post:
+      summary: "어드민 이벤트 동작 시뮬레이션 테스트"
+      tags:
+        - "admin"
+      responses:
+        201:
+          description: "Simulation result"
+      security:
+        -
+          bearerAuth:
+
   /admin/events/{id}/reset-progress:
     post:
       summary: "어드민 특정 이벤트 참여·소진 현황 초기화"

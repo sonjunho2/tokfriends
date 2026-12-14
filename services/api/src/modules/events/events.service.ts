@@ -190,35 +190,130 @@ export class EventsService implements OnModuleInit {
   }
 
   async listAllAdmin() {
-    const [campaigns, progressRows] = await Promise.all([
+    const [campaigns, progressRows, partyRows, raffleEntries, raffleWinners, basePartyPool] = await Promise.all([
       this.prisma.eventCampaign.findMany({
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
       }),
       this.prisma.eventCampaignProgress.findMany({
-        select: { campaignId: true, progressPct: true, claimedAt: true },
+        select: { campaignId: true, progressPct: true, claimedAt: true, spinCount: true },
       }),
+      this.prisma.eventPartyRound.findMany({
+        select: { campaignId: true, productId: true, status: true, specialPrice: true },
+      }),
+      this.prisma.eventRaffleEntry.findMany({
+        select: { campaignId: true, roundNo: true, userId: true, ticketCount: true },
+      }),
+      this.prisma.eventRaffleWinner.findMany({
+        select: { campaignId: true, roundNo: true },
+      }),
+      this.getParty100Catalog([]),
     ]);
 
-    const statsMap = new Map<string, { participantCount: number; completedCount: number }>();
+    const productPriceMap = new Map<string, number>();
+    const autoPartyIds = new Set<string>();
+    for (const p of basePartyPool) {
+      productPriceMap.set(p.id, Number(p.originalPrice || 0));
+      if (p.isParty100Event) autoPartyIds.add(p.id);
+    }
+
+    const spinStatsMap = new Map<string, { participantCount: number; completedCount: number; totalSpins: number }>();
     for (const row of progressRows) {
-      const cur = statsMap.get(row.campaignId) ?? { participantCount: 0, completedCount: 0 };
+      const cur = spinStatsMap.get(row.campaignId) ?? { participantCount: 0, completedCount: 0, totalSpins: 0 };
       cur.participantCount += 1;
+      cur.totalSpins += Number(row.spinCount || 0);
       if (row.claimedAt || row.progressPct >= 100) {
         cur.completedCount += 1;
       }
-      statsMap.set(row.campaignId, cur);
+      spinStatsMap.set(row.campaignId, cur);
+    }
+
+    const partyStatsMap = new Map<string, { activeRounds: number; completedOrders: number; subsidySpent: number }>();
+    for (const row of partyRows) {
+      const cur = partyStatsMap.get(row.campaignId) ?? { activeRounds: 0, completedOrders: 0, subsidySpent: 0 };
+      if (row.status === 'CLAIMED') {
+        cur.completedOrders += 1;
+        const orig = productPriceMap.get(row.productId) ?? Number(row.specialPrice || 100);
+        cur.subsidySpent += Math.max(0, orig - Number(row.specialPrice || 100));
+      } else {
+        cur.activeRounds += 1;
+      }
+      partyStatsMap.set(row.campaignId, cur);
     }
 
     return campaigns.map((c) => {
-      const st = statsMap.get(c.id) ?? { participantCount: 0, completedCount: 0 };
-      const cfg = this.parseCampaignConfig(c);
-      const unitValue = cfg.rewardType === 'POINT' ? cfg.rewardHoney : Number((c.configJson as any)?.dealPriceKrw ?? 0);
-      const spentBudget = st.completedCount * unitValue;
+      const rawCfg = (c.configJson && typeof c.configJson === 'object' ? c.configJson : {}) as Record<string, any>;
+      if (c.engineType === 'WELCOME_SPIN') {
+        const st = spinStatsMap.get(c.id) ?? { participantCount: 0, completedCount: 0, totalSpins: 0 };
+        const cfg = this.parseCampaignConfig(c);
+        const unitValue = cfg.rewardType === 'POINT' ? cfg.rewardHoney : 0;
+        const budgetSpent = st.completedCount * unitValue;
+        return {
+          ...c,
+          participantCount: st.participantCount,
+          completedCount: st.completedCount,
+          spentBudget: budgetSpent,
+          engineMetrics: {
+            engineType: 'WELCOME_SPIN' as const,
+            participantCount: st.participantCount,
+            totalSpins: st.totalSpins,
+            completedCount: st.completedCount,
+            budgetSpent,
+          },
+        };
+      }
+
+      if (c.engineType === 'PARTY_GROUP_BUY') {
+        const st = partyStatsMap.get(c.id) ?? { activeRounds: 0, completedOrders: 0, subsidySpent: 0 };
+        const selectedIds: string[] = Array.isArray(rawCfg.selectedProductIds) ? rawCfg.selectedProductIds : [];
+        const combinedIds = new Set([...Array.from(autoPartyIds), ...selectedIds.filter(Boolean)]);
+        return {
+          ...c,
+          participantCount: st.activeRounds + st.completedOrders,
+          completedCount: st.completedOrders,
+          spentBudget: st.subsidySpent,
+          engineMetrics: {
+            engineType: 'PARTY_GROUP_BUY' as const,
+            activeRounds: st.activeRounds,
+            completedOrders: st.completedOrders,
+            productCount: combinedIds.size,
+            subsidySpent: st.subsidySpent,
+          },
+        };
+      }
+
+      if (c.engineType === 'RAFFLE_CAPSULE') {
+        const rCfg = this.parseRaffleConfig(rawCfg);
+        const curEntries = raffleEntries.filter((e) => e.campaignId === c.id && e.roundNo === rCfg.currentRoundNo);
+        const participantCount = curEntries.filter((e) => e.ticketCount > 0).length;
+        const totalTickets = curEntries.reduce((s, e) => s + Number(e.ticketCount || 0), 0);
+        const totalWinners = rCfg.prizes.reduce((s, p) => s + p.winnerCount, 0);
+        const isDrawn = rCfg.drawnRoundNos.includes(rCfg.currentRoundNo);
+        const drawnWinners = raffleWinners.filter((w) => w.campaignId === c.id && w.roundNo === rCfg.currentRoundNo).length;
+        return {
+          ...c,
+          participantCount,
+          completedCount: drawnWinners,
+          spentBudget: 0,
+          engineMetrics: {
+            engineType: 'RAFFLE_CAPSULE' as const,
+            participantCount,
+            totalTickets,
+            prizeCount: rCfg.prizes.length,
+            totalWinners,
+            isDrawn,
+            drawnWinners,
+          },
+        };
+      }
+
       return {
         ...c,
-        participantCount: st.participantCount,
-        completedCount: st.completedCount,
-        spentBudget,
+        participantCount: 0,
+        completedCount: 0,
+        spentBudget: 0,
+        engineMetrics: {
+          engineType: c.engineType,
+        },
       };
     });
   }
@@ -1879,5 +1974,200 @@ export class EventsService implements OnModuleInit {
       data: { isHidden: Boolean(isHidden) },
     });
     return { ok: true, review: updated };
+  }
+
+  // =========================================================================
+  // 어드민 원클릭 이벤트 동작 시뮬레이터 (테스트)
+  // =========================================================================
+  async simulateCampaign(
+    campaignId: string,
+    body: { action?: string; count?: number; productId?: string },
+  ) {
+    const campaign = await this.prisma.eventCampaign.findUnique({ where: { id: campaignId } });
+    if (!campaign) throw new NotFoundException('이벤트를 찾을 수 없습니다.');
+
+    if (campaign.engineType === 'WELCOME_SPIN') {
+      const count = Math.max(1, Math.min(20, Number(body?.count || 10)));
+      const cfg = this.parseCampaignConfig(campaign);
+      const slots = cfg.rouletteSlots;
+      if (slots.length === 0) {
+        throw new BadRequestException('설정된 룰렛 슬롯이 없습니다.');
+      }
+
+      const hitMap = new Map<number, number>();
+      const runs: Array<{ spinNo: number; wonSlotIndex: number; label: string; slotType: string; valuePercent: number; valuePoint: number }> = [];
+
+      for (let i = 0; i < count; i++) {
+        let wonSlotIndex = 0;
+        if (cfg.rouletteMode === 'SEQUENCE' && cfg.rouletteSequence.length > 0) {
+          const seqIdx = cfg.rouletteSequence[i % cfg.rouletteSequence.length];
+          wonSlotIndex = slots[seqIdx] ? seqIdx : 0;
+        } else {
+          const totalProb = slots.reduce((s, sl) => s + Math.max(0, Number(sl.probability || 0)), 0);
+          if (totalProb > 0) {
+            let r = Math.random() * totalProb;
+            for (let idx = 0; idx < slots.length; idx++) {
+              r -= Math.max(0, Number(slots[idx].probability || 0));
+              if (r <= 0) {
+                wonSlotIndex = idx;
+                break;
+              }
+            }
+          } else {
+            wonSlotIndex = Math.floor(Math.random() * slots.length);
+          }
+        }
+        const won = slots[wonSlotIndex];
+        hitMap.set(wonSlotIndex, (hitMap.get(wonSlotIndex) || 0) + 1);
+        runs.push({
+          spinNo: i + 1,
+          wonSlotIndex,
+          label: won.label,
+          slotType: won.slotType,
+          valuePercent: won.valuePercent,
+          valuePoint: won.valuePoint,
+        });
+      }
+
+      const distribution = slots.map((sl, idx) => {
+        const hitCount = hitMap.get(idx) || 0;
+        return {
+          index: idx,
+          label: sl.label,
+          slotType: sl.slotType,
+          valuePercent: sl.valuePercent,
+          valuePoint: sl.valuePoint,
+          configuredProb: sl.probability,
+          hitCount,
+          actualRatePct: Number(((hitCount / count) * 100).toFixed(1)),
+        };
+      });
+
+      return {
+        ok: true,
+        engineType: 'WELCOME_SPIN',
+        action: 'SIMULATE_SPINS',
+        rouletteMode: cfg.rouletteMode,
+        count,
+        sampleResult: runs[0],
+        distribution,
+        runs,
+      };
+    }
+
+    if (campaign.engineType === 'PARTY_GROUP_BUY') {
+      const rawCfg = (campaign.configJson && typeof campaign.configJson === 'object' ? campaign.configJson : {}) as Record<string, any>;
+      const requiredInvites = Math.max(1, Math.min(10, Number(rawCfg.requiredInvites ?? rawCfg.inviteRequiredCount ?? 2)));
+      const specialPrice = Math.max(0, Number(rawCfg.specialPrice ?? rawCfg.dealPriceKrw ?? 100));
+      const requireAdView = Boolean(rawCfg.requireAdView ?? rawCfg.requireAdWatch);
+      const selectedIds = Array.isArray(rawCfg.selectedProductIds) ? rawCfg.selectedProductIds : [];
+      const catalog = await this.getParty100Catalog(selectedIds);
+      const targetProd =
+        (body?.productId ? catalog.find((p) => p.id === body.productId) : null) || catalog[0] || null;
+
+      if (!targetProd) {
+        throw new BadRequestException('테스트할 100원 공구 상품이 연결되어 있지 않습니다.');
+      }
+
+      const simUserId = `sim-admin-${Date.now()}`;
+      const simInvites = Array.from({ length: requiredInvites }, (_, i) => `sim-friend-${i + 1}`);
+      const created = await this.prisma.eventPartyRound.create({
+        data: {
+          campaignId,
+          userId: simUserId,
+          productId: targetProd.id,
+          sourceModel: targetProd.sourceModel,
+          roundNumber: 1,
+          requiredInvites,
+          specialPrice,
+          invitedUserIds: simInvites,
+          adVerified: true,
+          status: 'READY_TO_CLAIM',
+        },
+      });
+      await this.prisma.eventPartyRound.delete({ where: { id: created.id } }).catch(() => null);
+
+      return {
+        ok: true,
+        engineType: 'PARTY_GROUP_BUY',
+        action: 'SIMULATE_ROUND',
+        verified: true,
+        product: {
+          id: targetProd.id,
+          title: targetProd.title,
+          originalPrice: targetProd.originalPrice,
+          specialPrice,
+          sourceModel: targetProd.sourceModel,
+        },
+        roundSnapshot: {
+          roundId: created.id,
+          requiredInvites,
+          invitedCount: simInvites.length,
+          adVerified: true,
+          requireAdView,
+          status: 'READY_TO_CLAIM',
+          canClaimOrder: true,
+        },
+      };
+    }
+
+    if (campaign.engineType === 'RAFFLE_CAPSULE') {
+      const count = Math.max(1, Math.min(10, Number(body?.count || 5)));
+      const cfg = this.parseRaffleConfig(campaign.configJson);
+      const roundNo = cfg.currentRoundNo;
+      const entries = await this.prisma.eventRaffleEntry.findMany({
+        where: { campaignId, roundNo },
+      });
+      const existingTotalTickets = entries.reduce((s, e) => s + Number(e.ticketCount || 0), 0);
+      const participantCount = entries.filter((e) => e.ticketCount > 0).length;
+
+      const allowedOpens = Math.min(count, cfg.dailyMaxCapsules);
+      const blockedByDailyLimit = Math.max(0, count - allowedOpens);
+      const results: Array<{ openNo: number; ticketGained: number; bonusHoney: number }> = [];
+      let totalBonusHoney = 0;
+
+      for (let i = 0; i < allowedOpens; i++) {
+        const bonusHoney =
+          cfg.maxBonusHoney > 0
+            ? cfg.minBonusHoney + Math.floor(Math.random() * (cfg.maxBonusHoney - cfg.minBonusHoney + 1))
+            : 0;
+        totalBonusHoney += bonusHoney;
+        results.push({ openNo: i + 1, ticketGained: 1, bonusHoney });
+      }
+
+      const projectedTotalTickets = existingTotalTickets + allowedOpens;
+      const totalWinners = cfg.prizes.reduce((s, p) => s + p.winnerCount, 0);
+      const projectedWinRatePct =
+        projectedTotalTickets > 0
+          ? Math.min(
+              100,
+              Number(
+                ((1 - Math.pow(1 - allowedOpens / projectedTotalTickets, Math.min(totalWinners, participantCount + 1))) * 100).toFixed(1),
+              ),
+            )
+          : 0;
+
+      return {
+        ok: true,
+        engineType: 'RAFFLE_CAPSULE',
+        action: 'SIMULATE_CAPSULE',
+        requestedCount: count,
+        dailyMaxCapsules: cfg.dailyMaxCapsules,
+        allowedOpens,
+        blockedByDailyLimit,
+        totalBonusHoney,
+        existingTotalTickets,
+        projectedTotalTickets,
+        projectedWinRatePct,
+        results,
+      };
+    }
+
+    return {
+      ok: true,
+      engineType: campaign.engineType,
+      action: body?.action || 'PREVIEW',
+      message: '배너형 이벤트는 고객 웹 미리보기에서 바로 확인할 수 있습니다.',
+    };
   }
 }

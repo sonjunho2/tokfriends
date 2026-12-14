@@ -1,7 +1,7 @@
 {
   "metadata": {
-    "generatedAt": "2026-12-14T05:31:38.008594Z",
-    "endpointCount": 137,
+    "generatedAt": "2026-12-14T05:50:23.225598Z",
+    "endpointCount": 138,
     "authentication": {
       "default": "bearer",
       "publicEndpoints": [
@@ -4108,6 +4108,22 @@
       "responses": {
         "201": {
           "description": "Event campaign duplicated"
+        }
+      }
+    },
+    {
+      "path": "/admin/events/{id}/simulate",
+      "method": "POST",
+      "summary": "어드민 이벤트 동작 시뮬레이션 테스트",
+      "tags": [
+        "admin"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "201": {
+          "description": "Simulation result"
         }
       }
     },

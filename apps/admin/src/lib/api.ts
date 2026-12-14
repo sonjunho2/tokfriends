@@ -4193,6 +4193,22 @@ export interface EventCampaignItem {
   participantCount?: number;
   completedCount?: number;
   spentBudget?: number;
+  engineMetrics?: {
+    engineType: EventEngineType;
+    participantCount?: number;
+    totalSpins?: number;
+    completedCount?: number;
+    budgetSpent?: number;
+    activeRounds?: number;
+    completedOrders?: number;
+    productCount?: number;
+    subsidySpent?: number;
+    totalTickets?: number;
+    prizeCount?: number;
+    totalWinners?: number;
+    isDrawn?: boolean;
+    drawnWinners?: number;
+  };
   createdAt: string;
   updatedAt: string;
 }
@@ -4502,6 +4518,14 @@ export async function drawAdminRaffleNow(
   id: string,
 ): Promise<{ ok: boolean; roundNo: number; winnersCount: number; winners: RaffleWinnerItem[] }> {
   const res = await api.post(`/admin/events/${id}/raffle/draw-now`);
+  return res.data;
+}
+
+export async function simulateAdminEvent(
+  id: string,
+  body: { action?: string; count?: number; productId?: string },
+): Promise<any> {
+  const res = await api.post(`/admin/events/${id}/simulate`, body);
   return res.data;
 }
 
