@@ -240,6 +240,7 @@ export class AuthService implements OnModuleInit {
     privacyAgreed?: boolean;
     locationAgreed?: boolean;
     marketingAgreed?: boolean;
+    referralCode?: string;
   }) {
     const email = (dto.email || '').trim().toLowerCase();
     const password = (dto.password || '').trim();
@@ -265,6 +266,14 @@ export class AuthService implements OnModuleInit {
       finalNick = `${rawNick}_${Math.random().toString(36).slice(2, 6)}`;
     }
 
+    const rawRef = String(dto.referralCode || '').trim().toUpperCase();
+    const inviter = rawRef
+      ? await this.prisma.user.findUnique({
+          where: { referralCode: rawRef },
+          select: { id: true },
+        })
+      : null;
+
     const now = new Date();
     const passwordHash = await argon2.hash(password);
     const user = await this.prisma.user.create({
@@ -273,6 +282,7 @@ export class AuthService implements OnModuleInit {
         nickname: finalNick,
         displayName: (dto.displayName || finalNick).trim(),
         passwordHash,
+        referredByUserId: inviter?.id || null,
         provider: 'email',
         role: 'user',
         status: 'active',

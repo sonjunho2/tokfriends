@@ -772,7 +772,23 @@ export class StoreController {
       }
     }
 
-    if (!code) {
+    let inviter: { id: string; identityCi: string | null } | null = null;
+    if (code) {
+      inviter = await this.prisma.user.findUnique({
+        where: { referralCode: code },
+        select: { id: true, identityCi: true },
+      });
+      if (!inviter) {
+        throw new BadRequestException('유효하지 않은 친구초대 코드입니다.');
+      }
+    } else if (currentUser.referredByUserId && !currentUser.referralRewardedAt) {
+      inviter = await this.prisma.user.findUnique({
+        where: { id: currentUser.referredByUserId },
+        select: { id: true, identityCi: true },
+      });
+    }
+
+    if (!inviter) {
       return {
         ok: true,
         ciVerified: true,
@@ -784,14 +800,6 @@ export class StoreController {
 
     if (currentUser.referralRewardedAt) {
       throw new BadRequestException('이미 친구초대 가입 보상을 수령하셨습니다.');
-    }
-
-    const inviter = await this.prisma.user.findUnique({
-      where: { referralCode: code },
-      select: { id: true, identityCi: true },
-    });
-    if (!inviter) {
-      throw new BadRequestException('유효하지 않은 친구초대 코드입니다.');
     }
     if (inviter.id === userId || (inviter.identityCi && inviter.identityCi === ci)) {
       throw new BadRequestException('본인 또는 동일 명의 계정의 초대 코드는 사용할 수 없습니다.');

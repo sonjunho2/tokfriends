@@ -4032,7 +4032,16 @@ export async function verifyWebCiAndReferral(payload: {
   rewardPoints?: number;
   message: string;
 }> {
-  const res = await api.post('/store/rewards/referral/verify-ci', payload);
+  const pendingRef =
+    typeof window !== 'undefined' ? (localStorage.getItem('mocco_pending_ref') || '').trim().toUpperCase() : '';
+  const body = {
+    ...payload,
+    referralCode: payload.referralCode || (pendingRef || undefined),
+  };
+  const res = await api.post('/store/rewards/referral/verify-ci', body);
+  if (res.data?.referralRewarded && typeof window !== 'undefined') {
+    localStorage.removeItem('mocco_pending_ref');
+  }
   return res.data;
 }
 

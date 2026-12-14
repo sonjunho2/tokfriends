@@ -194,6 +194,13 @@ export function WebAuthProvider({ children }: { children: React.ReactNode }) {
 
   // Initialize from storage on mount & listen for real-time admin sanctions
   useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search)
+      const refCode = (params.get('ref') || params.get('invite') || '').trim().toUpperCase()
+      if (refCode) {
+        localStorage.setItem('mocco_pending_ref', refCode)
+      }
+    } catch {}
     const loadAndVerify = () => {
       try {
         const saved = localStorage.getItem(STORAGE_KEY)
@@ -480,6 +487,8 @@ export function WebAuthProvider({ children }: { children: React.ReactNode }) {
     async (email: string, pass: string, nickname: string, consents: ConsentPayload) => {
       const cleanEmail = email.trim().toLowerCase()
       try {
+        const pendingRef =
+          typeof window !== 'undefined' ? (localStorage.getItem('mocco_pending_ref') || '').trim().toUpperCase() : ''
         const response = await fetch('/api/backend/auth/signup/email', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -492,6 +501,7 @@ export function WebAuthProvider({ children }: { children: React.ReactNode }) {
             privacyAgreed: consents.privacyAgreed,
             locationAgreed: Boolean(consents.locationAgreed),
             marketingAgreed: Boolean(consents.marketingAgreed),
+            ...(pendingRef ? { referralCode: pendingRef } : {}),
           }),
         })
         const resData = await response.json().catch(() => ({}))
