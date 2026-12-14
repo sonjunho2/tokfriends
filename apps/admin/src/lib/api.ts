@@ -4437,6 +4437,7 @@ export interface RafflePrizeConfig {
   winnerCount: number;
   goodsCode?: string;
   honeyAmount?: number;
+  unitCost?: number;
 }
 
 export interface RaffleWinnerItem {
@@ -4501,7 +4502,7 @@ export async function getEventRaffleStatus(id: string): Promise<{ ok: boolean } 
 
 export async function openEventRaffleCapsule(
   id: string,
-): Promise<{ ok: boolean; ticketGained: number; bonusHoney: number; status: EventRaffleStatus }> {
+): Promise<{ ok: boolean; ticketGained: number; bonusHoney: number; budgetCapped?: boolean; status: EventRaffleStatus }> {
   const res = await api.post(`/events/${id}/raffle/open-capsule`);
   return res.data;
 }

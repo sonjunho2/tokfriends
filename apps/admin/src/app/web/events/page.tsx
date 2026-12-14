@@ -186,6 +186,8 @@ export default function WebEventsHubPage() {
     phase: 'SHAKING' | 'OPENED'
     ticketGained: number
     bonusHoney: number
+    myTickets: number
+    estimatedWinRatePct: number
   } | null>(null)
   const [reviewModal, setReviewModal] = useState<{
     campaignId: string
@@ -998,11 +1000,13 @@ export default function WebEventsHubPage() {
                                       phase: 'SHAKING',
                                       ticketGained: 1,
                                       bonusHoney: 0,
+                                      myTickets: rStatus?.myTickets ?? 0,
+                                      estimatedWinRatePct: rStatus?.estimatedWinRatePct ?? 0,
                                     })
                                     try {
                                       const [res] = await Promise.all([
                                         openEventRaffleCapsule(ev.id),
-                                        new Promise((r) => setTimeout(r, 950)),
+                                        new Promise((r) => setTimeout(r, 1100)),
                                       ])
                                       if (res?.status) {
                                         setRaffleStatusMap((prev) => ({ ...prev, [ev.id]: res.status }))
@@ -1013,6 +1017,8 @@ export default function WebEventsHubPage() {
                                         phase: 'OPENED',
                                         ticketGained: res.ticketGained ?? 1,
                                         bonusHoney: res.bonusHoney ?? 0,
+                                        myTickets: res.status?.myTickets ?? (rStatus?.myTickets ?? 0) + 1,
+                                        estimatedWinRatePct: res.status?.estimatedWinRatePct ?? rStatus?.estimatedWinRatePct ?? 0,
                                       })
                                     } catch (err: any) {
                                       setCapsuleAnimModal(null)
@@ -1308,38 +1314,183 @@ export default function WebEventsHubPage() {
       </Dialog>
 
       <Dialog open={Boolean(capsuleAnimModal)} onOpenChange={(open) => { if (!open && capsuleAnimModal?.phase === 'OPENED') setCapsuleAnimModal(null) }}>
-        <DialogContent className="max-w-sm text-center p-6">
+        <DialogContent
+          className="max-w-md border-slate-800 p-0 overflow-hidden text-white"
+          style={{ backgroundColor: 'rgba(15, 23, 42, 0.96)' }}
+        >
+          <style>{`
+            @keyframes moccoCapsuleShake {
+              0%, 100% { transform: translateX(0) rotate(0deg) scale(1); }
+              15% { transform: translateX(-9px) rotate(-7deg) scale(1.03); }
+              30% { transform: translateX(9px) rotate(7deg) scale(1.04); }
+              45% { transform: translateX(-8px) rotate(-6deg) scale(1.05); }
+              60% { transform: translateX(8px) rotate(6deg) scale(1.05); }
+              75% { transform: translateX(-5px) rotate(-4deg) scale(1.03); }
+            }
+            @keyframes moccoBurstPop {
+              0% { transform: scale(0.35); opacity: 0; }
+              65% { transform: scale(1.08); opacity: 1; }
+              100% { transform: scale(1); opacity: 1; }
+            }
+            @keyframes moccoSunburstSpin {
+              from { transform: rotate(0deg); }
+              to { transform: rotate(360deg); }
+            }
+            @keyframes moccoConfettiBurst {
+              0% { transform: translate(0, 0) scale(0.3) rotate(0deg); opacity: 1; }
+              100% { transform: translate(var(--tx), var(--ty)) scale(1) rotate(var(--rot)); opacity: 0; }
+            }
+          `}</style>
           {capsuleAnimModal && (
-            <div className="space-y-5 py-2">
-              <div className="text-xs font-bold text-[#FF3B6B]">{capsuleAnimModal.title}</div>
-              {capsuleAnimModal.phase === 'SHAKING' ? (
-                <div className="flex flex-col items-center gap-4 py-4">
-                  <div className="w-24 h-24 rounded-full bg-[#FF3B6B]/10 border-4 border-[#FF3B6B] flex items-center justify-center animate-bounce">
-                    <PackageOpen className="w-11 h-11 text-[#FF3B6B]" />
+            <div className="relative flex flex-col items-center justify-center px-6 py-7 text-center overflow-hidden min-h-[420px]">
+              {/* Spotlight Glow */}
+              <div
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    capsuleAnimModal.phase === 'OPENED'
+                      ? 'radial-gradient(circle at 50% 42%, rgba(251, 191, 36, 0.34), rgba(255, 59, 107, 0.16) 40%, rgba(15, 23, 42, 0) 72%)'
+                      : 'radial-gradient(circle at 50% 45%, rgba(255, 59, 107, 0.28), rgba(15, 23, 42, 0) 68%)',
+                }}
+              />
+
+              <Badge className="relative z-10 bg-white/10 text-amber-300 border-white/15 text-[11px] font-bold mb-4">
+                {capsuleAnimModal.title}
+              </Badge>
+
+              {/* 2-Piece 3D Gacha Capsule Stage */}
+              <div className="relative z-10 flex items-center justify-center w-64 h-56 my-1">
+                {capsuleAnimModal.phase === 'OPENED' && (
+                  <>
+                    {/* Sunburst Rays */}
+                    <div
+                      className="pointer-events-none absolute w-64 h-64 rounded-full opacity-40"
+                      style={{
+                        background:
+                          'repeating-conic-gradient(from 0deg, rgba(253, 224, 71, 0.5) 0deg 12deg, transparent 12deg 24deg)',
+                        animation: 'moccoSunburstSpin 12s linear infinite',
+                        maskImage: 'radial-gradient(circle, black 25%, transparent 72%)',
+                        WebkitMaskImage: 'radial-gradient(circle, black 25%, transparent 72%)',
+                      }}
+                    />
+                    {/* 44 Confetti Particles */}
+                    {Array.from({ length: 44 }).map((_, idx) => {
+                      const angle = (idx / 44) * Math.PI * 2 + (idx % 3) * 0.14
+                      const dist = 85 + ((idx * 19) % 85)
+                      const tx = `${Math.round(Math.cos(angle) * dist)}px`
+                      const ty = `${Math.round(Math.sin(angle) * dist)}px`
+                      const rot = `${(idx % 2 === 0 ? 1 : -1) * (160 + (idx % 5) * 45)}deg`
+                      const colors = ['#FF3B6B', '#FBBF24', '#34D399', '#60A5FA', '#F472B6', '#FDE047']
+                      const bg = colors[idx % colors.length]
+                      const size = idx % 3 === 0 ? 'w-2.5 h-2.5 rounded-full' : 'w-2.5 h-1.5 rounded-sm'
+                      return (
+                        <span
+                          key={idx}
+                          className={`pointer-events-none absolute ${size}`}
+                          style={{
+                            backgroundColor: bg,
+                            ['--tx' as any]: tx,
+                            ['--ty' as any]: ty,
+                            ['--rot' as any]: rot,
+                            animation: 'moccoConfettiBurst 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                          }}
+                        />
+                      )
+                    })}
+                  </>
+                )}
+
+                {/* 3D Capsule Assembly */}
+                <div
+                  className="relative flex flex-col items-center justify-center"
+                  style={
+                    capsuleAnimModal.phase === 'SHAKING'
+                      ? { animation: 'moccoCapsuleShake 0.45s ease-in-out infinite' }
+                      : undefined
+                  }
+                >
+                  {/* Top Coral-Pink Dome */}
+                  <div
+                    className={`relative w-32 h-16 rounded-t-full border-2 border-white/40 shadow-xl transition-all duration-500 ${
+                      capsuleAnimModal.phase === 'OPENED' ? '-translate-y-12 -rotate-12 opacity-90' : ''
+                    }`}
+                    style={{
+                      background: 'linear-gradient(155deg, #FF7A9A 0%, #FF3B6B 55%, #B91C47 100%)',
+                    }}
+                  >
+                    <div className="absolute top-2.5 left-5 w-10 h-3.5 rounded-full bg-white/35 -rotate-12" />
                   </div>
-                  <div className="text-sm font-extrabold text-slate-900">캡슐을 여는 중입니다...</div>
+
+                  {/* Center Golden Lock Ring (visible during shaking, splits open on OPENED) */}
+                  <div
+                    className={`relative z-20 -my-2 flex items-center justify-center w-36 h-4 rounded-full border border-amber-200/80 shadow-md transition-all duration-300 ${
+                      capsuleAnimModal.phase === 'OPENED' ? 'scale-110 opacity-0' : 'opacity-100'
+                    }`}
+                    style={{
+                      background: 'linear-gradient(90deg, #D97706 0%, #FDE68A 45%, #F59E0B 80%, #B45309 100%)',
+                    }}
+                  >
+                    <div className="w-6 h-6 rounded-full bg-gradient-to-br from-amber-200 to-amber-500 border-2 border-white shadow" />
+                  </div>
+
+                  {/* Bottom Translucent Glow Shell */}
+                  <div
+                    className={`relative w-32 h-16 rounded-b-full border-2 border-white/50 shadow-xl transition-all duration-500 ${
+                      capsuleAnimModal.phase === 'OPENED' ? 'translate-y-11 rotate-6 opacity-90' : ''
+                    }`}
+                    style={{
+                      background: 'linear-gradient(180deg, rgba(255,255,255,0.95) 0%, rgba(226,232,240,0.9) 100%)',
+                    }}
+                  />
+
+                  {/* Center Burst Reward Cards (Phase 2/3) */}
+                  {capsuleAnimModal.phase === 'OPENED' && (
+                    <div
+                      className="absolute z-30 flex flex-col items-center gap-2 w-60"
+                      style={{ animation: 'moccoBurstPop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards' }}
+                    >
+                      <div
+                        className="w-full rounded-xl border-2 border-amber-300 px-3.5 py-2.5 shadow-2xl text-slate-950"
+                        style={{
+                          background: 'linear-gradient(135deg, #FEF3C7 0%, #FBBF24 55%, #F59E0B 100%)',
+                        }}
+                      >
+                        <div className="text-[10px] font-black tracking-wider uppercase text-amber-900">
+                          RAFFLE TICKET +{capsuleAnimModal.ticketGained}
+                        </div>
+                        <div className="text-sm font-black">황금 래플 응모권 획득</div>
+                      </div>
+                      {capsuleAnimModal.bonusHoney > 0 && (
+                        <div className="rounded-full bg-[#FF3B6B] border border-pink-300 px-4 py-1 text-xs font-extrabold text-white shadow-lg">
+                          +{capsuleAnimModal.bonusHoney.toLocaleString()} 무료 꿀떡 지급!
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {capsuleAnimModal.phase === 'SHAKING' ? (
+                <div className="relative z-10 mt-3 space-y-1">
+                  <div className="text-base font-black text-white">모꼬 캡슐 충전 중...</div>
+                  <div className="text-xs text-slate-300">황금 티켓과 보너스 꿀떡이 곧 터집니다!</div>
                 </div>
               ) : (
-                <div className="flex flex-col items-center gap-4 py-2">
-                  <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[#FF3B6B] to-[#FF7A9A] flex items-center justify-center shadow-lg">
-                    <Sparkles className="w-11 h-11 text-white" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <div className="text-lg font-black text-slate-900">캡슐 오픈 완료!</div>
-                    <div className="flex items-center justify-center gap-2">
-                      <Badge className="bg-slate-900 text-white border-none text-xs px-3 py-1">
-                        응모 티켓 +{capsuleAnimModal.ticketGained}장
-                      </Badge>
-                      {capsuleAnimModal.bonusHoney > 0 && (
-                        <Badge className="bg-[#FF3B6B] text-white border-none text-xs px-3 py-1">
-                          +{capsuleAnimModal.bonusHoney} 무료 꿀떡
-                        </Badge>
-                      )}
+                <div className="relative z-10 w-full mt-3 space-y-3">
+                  <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 flex items-center justify-around text-xs">
+                    <div>
+                      <div className="text-slate-300 text-[11px]">내 누적 티켓</div>
+                      <div className="text-base font-black text-amber-300">{capsuleAnimModal.myTickets}장</div>
+                    </div>
+                    <div className="h-7 w-px bg-white/15" />
+                    <div>
+                      <div className="text-slate-300 text-[11px]">예상 당첨 확률</div>
+                      <div className="text-base font-black text-white">{capsuleAnimModal.estimatedWinRatePct}%</div>
                     </div>
                   </div>
                   <Button
                     onClick={() => setCapsuleAnimModal(null)}
-                    className="w-full h-10 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+                    className="w-full h-11 bg-[#FF3B6B] hover:bg-[#E02956] text-white text-sm font-extrabold"
                   >
                     확인
                   </Button>

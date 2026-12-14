@@ -1500,6 +1500,7 @@ export class EventsService implements OnModuleInit {
       winnerCount: Math.max(1, Number(p?.winnerCount || 1)),
       goodsCode: String(p?.goodsCode || ''),
       honeyAmount: Math.max(0, Number(p?.honeyAmount || 0)),
+      unitCost: Math.max(0, Number(p?.unitCost || 0)),
     }));
     const drawAt = cfg.drawAt ? String(cfg.drawAt) : this.getNextSunday21KstIso();
     const autoNotifyWinner = cfg.autoNotifyWinner !== false;
@@ -1658,6 +1659,33 @@ export class EventsService implements OnModuleInit {
     };
   }
 
+  private computeWeightedBonusHoney(min: number, max: number): number {
+    if (max <= 0) return 0;
+    const safeMin = Math.max(0, min);
+    const safeMax = Math.max(safeMin, max);
+    const span = safeMax - safeMin;
+    if (span === 0) return safeMin;
+
+    const roll = Math.random();
+    let low = safeMin;
+    let high = safeMax;
+    if (roll < 0.8) {
+      // 80%: 소액 구간
+      low = safeMin;
+      high = safeMin + Math.floor(span * 0.2);
+    } else if (roll < 0.95) {
+      // 15%: 보너스 중액 구간
+      low = Math.min(safeMax, safeMin + Math.floor(span * 0.21));
+      high = Math.max(low, safeMin + Math.floor(span * 0.5));
+    } else {
+      // 5%: 대박 구간
+      low = Math.min(safeMax, safeMin + Math.floor(span * 0.51));
+      high = safeMax;
+    }
+    if (high <= low) return low;
+    return low + Math.floor(Math.random() * (high - low + 1));
+  }
+
   async openRaffleCapsule(campaignId: string, userId: string) {
     const campaign = await this.prisma.eventCampaign.findUnique({ where: { id: campaignId } });
     if (!campaign || !campaign.isActive) {
@@ -1680,10 +1708,32 @@ export class EventsService implements OnModuleInit {
       throw new BadRequestException(`오늘의 캡슐 오픈 횟수(${cfg.dailyMaxCapsules}회)를 모두 사용했습니다.`);
     }
 
-    const bonusHoney =
-      cfg.maxBonusHoney > 0
-        ? cfg.minBonusHoney + Math.floor(Math.random() * (cfg.maxBonusHoney - cfg.minBonusHoney + 1))
-        : 0;
+    let bonusHoney = this.computeWeightedBonusHoney(cfg.minBonusHoney, cfg.maxBonusHoney);
+    let budgetCapped = false;
+
+    const monthlyLimit = Number(campaign.monthlyBudgetLimit || 0);
+    if (monthlyLimit > 0 && bonusHoney > 0) {
+      const [allEntries, allWinners] = await Promise.all([
+        this.prisma.eventRaffleEntry.findMany({
+          where: { campaignId },
+          select: { bonusHoneyTotal: true },
+        }),
+        this.prisma.eventRaffleWinner.findMany({
+          where: { campaignId },
+          select: { honeyAmount: true, prizeName: true },
+        }),
+      ]);
+      const spentBonus = allEntries.reduce((s, e) => s + Number(e.bonusHoneyTotal || 0), 0);
+      const prizeUnitCostMap = new Map(cfg.prizes.map((p) => [p.prizeName, Number(p.unitCost || 0)]));
+      const spentWinners = allWinners.reduce(
+        (s, w) => s + (Number(w.honeyAmount || 0) || prizeUnitCostMap.get(w.prizeName) || 0),
+        0,
+      );
+      if (spentBonus + spentWinners + bonusHoney > monthlyLimit) {
+        bonusHoney = 0;
+        budgetCapped = true;
+      }
+    }
 
     if (bonusHoney > 0) {
       await this.honeyWallet.awardFreeHoney({
@@ -1721,6 +1771,7 @@ export class EventsService implements OnModuleInit {
       ok: true,
       ticketGained: 1,
       bonusHoney,
+      budgetCapped,
       status,
     };
   }
@@ -2127,10 +2178,7 @@ export class EventsService implements OnModuleInit {
       let totalBonusHoney = 0;
 
       for (let i = 0; i < allowedOpens; i++) {
-        const bonusHoney =
-          cfg.maxBonusHoney > 0
-            ? cfg.minBonusHoney + Math.floor(Math.random() * (cfg.maxBonusHoney - cfg.minBonusHoney + 1))
-            : 0;
+        const bonusHoney = this.computeWeightedBonusHoney(cfg.minBonusHoney, cfg.maxBonusHoney);
         totalBonusHoney += bonusHoney;
         results.push({ openNo: i + 1, ticketGained: 1, bonusHoney });
       }

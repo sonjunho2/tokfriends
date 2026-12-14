@@ -163,15 +163,17 @@ export default function AdminEventsPage() {
   const [dailyMaxCapsules, setDailyMaxCapsules] = useState('3')
   const [showTotalTickets, setShowTotalTickets] = useState(true)
   const [rafflePrizes, setRafflePrizes] = useState<RafflePrizeConfig[]>([
-    { rankLabel: '1등', prizeName: '교촌치킨 허니콤보 + 콜라 1.25L', prizeType: 'GIFTISHOW', winnerCount: 3, goodsCode: '', honeyAmount: 0 },
-    { rankLabel: '2등', prizeName: '스타벅스 아메리카노 T', prizeType: 'GIFTISHOW', winnerCount: 20, goodsCode: '', honeyAmount: 0 },
-    { rankLabel: '3등', prizeName: '500 무료 꿀떡', prizeType: 'POINT', winnerCount: 100, goodsCode: '', honeyAmount: 500 },
+    { rankLabel: '1등', prizeName: '교촌치킨 허니콤보 + 콜라 1.25L', prizeType: 'GIFTISHOW', winnerCount: 3, goodsCode: '', honeyAmount: 0, unitCost: 20000 },
+    { rankLabel: '2등', prizeName: '스타벅스 아메리카노 T', prizeType: 'GIFTISHOW', winnerCount: 20, goodsCode: '', honeyAmount: 0, unitCost: 4500 },
+    { rankLabel: '3등', prizeName: '500 무료 꿀떡', prizeType: 'POINT', winnerCount: 100, goodsCode: '', honeyAmount: 500, unitCost: 500 },
   ])
   const [drawAtLocal, setDrawAtLocal] = useState('')
   const [autoNotifyWinner, setAutoNotifyWinner] = useState(true)
   const [autoSendReward, setAutoSendReward] = useState(true)
   const [reviewBonusHoney, setReviewBonusHoney] = useState('100')
   const [drawingNow, setDrawingNow] = useState(false)
+  const [simAdRevenuePerView, setSimAdRevenuePerView] = useState('25')
+  const [simTargetTickets, setSimTargetTickets] = useState('5000')
   const [targetUrl, setTargetUrl] = useState('')
   const [rouletteMode, setRouletteMode] = useState<'PROBABILITY' | 'SEQUENCE'>('PROBABILITY')
   const [rouletteSlots, setRouletteSlots] = useState<RouletteSlotConfig[]>(() => createDefaultSlots(6, 50))
@@ -242,9 +244,9 @@ export default function AdminEventsPage() {
     setDailyMaxCapsules('3')
     setShowTotalTickets(true)
     setRafflePrizes([
-      { rankLabel: '1등', prizeName: '교촌치킨 허니콤보 + 콜라 1.25L', prizeType: 'GIFTISHOW', winnerCount: 3, goodsCode: '', honeyAmount: 0 },
-      { rankLabel: '2등', prizeName: '스타벅스 아메리카노 T', prizeType: 'GIFTISHOW', winnerCount: 20, goodsCode: '', honeyAmount: 0 },
-      { rankLabel: '3등', prizeName: '500 무료 꿀떡', prizeType: 'POINT', winnerCount: 100, goodsCode: '', honeyAmount: 500 },
+      { rankLabel: '1등', prizeName: '교촌치킨 허니콤보 + 콜라 1.25L', prizeType: 'GIFTISHOW', winnerCount: 3, goodsCode: '', honeyAmount: 0, unitCost: 20000 },
+      { rankLabel: '2등', prizeName: '스타벅스 아메리카노 T', prizeType: 'GIFTISHOW', winnerCount: 20, goodsCode: '', honeyAmount: 0, unitCost: 4500 },
+      { rankLabel: '3등', prizeName: '500 무료 꿀떡', prizeType: 'POINT', winnerCount: 100, goodsCode: '', honeyAmount: 500, unitCost: 500 },
     ])
     setDrawAtLocal('')
     setAutoNotifyWinner(true)
@@ -336,6 +338,37 @@ export default function AdminEventsPage() {
     setMaxAdSpinsPerDay(Number(cfg.maxAdSpinsPerDay ?? 3))
     setDialogOpen(true)
   }
+
+  const raffleBepSummary = useMemo(() => {
+    const adRev = Math.max(0, Number(simAdRevenuePerView || 0))
+    const targetTickets = Math.max(0, Number(simTargetTickets || 0))
+    const minB = Math.max(0, Number(bonusMin || 0))
+    const maxB = Math.max(minB, Number(bonusMax || 0))
+    const span = maxB - minB
+    const weightedAvgBonus =
+      maxB <= 0
+        ? 0
+        : 0.8 * (minB + span * 0.1) + 0.15 * (minB + span * 0.355) + 0.05 * (minB + span * 0.755)
+    const expectedAdRevenue = Math.round(targetTickets * adRev)
+    const totalPrizeCost = rafflePrizes.reduce((sum, p) => {
+      const unit = Number(p.unitCost ?? (p.prizeType === 'POINT' ? p.honeyAmount || 0 : 0))
+      return sum + unit * Math.max(1, Number(p.winnerCount || 1))
+    }, 0)
+    const expectedBonusCost = Math.round(targetTickets * weightedAvgBonus)
+    const totalWinners = rafflePrizes.reduce((sum, p) => sum + Math.max(1, Number(p.winnerCount || 1)), 0)
+    const expectedReviewCost = totalWinners * Math.max(0, Number(reviewBonusHoney || 0))
+    const totalCost = totalPrizeCost + expectedBonusCost + expectedReviewCost
+    const netProfit = expectedAdRevenue - totalCost
+    return {
+      weightedAvgBonus: Number(weightedAvgBonus.toFixed(1)),
+      expectedAdRevenue,
+      totalPrizeCost,
+      expectedBonusCost,
+      expectedReviewCost,
+      totalCost,
+      netProfit,
+    }
+  }, [simAdRevenuePerView, simTargetTickets, bonusMin, bonusMax, rafflePrizes, reviewBonusHoney])
 
   const missionSummary = useMemo(() => {
     const rewardSlots = rouletteSlots.filter((s) => s.slotType === 'REWARD')
@@ -1344,7 +1377,7 @@ export default function AdminEventsPage() {
                               className="h-8 bg-white text-xs font-bold"
                             />
                           </div>
-                          <div className="sm:col-span-3">
+                          <div className="sm:col-span-2">
                             <select
                               value={prize.prizeType}
                               onChange={(e) =>
@@ -1361,7 +1394,7 @@ export default function AdminEventsPage() {
                               <option value="PRODUCT">실물 상품</option>
                             </select>
                           </div>
-                          <div className="sm:col-span-4">
+                          <div className="sm:col-span-3">
                             <Input
                               value={prize.prizeName}
                               onChange={(e) =>
@@ -1395,6 +1428,21 @@ export default function AdminEventsPage() {
                                 className="h-8 bg-white text-xs font-mono"
                               />
                             )}
+                          </div>
+                          <div className="sm:col-span-2">
+                            <Input
+                              type="number"
+                              min={0}
+                              value={prize.unitCost ?? 0}
+                              onChange={(e) =>
+                                setRafflePrizes((prev) =>
+                                  prev.map((p, i) => (i === idx ? { ...p, unitCost: Math.max(0, Number(e.target.value || 0)) } : p)),
+                                )
+                              }
+                              placeholder="1개 원가(원)"
+                              title="경품 1개 원가(원)"
+                              className="h-8 bg-white text-xs"
+                            />
                           </div>
                           <div className="sm:col-span-1 flex items-center gap-1">
                             <Input
@@ -1489,6 +1537,66 @@ export default function AdminEventsPage() {
                       <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
                         <span className="text-xs font-medium text-slate-700">당첨 경품/쿠폰 자동 발송</span>
                         <Switch checked={autoSendReward} onCheckedChange={setAutoSendReward} />
+                      </div>
+                    </div>
+
+                    {/* 실시간 손익(BEP) 방어 계산기 */}
+                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-900">실시간 손익(BEP) 방어 계산기 (가중치 지급 80/15/5% 기준)</span>
+                        <Badge
+                          className={
+                            raffleBepSummary.netProfit >= 0
+                              ? 'bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                              : 'bg-rose-100 text-rose-800 border-rose-200 hover:bg-rose-100'
+                          }
+                        >
+                          {raffleBepSummary.netProfit >= 0
+                            ? `흑자 안전 구조 +₩${raffleBepSummary.netProfit.toLocaleString()}`
+                            : `적자 주의 -₩${Math.abs(raffleBepSummary.netProfit).toLocaleString()} — 목표 티켓을 늘리거나 보너스 범위를 낮추세요`}
+                        </Badge>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <Label className="text-[11px] text-slate-600">광고 1회당 예상 수익 (원)</Label>
+                          <Input
+                            type="number"
+                            min={0}
+                            value={simAdRevenuePerView}
+                            onChange={(e) => setSimAdRevenuePerView(e.target.value)}
+                            className="h-8 bg-white text-xs"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-[11px] text-slate-600">목표 총 응모 티켓 수 (장)</Label>
+                          <Input
+                            type="number"
+                            min={0}
+                            value={simTargetTickets}
+                            onChange={(e) => setSimTargetTickets(e.target.value)}
+                            className="h-8 bg-white text-xs"
+                          />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                        <div className="rounded bg-white border border-slate-200 px-2.5 py-1.5">
+                          <div className="text-slate-500">예상 총 광고 수익</div>
+                          <div className="font-bold text-slate-900">₩{raffleBepSummary.expectedAdRevenue.toLocaleString()}</div>
+                        </div>
+                        <div className="rounded bg-white border border-slate-200 px-2.5 py-1.5">
+                          <div className="text-slate-500">총 경품 원가</div>
+                          <div className="font-bold text-slate-900">₩{raffleBepSummary.totalPrizeCost.toLocaleString()}</div>
+                        </div>
+                        <div className="rounded bg-white border border-slate-200 px-2.5 py-1.5">
+                          <div className="text-slate-500">보너스+후기 (평균 {raffleBepSummary.weightedAvgBonus})</div>
+                          <div className="font-bold text-slate-900">
+                            ₩{(raffleBepSummary.expectedBonusCost + raffleBepSummary.expectedReviewCost).toLocaleString()}
+                          </div>
+                        </div>
+                        <div className="rounded bg-white border border-slate-200 px-2.5 py-1.5">
+                          <div className="text-slate-500">예상 총 지출 비용</div>
+                          <div className="font-bold text-[#FF3B6B]">₩{raffleBepSummary.totalCost.toLocaleString()}</div>
+                        </div>
                       </div>
                     </div>
                   </div>

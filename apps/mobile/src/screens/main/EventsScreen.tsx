@@ -207,8 +207,12 @@ export default function EventsScreen({ navigation }: any) {
     phase: 'SHAKING' | 'OPENED';
     ticketGained: number;
     bonusHoney: number;
+    myTickets: number;
+    estimatedWinRatePct: number;
   } | null>(null);
   const capsuleShakeAnim = useRef(new Animated.Value(0)).current;
+  const capsuleSplitAnim = useRef(new Animated.Value(0)).current;
+  const confettiBurstAnim = useRef(new Animated.Value(0)).current;
   const [reviewModal, setReviewModal] = useState<{
     campaignId: string;
     rankLabel: string;
@@ -866,13 +870,17 @@ export default function EventsScreen({ navigation }: any) {
                                 phase: 'SHAKING',
                                 ticketGained: 1,
                                 bonusHoney: 0,
+                                myTickets: rStatus?.myTickets ?? 0,
+                                estimatedWinRatePct: rStatus?.estimatedWinRatePct ?? 0,
                               });
                               capsuleShakeAnim.setValue(0);
+                              capsuleSplitAnim.setValue(0);
+                              confettiBurstAnim.setValue(0);
                               const loop = Animated.loop(
                                 Animated.sequence([
-                                  Animated.timing(capsuleShakeAnim, { toValue: -10, duration: 75, useNativeDriver: true }),
-                                  Animated.timing(capsuleShakeAnim, { toValue: 10, duration: 75, useNativeDriver: true }),
-                                  Animated.timing(capsuleShakeAnim, { toValue: 0, duration: 75, useNativeDriver: true }),
+                                  Animated.timing(capsuleShakeAnim, { toValue: -11, duration: 70, useNativeDriver: true }),
+                                  Animated.timing(capsuleShakeAnim, { toValue: 11, duration: 70, useNativeDriver: true }),
+                                  Animated.timing(capsuleShakeAnim, { toValue: 0, duration: 70, useNativeDriver: true }),
                                 ]),
                               );
                               loop.start();
@@ -881,7 +889,7 @@ export default function EventsScreen({ navigation }: any) {
                               try {
                                 const [res] = await Promise.all([
                                   openEventRaffleCapsule(ev.id),
-                                  new Promise((r) => setTimeout(r, 950)),
+                                  new Promise((r) => setTimeout(r, 1100)),
                                 ]);
                                 loop.stop();
                                 if (res?.status) {
@@ -894,7 +902,23 @@ export default function EventsScreen({ navigation }: any) {
                                   phase: 'OPENED',
                                   ticketGained: res.ticketGained ?? 1,
                                   bonusHoney: res.bonusHoney ?? 0,
+                                  myTickets: res.status?.myTickets ?? (rStatus?.myTickets ?? 0) + 1,
+                                  estimatedWinRatePct: res.status?.estimatedWinRatePct ?? rStatus?.estimatedWinRatePct ?? 0,
                                 });
+                                Animated.parallel([
+                                  Animated.spring(capsuleSplitAnim, {
+                                    toValue: 1,
+                                    friction: 5,
+                                    tension: 75,
+                                    useNativeDriver: true,
+                                  }),
+                                  Animated.timing(confettiBurstAnim, {
+                                    toValue: 1,
+                                    duration: 950,
+                                    easing: Easing.out(Easing.cubic),
+                                    useNativeDriver: true,
+                                  }),
+                                ]).start();
                               } catch (err: any) {
                                 loop.stop();
                                 setCapsuleAnimModal(null);
@@ -1145,134 +1169,10 @@ export default function EventsScreen({ navigation }: any) {
               </>
             );
           })()}
-          {/* 모꼬 캡슐 오픈 애니메이션 모달 */}
-      <Modal
-        visible={Boolean(capsuleAnimModal)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => {
-          if (capsuleAnimModal?.phase === 'OPENED') setCapsuleAnimModal(null);
-        }}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>{capsuleAnimModal?.title}</Text>
-            {capsuleAnimModal?.phase === 'SHAKING' ? (
-              <>
-                <Animated.View style={[styles.wheelCircle, { transform: [{ translateX: capsuleShakeAnim }] }]}>
-                  <Ionicons name="cube" size={48} color="#FF3B6B" />
-                </Animated.View>
-                <Text style={styles.inlineInfoTitle}>캡슐을 여는 중입니다...</Text>
-              </>
-            ) : (
-              <>
-                <View style={[styles.wheelCircle, { backgroundColor: '#FF3B6B' }]}>
-                  <Ionicons name="sparkles" size={44} color="#FFFFFF" />
-                </View>
-                <Text style={styles.modalTitle}>캡슐 오픈 완료!</Text>
-                <View style={styles.resultBox}>
-                  <Text style={styles.resultText}>
-                    응모 티켓 +{capsuleAnimModal?.ticketGained ?? 1}장
-                    {(capsuleAnimModal?.bonusHoney ?? 0) > 0 ? ` · +${capsuleAnimModal?.bonusHoney} 무료 꿀떡` : ''}
-                  </Text>
-                  <TouchableOpacity style={styles.confirmBtn} onPress={() => setCapsuleAnimModal(null)}>
-                    <Text style={styles.primaryBtnText}>확인</Text>
-                  </TouchableOpacity>
-                </View>
-              </>
-            )}
-          </View>
-        </View>
+        </SafeAreaView>
       </Modal>
 
-      {/* 당첨 인증 후기 작성 모달 */}
-      <Modal
-        visible={Boolean(reviewModal)}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setReviewModal(null)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { alignItems: 'stretch' }]}>
-            <Text style={styles.modalTitle}>당첨 인증 후기 작성</Text>
-            {reviewModal && (
-              <>
-                <View style={styles.raffleWinBanner}>
-                  <Text style={styles.raffleWinBannerTitle}>
-                    {reviewModal.rankLabel} · {reviewModal.prizeName}
-                  </Text>
-                  {reviewModal.bonusHoney > 0 && (
-                    <Text style={styles.raffleWinBannerSub}>
-                      작성 즉시 +{reviewModal.bonusHoney.toLocaleString()} 무료 꿀떡 지급
-                    </Text>
-                  )}
-                </View>
-                <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6 }}>
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <TouchableOpacity key={star} onPress={() => setReviewRating(star)}>
-                      <Ionicons
-                        name={star <= reviewRating ? 'star' : 'star-outline'}
-                        size={28}
-                        color={star <= reviewRating ? '#F59E0B' : '#CBD5E1'}
-                      />
-                    </TouchableOpacity>
-                  ))}
-                </View>
-                <TextInput
-                  multiline
-                  numberOfLines={4}
-                  value={reviewContent}
-                  onChangeText={setReviewContent}
-                  placeholder="당첨 소감 및 인증 후기를 5자 이상 남겨주세요."
-                  style={styles.reviewInput}
-                  textAlignVertical="top"
-                />
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <TouchableOpacity
-                    style={[styles.stepBtnOutline, { flex: 1, alignItems: 'center', justifyContent: 'center', height: 42 }]}
-                    onPress={() => setReviewModal(null)}
-                  >
-                    <Text style={styles.stepBtnOutlineText}>취소</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.primaryBtn, { flex: 2 }, (submittingReview || reviewContent.trim().length < 5) && styles.claimFinalBtnDisabled]}
-                    disabled={submittingReview || reviewContent.trim().length < 5}
-                    onPress={async () => {
-                      setSubmittingReview(true);
-                      try {
-                        const res = await createEventRaffleReview(reviewModal.campaignId, {
-                          rating: reviewRating,
-                          content: reviewContent.trim(),
-                        });
-                        const refreshed = await getEventRaffleStatus(reviewModal.campaignId);
-                        if (refreshed) {
-                          setRaffleStatusMap((prev) => ({ ...prev, [reviewModal.campaignId]: refreshed }));
-                        }
-                        Alert.alert(
-                          '후기 등록 완료',
-                          res.bonusHoney > 0
-                            ? `보너스 ${res.bonusHoney.toLocaleString()} 무료 꿀떡이 지급되었습니다.`
-                            : '소중한 후기가 등록되었습니다.',
-                        );
-                        setReviewModal(null);
-                      } catch (err: any) {
-                        Alert.alert('등록 실패', err?.response?.data?.message || '잠시 후 다시 시도해주세요.');
-                      } finally {
-                        setSubmittingReview(false);
-                      }
-                    }}
-                  >
-                    <Text style={styles.primaryBtnText}>{submittingReview ? '등록 중...' : '후기 등록하기'}</Text>
-                  </TouchableOpacity>
-                </View>
-              </>
-            )}
-          </View>
-        </View>
-      </Modal>
-    </SafeAreaView>
-      </Modal>
-      {/* 모꼬 캡슐 오픈 애니메이션 모달 */}
+      {/* 모꼬 3D 입체 2단 가챠 캡슐 오픈 모달 */}
       <Modal
         visible={Boolean(capsuleAnimModal)}
         transparent
@@ -1281,32 +1181,184 @@ export default function EventsScreen({ navigation }: any) {
           if (capsuleAnimModal?.phase === 'OPENED') setCapsuleAnimModal(null);
         }}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>{capsuleAnimModal?.title}</Text>
-            {capsuleAnimModal?.phase === 'SHAKING' ? (
-              <>
-                <Animated.View style={[styles.wheelCircle, { transform: [{ translateX: capsuleShakeAnim }] }]}>
-                  <Ionicons name="cube" size={48} color="#FF3B6B" />
+        <View style={styles.capsuleBackdrop}>
+          <View style={styles.capsuleStageCard}>
+            <View style={styles.capsuleTitlePill}>
+              <Text style={styles.capsuleTitlePillText}>{capsuleAnimModal?.title}</Text>
+            </View>
+
+            <View style={styles.capsuleArena}>
+              {capsuleAnimModal?.phase === 'OPENED' &&
+                Array.from({ length: 42 }).map((_, idx) => {
+                  const angle = (idx / 42) * Math.PI * 2 + (idx % 3) * 0.15;
+                  const dist = 78 + ((idx * 17) % 80);
+                  const tx = confettiBurstAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, Math.cos(angle) * dist],
+                  });
+                  const ty = confettiBurstAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, Math.sin(angle) * dist],
+                  });
+                  const opacity = confettiBurstAnim.interpolate({
+                    inputRange: [0, 0.7, 1],
+                    outputRange: [1, 0.9, 0],
+                  });
+                  const colors = ['#FF3B6B', '#FBBF24', '#34D399', '#60A5FA', '#F472B6', '#FDE047'];
+                  return (
+                    <Animated.View
+                      key={idx}
+                      pointerEvents="none"
+                      style={[
+                        styles.confettiDot,
+                        {
+                          backgroundColor: colors[idx % colors.length],
+                          width: idx % 3 === 0 ? 8 : 10,
+                          height: idx % 3 === 0 ? 8 : 5,
+                          borderRadius: idx % 3 === 0 ? 4 : 2,
+                          opacity,
+                          transform: [{ translateX: tx }, { translateY: ty }],
+                        },
+                      ]}
+                    />
+                  );
+                })}
+
+              <Animated.View
+                style={[
+                  styles.capsuleAssembly,
+                  capsuleAnimModal?.phase === 'SHAKING'
+                    ? { transform: [{ translateX: capsuleShakeAnim }] }
+                    : undefined,
+                ]}
+              >
+                {/* Top Coral Dome */}
+                <Animated.View
+                  style={[
+                    styles.capsuleTopDome,
+                    capsuleAnimModal?.phase === 'OPENED'
+                      ? {
+                          transform: [
+                            {
+                              translateY: capsuleSplitAnim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [0, -46],
+                              }),
+                            },
+                            {
+                              rotate: capsuleSplitAnim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: ['0deg', '-12deg'],
+                              }),
+                            },
+                          ],
+                        }
+                      : undefined,
+                  ]}
+                >
+                  <View style={styles.capsuleDomeGloss} />
                 </Animated.View>
-                <Text style={styles.inlineInfoTitle}>캡슐을 여는 중입니다...</Text>
-              </>
+
+                {/* Center Golden Lock Ring */}
+                <Animated.View
+                  style={[
+                    styles.capsuleGoldRing,
+                    capsuleAnimModal?.phase === 'OPENED'
+                      ? {
+                          opacity: capsuleSplitAnim.interpolate({
+                            inputRange: [0, 0.4, 1],
+                            outputRange: [1, 0, 0],
+                          }),
+                        }
+                      : undefined,
+                  ]}
+                >
+                  <View style={styles.capsuleGoldButton} />
+                </Animated.View>
+
+                {/* Bottom Glow Shell */}
+                <Animated.View
+                  style={[
+                    styles.capsuleBottomShell,
+                    capsuleAnimModal?.phase === 'OPENED'
+                      ? {
+                          transform: [
+                            {
+                              translateY: capsuleSplitAnim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [0, 44],
+                              }),
+                            },
+                            {
+                              rotate: capsuleSplitAnim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: ['0deg', '8deg'],
+                              }),
+                            },
+                          ],
+                        }
+                      : undefined,
+                  ]}
+                />
+
+                {/* Burst Reward Popup */}
+                {capsuleAnimModal?.phase === 'OPENED' && (
+                  <Animated.View
+                    style={[
+                      styles.capsuleBurstReward,
+                      {
+                        opacity: capsuleSplitAnim,
+                        transform: [
+                          {
+                            scale: capsuleSplitAnim.interpolate({
+                              inputRange: [0, 1],
+                              outputRange: [0.4, 1],
+                            }),
+                          },
+                        ],
+                      },
+                    ]}
+                  >
+                    <View style={styles.goldenTicketCard}>
+                      <Text style={styles.goldenTicketLabel}>
+                        RAFFLE TICKET +{capsuleAnimModal.ticketGained}
+                      </Text>
+                      <Text style={styles.goldenTicketTitle}>황금 래플 응모권 획득</Text>
+                    </View>
+                    {capsuleAnimModal.bonusHoney > 0 && (
+                      <View style={styles.bonusHoneyPill}>
+                        <Text style={styles.bonusHoneyPillText}>
+                          +{capsuleAnimModal.bonusHoney.toLocaleString()} 무료 꿀떡 지급!
+                        </Text>
+                      </View>
+                    )}
+                  </Animated.View>
+                )}
+              </Animated.View>
+            </View>
+
+            {capsuleAnimModal?.phase === 'SHAKING' ? (
+              <View style={{ alignItems: 'center', gap: 4 }}>
+                <Text style={styles.capsuleStageHeading}>모꼬 캡슐 충전 중...</Text>
+                <Text style={styles.capsuleStageSub}>황금 티켓과 보너스 꿀떡이 곧 터집니다!</Text>
+              </View>
             ) : (
-              <>
-                <View style={[styles.wheelCircle, { backgroundColor: '#FF3B6B' }]}>
-                  <Ionicons name="sparkles" size={44} color="#FFFFFF" />
+              <View style={{ width: '100%', gap: 12 }}>
+                <View style={styles.capsuleStatsBanner}>
+                  <View style={{ alignItems: 'center', flex: 1 }}>
+                    <Text style={styles.capsuleStatsLabel}>내 누적 티켓</Text>
+                    <Text style={styles.capsuleStatsValGold}>{capsuleAnimModal?.myTickets ?? 0}장</Text>
+                  </View>
+                  <View style={{ width: 1, height: 28, backgroundColor: 'rgba(255,255,255,0.16)' }} />
+                  <View style={{ alignItems: 'center', flex: 1 }}>
+                    <Text style={styles.capsuleStatsLabel}>예상 당첨 확률</Text>
+                    <Text style={styles.capsuleStatsVal}>{capsuleAnimModal?.estimatedWinRatePct ?? 0}%</Text>
+                  </View>
                 </View>
-                <Text style={styles.modalTitle}>캡슐 오픈 완료!</Text>
-                <View style={styles.resultBox}>
-                  <Text style={styles.resultText}>
-                    응모 티켓 +{capsuleAnimModal?.ticketGained ?? 1}장
-                    {(capsuleAnimModal?.bonusHoney ?? 0) > 0 ? ` · +${capsuleAnimModal?.bonusHoney} 무료 꿀떡` : ''}
-                  </Text>
-                  <TouchableOpacity style={styles.confirmBtn} onPress={() => setCapsuleAnimModal(null)}>
-                    <Text style={styles.primaryBtnText}>확인</Text>
-                  </TouchableOpacity>
-                </View>
-              </>
+                <TouchableOpacity style={styles.primaryBtn} onPress={() => setCapsuleAnimModal(null)}>
+                  <Text style={styles.primaryBtnText}>확인</Text>
+                </TouchableOpacity>
+              </View>
             )}
           </View>
         </View>
@@ -1845,4 +1897,129 @@ const styles = StyleSheet.create({
     color: '#0F172A',
     backgroundColor: '#F8FAFC',
   },
+  capsuleBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.90)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  capsuleStageCard: {
+    backgroundColor: '#0F172A',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+    padding: 22,
+    alignItems: 'center',
+    gap: 16,
+  },
+  capsuleTitlePill: {
+    backgroundColor: 'rgba(255,255,255,0.10)',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.15)',
+  },
+  capsuleTitlePillText: { fontSize: 11, fontWeight: '700', color: '#FDE047' },
+  capsuleArena: {
+    width: 260,
+    height: 220,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  confettiDot: { position: 'absolute' },
+  capsuleAssembly: { alignItems: 'center', justifyContent: 'center' },
+  capsuleTopDome: {
+    width: 128,
+    height: 64,
+    borderTopLeftRadius: 64,
+    borderTopRightRadius: 64,
+    backgroundColor: '#FF3B6B',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.45)',
+    overflow: 'hidden',
+  },
+  capsuleDomeGloss: {
+    position: 'absolute',
+    top: 10,
+    left: 20,
+    width: 40,
+    height: 14,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.35)',
+    transform: [{ rotate: '-12deg' }],
+  },
+  capsuleGoldRing: {
+    width: 142,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#F59E0B',
+    borderWidth: 1,
+    borderColor: '#FEF3C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: -6,
+    zIndex: 10,
+  },
+  capsuleGoldButton: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#FDE68A',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  capsuleBottomShell: {
+    width: 128,
+    height: 64,
+    borderBottomLeftRadius: 64,
+    borderBottomRightRadius: 64,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.6)',
+  },
+  capsuleBurstReward: {
+    position: 'absolute',
+    width: 220,
+    alignItems: 'center',
+    gap: 8,
+    zIndex: 20,
+  },
+  goldenTicketCard: {
+    width: '100%',
+    backgroundColor: '#FBBF24',
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#FEF3C7',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  goldenTicketLabel: { fontSize: 10, fontWeight: '900', color: '#78350F', letterSpacing: 0.6 },
+  goldenTicketTitle: { fontSize: 14, fontWeight: '900', color: '#0F172A', marginTop: 2 },
+  bonusHoneyPill: {
+    backgroundColor: '#FF3B6B',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#FBCFE8',
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+  },
+  bonusHoneyPillText: { fontSize: 12, fontWeight: '800', color: '#FFFFFF' },
+  capsuleStageHeading: { fontSize: 16, fontWeight: '900', color: '#FFFFFF' },
+  capsuleStageSub: { fontSize: 12, color: '#CBD5E1' },
+  capsuleStatsBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.10)',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.15)',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  capsuleStatsLabel: { fontSize: 11, color: '#CBD5E1' },
+  capsuleStatsValGold: { fontSize: 16, fontWeight: '900', color: '#FDE047', marginTop: 2 },
+  capsuleStatsVal: { fontSize: 16, fontWeight: '900', color: '#FFFFFF', marginTop: 2 },
 });
