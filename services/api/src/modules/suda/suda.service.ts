@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'nestjs-prisma';
 import { CreateSudaPostDto } from './dto/suda.dto';
+import { maskBadWords } from '../../common/badwords';
 import { ChatGateway } from '../ws/chat.gateway';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -371,11 +372,14 @@ export class SudaService implements OnModuleInit {
       authorName = effectiveAuthorId === 'u-tester-02' ? '테스터02' : '테스트01';
     }
 
+    const filteredContent = maskBadWords(dto.content.trim());
+    const filteredTitle = maskBadWords(dto.title?.trim() || dto.content.trim());
+
     const postId = `suda-post-${Date.now()}`;
     const postItem = {
       id: postId,
-      title: dto.title?.trim() || dto.content.trim(),
-      content: dto.content.trim(),
+      title: filteredTitle,
+      content: filteredContent,
       neighborhood: dto.neighborhood.trim(),
       entryFee: Math.max(0, Number(dto.entryFee || 0)),
       category: dto.category || '일상',

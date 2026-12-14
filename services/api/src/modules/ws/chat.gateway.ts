@@ -1,5 +1,6 @@
 import { OnModuleDestroy, Logger } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
+import { maskBadWords } from '../../common/badwords';
 import {
   WebSocketGateway,
   WebSocketServer,
@@ -346,6 +347,12 @@ export class ChatGateway
     }
 
     if (roomId && message) {
+      if (typeof message.content === 'string') {
+        message = { ...message, content: maskBadWords(message.content) };
+      }
+      if (typeof message.text === 'string') {
+        message = { ...message, text: maskBadWords(message.text) };
+      }
       this.server.to(`live_room_${roomId}`).emit('live:message', message);
       if (message.type === 'gift') {
         this.server.to(`live_room_${roomId}`).emit('live:gift', message);
@@ -582,6 +589,8 @@ export class ChatGateway
 
     const payload = {
       ...data,
+      ...(typeof data?.content === 'string' ? { content: maskBadWords(data.content) } : {}),
+      ...(typeof data?.text === 'string' ? { text: maskBadWords(data.text) } : {}),
       senderAccountId: userId,
       senderName,
       senderAvatar: user?.avatarUrl || data.senderAvatar || null,

@@ -289,13 +289,18 @@ export class OfferwallService implements OnModuleInit {
     }
 
     const secretKey = this.safeDecrypt(row.secretKey, providerCode);
-    if (secretKey && (process.env.OFFERWALL_SIG_ENFORCE === 'true' || payload.signature || payload.token)) {
+    if (secretKey && process.env.OFFERWALL_SIG_ENFORCE !== 'false') {
       const expectedHmac = crypto
         .createHmac('sha256', secretKey)
         .update(`${userId}:${transactionId}`)
         .digest('hex');
       const provided = String(payload.signature || payload.token || '').trim();
-      if (provided !== secretKey && provided !== expectedHmac) {
+      const safeEq = (a: string, b: string) => {
+        const bufA = Buffer.from(a);
+        const bufB = Buffer.from(b);
+        return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+      };
+      if (!provided || (!safeEq(provided, secretKey) && !safeEq(provided, expectedHmac))) {
         throw new BadRequestException('오퍼월 Postback 서명/토큰 검증에 실패했습니다.');
       }
     }

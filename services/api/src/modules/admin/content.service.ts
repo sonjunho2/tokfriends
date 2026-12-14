@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import { PrismaService } from 'nestjs-prisma';
+import { maskBadWords } from '../../common/badwords';
 
 export interface AnnouncementItem {
   id: string;
@@ -853,8 +854,8 @@ export class ContentService implements OnModuleInit {
         headline: dto.author?.headline || '동네 이웃',
       },
       category: dto.category || 'DAILY',
-      title: dto.title || (dto.content ? dto.content.slice(0, 30) : '동네 이야기'),
-      content: dto.content || '',
+      title: maskBadWords(dto.title || (dto.content ? dto.content.slice(0, 30) : '동네 이야기')),
+      content: maskBadWords(dto.content || ''),
       mediaUrls: media,
       images: media,
       tags: Array.isArray(dto.tags) ? dto.tags : [],
@@ -948,7 +949,7 @@ export class ContentService implements OnModuleInit {
         avatar: authorAvatarUrl,
         avatarUrl: authorAvatarUrl,
       },
-      content: dto.content,
+      content: maskBadWords(dto.content),
       createdAt: new Date().toISOString(),
     };
     if (!post.comments) post.comments = [];

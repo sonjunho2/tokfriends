@@ -983,12 +983,19 @@ export class LiveController {
   /**
    * 관리자 라이브 송출 아키텍처 설정 조회
    */
+  private resolveChannelTemplate(template: string, channelId: string): string {
+    return String(template || '')
+      .replace(/\{channel_id\}/gi, channelId)
+      .replace(/\{channelName\}/gi, channelId)
+      .replace(/\{roomId\}/gi, channelId);
+  }
+
   @Public()
   @Get('admin/stream-config')
   async getStreamConfig() {
     let mode: 'AGORA_RTC' | 'CDN_HLS' = 'AGORA_RTC';
-    let cdnHlsUrlPattern = 'https://live-cdn.mocco.app/live/{channelName}/index.m3u8';
-    let cdnRtmpPushUrl = 'rtmp://push-cdn.mocco.app/live/{channelName}';
+    let cdnHlsUrlPattern = '';
+    let cdnRtmpPushUrl = '';
 
     try {
       const modeSetting = await this.prisma.adminIntegrationSetting.findUnique({
@@ -1000,11 +1007,19 @@ export class LiveController {
       }
 
       const hlsSetting = await this.prisma.adminIntegrationSetting.findUnique({
-        where: { id: 'cdn_hls_url_pattern' },
+        where: { id: 'live_cdn_hls_url_pattern' },
       });
       if (hlsSetting?.encryptedValue) {
-        const val = decryptAdminSettingValue(hlsSetting.encryptedValue, 'cdn_hls_url_pattern');
-        if (val) cdnHlsUrlPattern = val;
+        const val = decryptAdminSettingValue(hlsSetting.encryptedValue, 'live_cdn_hls_url_pattern');
+        if (val) cdnHlsUrlPattern = val.trim();
+      }
+
+      const rtmpSetting = await this.prisma.adminIntegrationSetting.findUnique({
+        where: { id: 'live_cdn_rtmp_push_url' },
+      });
+      if (rtmpSetting?.encryptedValue) {
+        const val = decryptAdminSettingValue(rtmpSetting.encryptedValue, 'live_cdn_rtmp_push_url');
+        if (val) cdnRtmpPushUrl = val.trim();
       }
     } catch {}
 
@@ -1012,8 +1027,8 @@ export class LiveController {
       ok: true,
       data: {
         mode,
-        cdnHlsUrlPattern,
-        cdnRtmpPushUrl,
+        cdnHlsUrlPattern: cdnHlsUrlPattern || 'https://live-cdn.mocco.app/live/{channel_id}/index.m3u8',
+        cdnRtmpPushUrl: cdnRtmpPushUrl || 'rtmp://live-push.mocco.app/live/{channel_id}',
       },
     };
   }
@@ -1023,7 +1038,9 @@ export class LiveController {
    */
   @Public()
   @Patch('admin/stream-config')
-  async updateStreamConfig(@Body() body: { mode?: 'AGORA_RTC' | 'CDN_HLS'; cdnHlsUrlPattern?: string }) {
+  async updateStreamConfig(
+    @Body() body: { mode?: 'AGORA_RTC' | 'CDN_HLS'; cdnHlsUrlPattern?: string; cdnRtmpPushUrl?: string },
+  ) {
     if (body.mode) {
       try {
         await this.prisma.adminIntegrationSetting.upsert({
@@ -1039,19 +1056,50 @@ export class LiveController {
         });
       } catch {}
     }
+    if (body.cdnHlsUrlPattern !== undefined) {
+      try {
+        await this.prisma.adminIntegrationSetting.upsert({
+          where: { id: 'live_cdn_hls_url_pattern' },
+          create: {
+            id: 'live_cdn_hls_url_pattern',
+            label: 'CDN HLS 재생 URL 템플릿',
+            encryptedValue: encryptAdminSettingValue(body.cdnHlsUrlPattern, 'live_cdn_hls_url_pattern'),
+          },
+          update: {
+            encryptedValue: encryptAdminSettingValue(body.cdnHlsUrlPattern, 'live_cdn_hls_url_pattern'),
+          },
+        });
+      } catch {}
+    }
+    if (body.cdnRtmpPushUrl !== undefined) {
+      try {
+        await this.prisma.adminIntegrationSetting.upsert({
+          where: { id: 'live_cdn_rtmp_push_url' },
+          create: {
+            id: 'live_cdn_rtmp_push_url',
+            label: 'Agora Media Push RTMP 수신 주소',
+            encryptedValue: encryptAdminSettingValue(body.cdnRtmpPushUrl, 'live_cdn_rtmp_push_url'),
+          },
+          update: {
+            encryptedValue: encryptAdminSettingValue(body.cdnRtmpPushUrl, 'live_cdn_rtmp_push_url'),
+          },
+        });
+      } catch {}
+    }
 
     return {
       ok: true,
       data: {
         mode: body.mode || 'AGORA_RTC',
-        cdnHlsUrlPattern: body.cdnHlsUrlPattern || 'https://live-cdn.mocco.app/live/{channelName}/index.m3u8',
+        cdnHlsUrlPattern: body.cdnHlsUrlPattern || 'https://live-cdn.mocco.app/live/{channel_id}/index.m3u8',
+        cdnRtmpPushUrl: body.cdnRtmpPushUrl || 'rtmp://live-push.mocco.app/live/{channel_id}',
       },
     };
   }
 
   /**
    * Agora RTC Live Streaming 토큰 발급
-   * 사업자 관리자 설정(agora_app_id, agora_app_certificate) 연동
+   * 사업자 관리자 설정(agora_app_id, agora_app_certificate, live_cdn_*) 연동
    */
   @Public()
   @Get('rooms/:roomId/agora-token')
@@ -1063,6 +1111,8 @@ export class LiveController {
     let appId = process.env.AGORA_APP_ID || '';
     let appCertificate = process.env.AGORA_APP_CERTIFICATE || '';
     let streamMode = 'AGORA_RTC';
+    let hlsTemplate = '';
+    let rtmpTemplate = '';
 
     try {
       const idSetting = await this.prisma.adminIntegrationSetting.findUnique({
@@ -1088,7 +1138,30 @@ export class LiveController {
         const val = decryptAdminSettingValue(modeSetting.encryptedValue, 'live_stream_mode');
         if (val && val.trim()) streamMode = val.trim();
       }
+
+      const hlsSetting = await this.prisma.adminIntegrationSetting.findUnique({
+        where: { id: 'live_cdn_hls_url_pattern' },
+      });
+      if (hlsSetting?.encryptedValue) {
+        const val = decryptAdminSettingValue(hlsSetting.encryptedValue, 'live_cdn_hls_url_pattern');
+        if (val && val.trim()) hlsTemplate = val.trim();
+      }
+
+      const rtmpSetting = await this.prisma.adminIntegrationSetting.findUnique({
+        where: { id: 'live_cdn_rtmp_push_url' },
+      });
+      if (rtmpSetting?.encryptedValue) {
+        const val = decryptAdminSettingValue(rtmpSetting.encryptedValue, 'live_cdn_rtmp_push_url');
+        if (val && val.trim()) rtmpTemplate = val.trim();
+      }
     } catch {}
+
+    if (streamMode === 'AGORA_RTC' && !appId) {
+      throw new BadRequestException('라이브 설정 오류: 관리자 설정(/settings)에서 Agora App ID를 먼저 등록해주세요.');
+    }
+    if (streamMode === 'CDN_HLS' && (!hlsTemplate || !rtmpTemplate)) {
+      throw new BadRequestException('CDN HLS 설정 오류: 관리자 설정(/settings)에서 HLS 재생 URL 및 RTMP 푸시 URL 템플릿을 등록해주세요.');
+    }
 
     const numericUid = reqUid && !isNaN(Number(reqUid)) && Number(reqUid) > 0
       ? Number(reqUid)
@@ -1120,6 +1193,9 @@ export class LiveController {
       token = `tok_agora_${roomId}_${Date.now()}`;
     }
 
+    const hlsUrl = hlsTemplate ? this.resolveChannelTemplate(hlsTemplate, roomId) : null;
+    const rtmpPushUrl = rtmpTemplate ? this.resolveChannelTemplate(rtmpTemplate, roomId) : null;
+
     return {
       ok: true,
       appId,
@@ -1130,6 +1206,8 @@ export class LiveController {
       privilegeExpiredTs,
       streamDeliveryMode: streamMode,
       mode: streamMode,
+      hlsUrl,
+      rtmpPushUrl,
     };
   }
 }

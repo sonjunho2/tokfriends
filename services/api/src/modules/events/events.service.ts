@@ -4,6 +4,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from 'nestjs-prisma';
 import { HoneyWalletService } from '../honey-wallet/honey-wallet.service';
 import { ContentService } from '../admin/content.service';
+import { maskBadWords } from '../../common/badwords';
 
 export interface RouletteSlotConfig {
   index: number;
@@ -2065,7 +2066,7 @@ export class EventsService implements OnModuleInit {
     const campaign = await this.prisma.eventCampaign.findUnique({ where: { id: campaignId } });
     if (!campaign) throw new NotFoundException('이벤트를 찾을 수 없습니다.');
 
-    const content = String(body?.content || '').trim();
+    const content = maskBadWords(String(body?.content || '').trim());
     if (content.length < 5) {
       throw new BadRequestException('당첨 인증 후기는 최소 5자 이상 작성해주세요.');
     }

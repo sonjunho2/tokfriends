@@ -308,6 +308,14 @@ export class PaymentsService {
     };
   }
 
+  private isHqOrEventOrder(order: any): boolean {
+    if (!order) return false;
+    if (order.vendorCode || order.product?.vendorCode) return true;
+    if (order.pgProvider === 'MOCCO_EVENT_PARTY') return true;
+    if (order.product?.salesType === 'EVENT_ONLY' || order.product?.isParty100Event) return true;
+    return false;
+  }
+
   /**
    * 3. 구매자의 [구매 확정] 호출 ➔ 판매자 정산 대기열(SellerSettlement) 적재 & COMPLETED 전환
    */
@@ -354,18 +362,22 @@ export class PaymentsService {
         0,
         order.amount - order.feeAmount - (order.streamerCommissionAmount || 0)
       );
-      const settlement = await tx.sellerSettlement.create({
-        data: {
-          sellerId: order.sellerId,
-          orderId: order.id,
-          totalAmount: order.amount,
-          netAmount: sellerNetAmount,
-          bankName: dto.sellerBankName || '카카오뱅크',
+      let settlement: any = null;
+      if (!this.isHqOrEventOrder(order)) {
+        settlement = await tx.sellerSettlement.create({
+          data: {
+            sellerId: order.sellerId,
+            orderId: order.id,
+            totalAmount: order.amount,
+            netAmount: sellerNetAmount,
+            bankName: dto.sellerBankName || '카카오뱅크',
           accountNumber: dto.sellerAccountNumber || '3333-01-000000',
           accountHolder: dto.sellerAccountHolder || order.seller.displayName || order.seller.nickname || '판매자',
           status: SellerSettlementStatus.PENDING,
         },
       });
+
+      }
 
       return { order: updatedOrder, settlement };
     });
@@ -375,16 +387,18 @@ export class PaymentsService {
       await this.recordStreamerAffiliateCommission(order);
     }
 
-    this.logger.log(`[Order Completed] ${order.orderNumber} -> Settlement queued: ${result.settlement.id}`);
+    this.logger.log(`[Order Completed] ${order.orderNumber} -> Settlement queued: ${result.settlement?.id || 'HQ_EXEMPT'}`);
 
     return {
       ok: true,
       orderId: result.order.id,
       orderNumber: result.order.orderNumber,
       status: result.order.status,
-      settlementId: result.settlement.id,
-      netAmount: result.settlement.netAmount,
-      message: '구매 확정이 완료되었습니다. 판매자 정산 대기열에 안전하게 등록되었습니다.',
+      settlementId: result.settlement?.id || null,
+      netAmount: result.settlement?.netAmount ?? 0,
+      message: result.settlement
+        ? '구매 확정이 완료되었습니다. 판매자 정산 대기열에 안전하게 등록되었습니다.'
+        : '구매 확정이 완료되었습니다. (본사 직영/이벤트 상품으로 외부 정산 제외)',
     };
   }
 
@@ -496,18 +510,21 @@ export class PaymentsService {
           },
         });
 
-        const settlement = await tx.sellerSettlement.create({
-          data: {
-            sellerId: order.sellerId,
-            orderId: order.id,
-            totalAmount: order.amount,
-            netAmount: order.sellerPayout,
-            bankName: '중재강제정산계좌',
-            accountNumber: '3333-01-000000',
-            accountHolder: order.seller.displayName || order.seller.nickname || '판매자',
-            status: SellerSettlementStatus.PENDING,
-          },
-        });
+        let settlement: any = null;
+        if (!this.isHqOrEventOrder(order)) {
+          settlement = await tx.sellerSettlement.create({
+            data: {
+              sellerId: order.sellerId,
+              orderId: order.id,
+              totalAmount: order.amount,
+              netAmount: order.sellerPayout,
+              bankName: '중재강제정산계좌',
+              accountNumber: '3333-01-000000',
+              accountHolder: order.seller.displayName || order.seller.nickname || '판매자',
+              status: SellerSettlementStatus.PENDING,
+            },
+          });
+        }
 
         return { updated, settlement };
       });
@@ -520,8 +537,8 @@ export class PaymentsService {
         orderNumber: result.updated.orderNumber,
         status: result.updated.status,
         decision: 'FORCE_SETTLE',
-        settlementId: result.settlement.id,
-        netAmount: result.settlement.netAmount,
+        settlementId: result.settlement?.id || null,
+        netAmount: result.settlement?.netAmount ?? 0,
         message: '판매자 강제 정산 판정이 완료되었습니다. (구매확정 및 판매자 정산 대기열 등록 완료)',
       };
     }
@@ -591,18 +608,20 @@ export class PaymentsService {
             },
           });
 
-          await tx.sellerSettlement.create({
-            data: {
-              sellerId: order.sellerId,
-              orderId: order.id,
-              totalAmount: order.amount,
-              netAmount: sellerNetAmount,
-              bankName: '자동정산계좌',
-              accountNumber: '3333-01-000000',
-              accountHolder: order.seller.displayName || order.seller.nickname || '판매자',
-              status: SellerSettlementStatus.PENDING,
-            },
-          });
+          if (!this.isHqOrEventOrder(order)) {
+            await tx.sellerSettlement.create({
+              data: {
+                sellerId: order.sellerId,
+                orderId: order.id,
+                totalAmount: order.amount,
+                netAmount: sellerNetAmount,
+                bankName: '자동정산계좌',
+                accountNumber: '3333-01-000000',
+                accountHolder: order.seller.displayName || order.seller.nickname || '판매자',
+                status: SellerSettlementStatus.PENDING,
+              },
+            });
+          }
         });
 
         // 스트리머 제휴 정산금 원장 적립
