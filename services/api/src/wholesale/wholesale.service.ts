@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from 'nestjs-prisma';
+import { resolveStandardCategory } from '../common/categories';
 import {
   decryptAdminSettingValue,
   encryptAdminSettingValue,
@@ -600,7 +601,10 @@ export class WholesaleService implements OnModuleInit {
           images: normalizedImageUrl ? [normalizedImageUrl] : [],
           detailHtml,
           options: normalizedOptions as any,
-          category: dto.category && dto.category !== 'AUTO' ? dto.category : item.category || 'GENERAL',
+          category:
+            dto.category && dto.category !== 'AUTO'
+              ? resolveStandardCategory(dto.category, item.name)
+              : resolveStandardCategory(item.category, item.name),
           status: 'ACTIVE',
           shippingFee: Math.max(0, Number(item.shippingFee ?? 0)),
           vendorCode,

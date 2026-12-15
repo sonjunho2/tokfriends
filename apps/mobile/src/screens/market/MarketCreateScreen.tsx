@@ -17,8 +17,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { tokens } from '../../theme/tokens';
 import * as ImagePicker from 'expo-image-picker';
 import apiClient from '../../api/client';
+import { MARKET_CATEGORIES } from '../../constants/categories';
 import {
-  MARKET_CATEGORIES,
   createMarketProduct,
 } from '../../services/marketService';
 

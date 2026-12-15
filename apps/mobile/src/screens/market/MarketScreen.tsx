@@ -23,10 +23,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { tokens } from '../../theme/tokens';
 import ScrollExpandableFAB from '../../components/common/ScrollExpandableFAB';
+import { MARKET_CATEGORIES } from '../../constants/categories';
 import {
   MarketProduct,
   NormalProduct,
-  MARKET_CATEGORIES,
   fetchMarketProducts,
   fetchMyOrders,
   fetchNormalProducts,

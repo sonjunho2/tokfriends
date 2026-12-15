@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleIni
 import { PrismaService } from 'nestjs-prisma';
 import { WholesaleService } from '../../wholesale/wholesale.service';
 import type { WholesaleSearchItem } from '../../wholesale/wholesale.types';
+import { resolveStandardCategory } from '../../common/categories';
 
 export interface SourcingTaxConfig {
   pgFeeRate: number;
@@ -370,7 +371,7 @@ export class AiSourcingService implements OnModuleInit {
           vendorProductId: c.item.vendorProductId,
           title: c.item.name,
           thumbnailUrl: normalizedThumb,
-          category: c.item.category || 'GENERAL',
+          category: resolveStandardCategory(c.item.category, c.item.name),
           supplyPrice: c.supplyPrice,
           shippingFee: c.shippingFee,
           marketLowestPrice: c.marketLowestPrice,
@@ -483,7 +484,7 @@ export class AiSourcingService implements OnModuleInit {
       salesType,
       isParty100Event: isParty100,
       party100Price: 100,
-      category: dto.category || proposal.category || 'GENERAL',
+      category: resolveStandardCategory(dto.category || proposal.category, finalTitle),
       isAutoSync: true,
       isPriceLocked: dto.isPriceLocked !== false,
       items: [
@@ -495,7 +496,7 @@ export class AiSourcingService implements OnModuleInit {
           recommendedPrice: finalPrice,
           imageUrl: proposal.thumbnailUrl || undefined,
           description: proposal.aiReason,
-          category: dto.category || proposal.category || 'GENERAL',
+          category: resolveStandardCategory(dto.category || proposal.category, finalTitle),
         },
       ],
     });

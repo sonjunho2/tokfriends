@@ -34,11 +34,13 @@ import {
   type AiSourcingConfig,
   type AiSourcingProposal,
 } from '@/lib/api'
+import { STANDARD_CATEGORIES, resolveStandardCategory } from '@/lib/categories'
 
 interface RowEditState {
   title: string
   finalPrice: number
   finalSalesType: 'GENERAL' | 'GROUP_BUY' | 'PARTY_100'
+  category: string
   isPriceLocked: boolean
 }
 
@@ -98,6 +100,7 @@ export function AiSourcingMdPanel() {
                 title: item.title,
                 finalPrice: item.recommendedPrice,
                 finalSalesType: item.recommendedChannel || 'GENERAL',
+                category: resolveStandardCategory(item.category, item.title),
                 isPriceLocked: true,
               }
             }
@@ -186,6 +189,7 @@ export function AiSourcingMdPanel() {
       title: proposal.title,
       finalPrice: proposal.recommendedPrice,
       finalSalesType: proposal.recommendedChannel,
+      category: resolveStandardCategory(proposal.category, proposal.title),
       isPriceLocked: true,
     }
     if (!edit.finalPrice || edit.finalPrice < 100) {
@@ -203,7 +207,7 @@ export function AiSourcingMdPanel() {
         finalTitle: edit.title,
         finalPrice: Number(edit.finalPrice),
         finalSalesType: edit.finalSalesType,
-        category: proposal.category,
+        category: edit.category || resolveStandardCategory(proposal.category, proposal.title),
         isPriceLocked: edit.isPriceLocked,
       })
       toast({
@@ -520,6 +524,7 @@ export function AiSourcingMdPanel() {
                     title: p.title,
                     finalPrice: p.recommendedPrice,
                     finalSalesType: p.recommendedChannel,
+                    category: resolveStandardCategory(p.category, p.title),
                     isPriceLocked: true,
                   }
                   const metrics = calculateTaxProfitMetrics(
@@ -662,23 +667,44 @@ export function AiSourcingMdPanel() {
 
                       <td className="px-3 py-3">
                         {isPending ? (
-                          <select
-                            value={edit.finalSalesType}
-                            onChange={(e) =>
-                              setRowEdits((prev) => ({
-                                ...prev,
-                                [p.id]: {
-                                  ...edit,
-                                  finalSalesType: e.target.value as 'GENERAL' | 'GROUP_BUY' | 'PARTY_100',
-                                },
-                              }))
-                            }
-                            className="w-full h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-800"
-                          >
-                            <option value="GENERAL">일반 마켓</option>
-                            <option value="GROUP_BUY">공동구매</option>
-                            <option value="PARTY_100">100원 공구</option>
-                          </select>
+                          <div className="space-y-1.5">
+                            <select
+                              value={edit.finalSalesType}
+                              onChange={(e) =>
+                                setRowEdits((prev) => ({
+                                  ...prev,
+                                  [p.id]: {
+                                    ...edit,
+                                    finalSalesType: e.target.value as 'GENERAL' | 'GROUP_BUY' | 'PARTY_100',
+                                  },
+                                }))
+                              }
+                              className="w-full h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-800"
+                            >
+                              <option value="GENERAL">일반 마켓</option>
+                              <option value="GROUP_BUY">공동구매</option>
+                              <option value="PARTY_100">100원 공구</option>
+                            </select>
+                            <select
+                              value={edit.category}
+                              onChange={(e) =>
+                                setRowEdits((prev) => ({
+                                  ...prev,
+                                  [p.id]: {
+                                    ...edit,
+                                    category: e.target.value,
+                                  },
+                                }))
+                              }
+                              className="w-full h-7 rounded-lg border border-slate-200 bg-slate-50 px-2 text-[11px] font-medium text-slate-700"
+                            >
+                              {STANDARD_CATEGORIES.map((cat) => (
+                                <option key={cat.code} value={cat.code}>
+                                  {cat.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         ) : (
                           <Badge variant="outline" className="text-[10px] font-semibold">
                             {p.recommendedChannel === 'PARTY_100'

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'nestjs-prisma';
 import { MarketProductType, ProductStatus, EscrowStatus } from '@prisma/client';
+import { resolveStandardCategory } from '../../common/categories';
 import { CreateMarketProductDto, CreateEscrowOrderDto, DisputeOrderDto } from './dto/market.dto';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -239,8 +240,12 @@ export class MarketService {
     let filtered = mergedItems;
     if (type) filtered = filtered.filter((p) => p.type === type);
     if (category && category !== 'ALL') {
-      const cat = category.toUpperCase();
-      filtered = filtered.filter((p) => (p.category || '').toUpperCase().includes(cat));
+      const targetStd = resolveStandardCategory(category);
+      filtered = filtered.filter(
+        (p) =>
+          (p.category || '').toUpperCase().includes(category.toUpperCase()) ||
+          resolveStandardCategory(p.category, p.title) === targetStd,
+      );
     }
     if (sellerId) filtered = filtered.filter((p) => p.sellerId === sellerId || p.seller?.id === sellerId);
     if (search && search.trim()) {

@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'nestjs-prisma';
 import { MerchantStatus, NormalProductStatus } from '@prisma/client';
+import { resolveStandardCategory } from '../../common/categories';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
@@ -807,7 +808,12 @@ export class MerchantsService implements OnModuleInit {
 
     if (category && category !== 'ALL' && category !== 'all') {
       const cat = category.toUpperCase();
-      list = list.filter((p) => p.category.toUpperCase() === cat);
+      const targetStd = resolveStandardCategory(category);
+      list = list.filter(
+        (p) =>
+          p.category.toUpperCase() === cat ||
+          resolveStandardCategory(p.category, p.name) === targetStd,
+      );
     }
 
     if (search && search.trim()) {

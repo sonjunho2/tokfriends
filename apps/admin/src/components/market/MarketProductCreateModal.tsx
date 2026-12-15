@@ -30,6 +30,7 @@ import {
 } from 'lucide-react'
 import { uploadMultipleImageFiles } from '@/lib/uploadHelper'
 import { calculateTaxProfitMetrics, getAiSourcingConfig, type AiSourcingConfig } from '@/lib/api'
+import { STANDARD_CATEGORIES, resolveStandardCategory } from '@/lib/categories'
 import { type UserRole } from '@/lib/auth-context'
 import type { MarketProductDetail } from './MarketProductDetailModal'
 
@@ -133,7 +134,7 @@ export function MarketProductCreateModal({
     isMerchant ? 'B2C_NORMAL' : 'C2C_USED'
   )
   const [name, setName] = useState('')
-  const [category, setCategory] = useState('신선식품/농축수산')
+  const [category, setCategory] = useState('FOOD')
   const [price, setPrice] = useState('')
   const [originalPrice, setOriginalPrice] = useState('')
   const [supplyPrice, setSupplyPrice] = useState('')
@@ -196,7 +197,7 @@ export function MarketProductCreateModal({
   useEffect(() => {
     if (editProduct && isOpen) {
       setName(editProduct.name || '')
-      setCategory(editProduct.category || '신선식품/농축수산')
+      setCategory(editProduct.category ? resolveStandardCategory(editProduct.category) : 'FOOD')
       setProductType(editProduct.type || (isMerchant ? 'B2C_NORMAL' : 'C2C_USED'))
       setPrice(editProduct.price ? String(editProduct.price) : '')
       setOriginalPrice(editProduct.originalPrice ? String(editProduct.originalPrice) : '')
@@ -223,7 +224,7 @@ export function MarketProductCreateModal({
     } else if (!editProduct && isOpen) {
       // Reset for creation
       setName('')
-      setCategory('신선식품/농축수산')
+      setCategory('FOOD')
       setProductType(isMerchant ? 'B2C_NORMAL' : 'C2C_USED')
       setPrice('')
       setOriginalPrice('')
@@ -672,14 +673,11 @@ export function MarketProductCreateModal({
                 onChange={(e) => setCategory(e.target.value)}
                 className="w-full px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-white focus:outline-none focus:border-indigo-500 text-sm"
               >
-                <option value="신선식품/농축수산">신선식품 / 농축수산</option>
-                <option value="디지털/가전">디지털 / 가전</option>
-                <option value="패션/의류">패션 / 의류</option>
-                <option value="뷰티/미용">뷰티 / 미용</option>
-                <option value="생활/주방">생활 / 주방용품</option>
-                <option value="취미/게임">취미 / 게임</option>
-                <option value="도서/음반">도서 / 음반</option>
-                <option value="기타">기타 중고용품</option>
+                {STANDARD_CATEGORIES.map((cat) => (
+                  <option key={cat.code} value={cat.code}>
+                    {cat.label}
+                  </option>
+                ))}
               </select>
             </div>
 

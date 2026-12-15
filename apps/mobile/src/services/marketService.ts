@@ -5,6 +5,9 @@
  * 경제 정책: 모꼬 머니 (KRW, 원화)
  */
 import client from '../api/client';
+import { MARKET_CATEGORIES } from '../constants/categories';
+
+export { MARKET_CATEGORIES };
 
 /**
  * 모바일 환경에서 미디어 이미지 URL을 안전하게 실서버 절대 주소로 정규화
@@ -128,16 +131,7 @@ export interface MarketProduct {
   }>;
 }
 
-export const MARKET_CATEGORIES = [
-  { id: 'ALL', label: '전체' },
-  { id: 'DIGITAL', label: '디지털/가전' },
-  { id: 'FURNITURE', label: '가구/인테리어' },
-  { id: 'FOOD_GROUP', label: '식품/공구' },
-  { id: 'FASHION', label: '패션/잡화' },
-  { id: 'LIFESTYLE', label: '생활/주방' },
-  { id: 'BEAUTY', label: '뷰티/미용' },
-  { id: 'SPORTS', label: '스포츠/레저' },
-];
+// Unified 14 standard categories re-exported from ../constants/categories
 
 export const INITIAL_MARKET_PRODUCTS: MarketProduct[] = [
   // C2C 중고거래

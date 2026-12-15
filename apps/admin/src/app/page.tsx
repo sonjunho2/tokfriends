@@ -131,6 +131,7 @@ import {
   uploadChatMedia,
 } from '@/lib/api'
 import { resolveDisplayImageUrl, getCategoryFallbackImage } from '@/lib/normalize'
+import { STANDARD_CATEGORIES, resolveStandardCategory } from '@/lib/categories'
 import { io } from 'socket.io-client'
 import { ToastAction } from '@/components/ui/toast'
 import type { MarketProductDetail } from '@/components/market/MarketProductDetailModal'
@@ -3398,7 +3399,7 @@ export default function CustomerWebStorefrontPage() {
   const [isNewUsedModalOpen, setIsNewUsedModalOpen] = useState(false)
   const [newUsedTitle, setNewUsedTitle] = useState('')
   const [newUsedPrice, setNewUsedPrice] = useState('')
-  const [newUsedCategory, setNewUsedCategory] = useState('디지털/가전')
+  const [newUsedCategory, setNewUsedCategory] = useState('DIGITAL')
   const [newUsedLocation, setNewUsedLocation] = useState('서울 강남구 역삼역')
   const [newUsedDesc, setNewUsedDesc] = useState('')
   const [newUsedAllowLive, setNewUsedAllowLive] = useState(true)
@@ -6476,17 +6477,27 @@ export default function CustomerWebStorefrontPage() {
 
               {/* 3) Category Filter */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-                {['전체', '디지털/가전', '가구/인테리어', '패션/의류', '생활/리빙', '식품/신선'].map((cat) => (
+                <button
+                  onClick={() => setMarketCategoryFilter('전체')}
+                  className={`px-3.5 py-1.5 rounded-full font-semibold shrink-0 transition-colors ${
+                    marketCategoryFilter === '전체'
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-white border text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  전체
+                </button>
+                {STANDARD_CATEGORIES.map((cat) => (
                   <button
-                    key={cat}
-                    onClick={() => setMarketCategoryFilter(cat)}
+                    key={cat.code}
+                    onClick={() => setMarketCategoryFilter(cat.code)}
                     className={`px-3.5 py-1.5 rounded-full font-semibold shrink-0 transition-colors ${
-                      marketCategoryFilter === cat
+                      marketCategoryFilter === cat.code
                         ? 'bg-slate-900 text-white'
                         : 'bg-white border text-slate-700 hover:bg-slate-100'
                     }`}
                   >
-                    {cat}
+                    {cat.label}
                   </button>
                 ))}
               </div>
@@ -6744,7 +6755,7 @@ export default function CustomerWebStorefrontPage() {
                   {(() => {
                     const filteredUsed = usedProducts
                       .filter((item) => {
-                        const matchCategory = marketCategoryFilter === '전체' ? true : item.category.includes(marketCategoryFilter)
+                        const matchCategory = marketCategoryFilter === '전체' ? true : (item.category.includes(marketCategoryFilter) || resolveStandardCategory(item.category, item.title) === marketCategoryFilter)
                         const matchSearch = !searchQuery.trim() ? true : (item.title.toLowerCase().includes(searchQuery.toLowerCase()) || item.description.toLowerCase().includes(searchQuery.toLowerCase()))
                         return matchCategory && matchSearch
                       })
@@ -6813,7 +6824,7 @@ export default function CustomerWebStorefrontPage() {
                     const filteredGroup = marketProducts
                       .filter((p) => p.type === 'B2C_GROUP')
                       .filter((p) => {
-                        const matchCategory = marketCategoryFilter === '전체' ? true : p.category.includes(marketCategoryFilter)
+                        const matchCategory = marketCategoryFilter === '전체' ? true : (p.category.includes(marketCategoryFilter) || resolveStandardCategory(p.category, p.title) === marketCategoryFilter)
                         const matchSearch = !searchQuery.trim() ? true : (p.title.toLowerCase().includes(searchQuery.toLowerCase()) || p.description.toLowerCase().includes(searchQuery.toLowerCase()) || p.sellerName.toLowerCase().includes(searchQuery.toLowerCase()))
                         return matchCategory && matchSearch
                       })
@@ -6915,7 +6926,7 @@ export default function CustomerWebStorefrontPage() {
                     const filteredNormal = marketProducts
                       .filter((p) => p.type === 'B2C_NORMAL')
                       .filter((p) => {
-                        const matchCategory = marketCategoryFilter === '전체' ? true : p.category.includes(marketCategoryFilter)
+                        const matchCategory = marketCategoryFilter === '전체' ? true : (p.category.includes(marketCategoryFilter) || resolveStandardCategory(p.category, p.title) === marketCategoryFilter)
                         const matchSearch = !searchQuery.trim() ? true : (p.title.toLowerCase().includes(searchQuery.toLowerCase()) || p.description.toLowerCase().includes(searchQuery.toLowerCase()) || p.sellerName.toLowerCase().includes(searchQuery.toLowerCase()))
                         return matchCategory && matchSearch
                       })
@@ -12801,11 +12812,11 @@ export default function CustomerWebStorefrontPage() {
                     onChange={(e) => setNewUsedCategory(e.target.value)}
                     className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs"
                   >
-                    <option value="디지털/가전">디지털/가전</option>
-                    <option value="가구/인테리어">가구/인테리어</option>
-                    <option value="패션/의류">패션/의류</option>
-                    <option value="생활/리빙">생활/리빙</option>
-                    <option value="식품/신선">식품/신선</option>
+                    {STANDARD_CATEGORIES.map((cat) => (
+                      <option key={cat.code} value={cat.code}>
+                        {cat.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

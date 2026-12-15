@@ -26,20 +26,9 @@ import { useToast } from '@/components/ui/use-toast'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { uploadMultipleImageFiles } from '@/lib/uploadHelper'
+import { STANDARD_CATEGORIES } from '@/lib/categories'
 
-const CATEGORIES = [
-  '디지털/가전',
-  '패션/잡화',
-  '의류',
-  '가구/인테리어',
-  '유아동/출산',
-  '스포츠/레저',
-  '취미/게임/음반',
-  '도서/티켓',
-  '뷰티/미용',
-  '반려동물용품',
-  '기타 중고물품',
-]
+const CATEGORIES = STANDARD_CATEGORIES
 
 const CONDITIONS = [
   { value: 'NEW', label: '미개봉 새상품', desc: '박스도 뜯지 않은 완전 미사용 새제품' },
@@ -60,7 +49,7 @@ export default function UsedItemRegisterPage() {
   ])
   const [newImageUrl, setNewImageUrl] = useState('')
   const [title, setTitle] = useState('')
-  const [category, setCategory] = useState('디지털/가전')
+  const [category, setCategory] = useState('DIGITAL')
   const [condition, setCondition] = useState('LIKE_NEW')
   const [price, setPrice] = useState('')
   const [isFreeShare, setIsFreeShare] = useState(false)
@@ -423,16 +412,16 @@ export default function UsedItemRegisterPage() {
               <div className="flex flex-wrap gap-2">
                 {CATEGORIES.map((cat) => (
                   <button
-                    key={cat}
+                    key={cat.code}
                     type="button"
-                    onClick={() => setCategory(cat)}
+                    onClick={() => setCategory(cat.code)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
-                      category === cat
+                      category === cat.code
                         ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30'
                         : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200/70'
                     }`}
                   >
-                    {cat}
+                    {cat.label}
                   </button>
                 ))}
               </div>
