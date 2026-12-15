@@ -3,8 +3,9 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import Link from 'next/link'
+import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
-import WebLoginModal from '@/components/auth/WebLoginModal'
+const WebLoginModal = dynamic(() => import('@/components/auth/WebLoginModal'), { ssr: false })
 import {
   Smartphone,
   Home,
@@ -129,15 +130,21 @@ import {
 import { resolveDisplayImageUrl, getCategoryFallbackImage } from '@/lib/normalize'
 import { io } from 'socket.io-client'
 import { ToastAction } from '@/components/ui/toast'
-import {
-  MarketProductDetailModal,
-  type MarketProductDetail,
-} from '@/components/market/MarketProductDetailModal'
-import {
-  MarketProductCreateModal,
-  type CreateProductPayload,
-} from '@/components/market/MarketProductCreateModal'
-import { MoccoPointChargeModal } from '@/components/payment/MoccoPointChargeModal'
+import type { MarketProductDetail } from '@/components/market/MarketProductDetailModal'
+import type { CreateProductPayload } from '@/components/market/MarketProductCreateModal'
+
+const MarketProductDetailModal = dynamic(
+  () => import('@/components/market/MarketProductDetailModal').then((m) => m.MarketProductDetailModal),
+  { ssr: false },
+)
+const MarketProductCreateModal = dynamic(
+  () => import('@/components/market/MarketProductCreateModal').then((m) => m.MarketProductCreateModal),
+  { ssr: false },
+)
+const MoccoPointChargeModal = dynamic(
+  () => import('@/components/payment/MoccoPointChargeModal').then((m) => m.MoccoPointChargeModal),
+  { ssr: false },
+)
 
 function RankBadgeImage({ rank, className = 'w-24 h-auto' }: { rank: 1 | 2 | 3; className?: string }) {
   return (

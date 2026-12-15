@@ -44,6 +44,12 @@ export interface UpsertEventCampaignDto {
 @Injectable()
 export class EventsService implements OnModuleInit {
   private readonly logger = new Logger(EventsService.name);
+  private eventListCache = new Map<string, { data: any; expiresAt: number }>();
+  private readonly EVENT_LIST_CACHE_TTL_MS = 15_000;
+
+  private invalidateEventListCache() {
+    this.eventListCache.clear();
+  }
 
   constructor(
     private readonly prisma: PrismaService,
@@ -154,8 +160,15 @@ export class EventsService implements OnModuleInit {
   }
 
   async listActive(homeOnly = false) {
+    const cacheKey = homeOnly ? 'active_home' : 'active_all';
+    const nowMs = Date.now();
+    const cached = this.eventListCache.get(cacheKey);
+    if (cached && cached.expiresAt > nowMs) {
+      return cached.data;
+    }
+
     const now = new Date();
-    return this.prisma.eventCampaign.findMany({
+    const rows = await this.prisma.eventCampaign.findMany({
       where: {
         isActive: true,
         startAt: { lte: now },
@@ -164,17 +177,28 @@ export class EventsService implements OnModuleInit {
       },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
     });
+    this.eventListCache.set(cacheKey, { data: rows, expiresAt: nowMs + this.EVENT_LIST_CACHE_TTL_MS });
+    return rows;
   }
 
   async listEnded() {
+    const cacheKey = 'ended';
+    const nowMs = Date.now();
+    const cached = this.eventListCache.get(cacheKey);
+    if (cached && cached.expiresAt > nowMs) {
+      return cached.data;
+    }
+
     const now = new Date();
-    return this.prisma.eventCampaign.findMany({
+    const rows = await this.prisma.eventCampaign.findMany({
       where: {
         OR: [{ endAt: { lt: now } }, { isActive: false }],
       },
       orderBy: [{ endAt: 'desc' }, { updatedAt: 'desc' }],
       take: 30,
     });
+    this.eventListCache.set(cacheKey, { data: rows, expiresAt: nowMs + this.EVENT_LIST_CACHE_TTL_MS });
+    return rows;
   }
 
   async getActiveConfigByEngine(engineType: EventEngineType) {
@@ -191,6 +215,13 @@ export class EventsService implements OnModuleInit {
   }
 
   async listAllAdmin() {
+    const cacheKey = 'admin_all';
+    const nowMs = Date.now();
+    const cached = this.eventListCache.get(cacheKey);
+    if (cached && cached.expiresAt > nowMs) {
+      return cached.data;
+    }
+
     const [campaigns, progressRows, partyRows, raffleEntries, raffleWinners, basePartyPool] = await Promise.all([
       this.prisma.eventCampaign.findMany({
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
@@ -241,7 +272,7 @@ export class EventsService implements OnModuleInit {
       partyStatsMap.set(row.campaignId, cur);
     }
 
-    return campaigns.map((c) => {
+    const result = campaigns.map((c) => {
       const rawCfg = (c.configJson && typeof c.configJson === 'object' ? c.configJson : {}) as Record<string, any>;
       if (c.engineType === 'WELCOME_SPIN') {
         const st = spinStatsMap.get(c.id) ?? { participantCount: 0, completedCount: 0, totalSpins: 0 };
@@ -317,6 +348,8 @@ export class EventsService implements OnModuleInit {
         },
       };
     });
+    this.eventListCache.set(cacheKey, { data: result, expiresAt: nowMs + this.EVENT_LIST_CACHE_TTL_MS });
+    return result;
   }
 
   async syncInviterEventProgress(inviterId: string, inviteeUserId?: string) {
@@ -392,6 +425,7 @@ export class EventsService implements OnModuleInit {
   }
 
   async create(dto: UpsertEventCampaignDto) {
+    this.invalidateEventListCache();
     const now = new Date();
     const defaultEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
     return this.prisma.eventCampaign.create({
@@ -417,6 +451,7 @@ export class EventsService implements OnModuleInit {
   }
 
   async update(id: string, dto: Partial<UpsertEventCampaignDto>) {
+    this.invalidateEventListCache();
     const existing = await this.prisma.eventCampaign.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('이벤트 캠페인을 찾을 수 없습니다.');
 
@@ -450,6 +485,7 @@ export class EventsService implements OnModuleInit {
   }
 
   async remove(id: string) {
+    this.invalidateEventListCache();
     const existing = await this.prisma.eventCampaign.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('이벤트 캠페인을 찾을 수 없습니다.');
     await this.prisma.eventCampaign.delete({ where: { id } });
@@ -457,6 +493,7 @@ export class EventsService implements OnModuleInit {
   }
 
   async resetProgress(campaignId?: string) {
+    this.invalidateEventListCache();
     if (campaignId) {
       const existing = await this.prisma.eventCampaign.findUnique({ where: { id: campaignId } });
       if (!existing) throw new NotFoundException('이벤트 캠페인을 찾을 수 없습니다.');

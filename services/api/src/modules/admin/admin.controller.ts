@@ -40,6 +40,9 @@ import { ReportsService } from './reports.service';
 @Roles('admin')
 @Controller('admin')
 export class AdminController {
+  private dashboardMetricsCache: { data: any; expiresAt: number } | null = null;
+  private readonly DASHBOARD_CACHE_TTL_MS = 15_000;
+
   constructor(
     private readonly adminSettings: AdminSettingsService,
     private readonly settlementService: SettlementService,
@@ -798,6 +801,11 @@ export class AdminController {
 
   @Get('metrics/dashboard')
   async getDashboardMetrics() {
+    const now = Date.now();
+    if (this.dashboardMetricsCache && this.dashboardMetricsCache.expiresAt > now) {
+      return this.dashboardMetricsCache.data;
+    }
+
     const [totalUsers, activeUsers, totalCalls, totalReports] = await Promise.all([
       this.prisma.user.count().catch(() => 0),
       this.prisma.user.count({ where: { status: 'active' } }).catch(() => 0),
@@ -805,7 +813,7 @@ export class AdminController {
       (this.prisma as any).report ? (this.prisma as any).report.count().catch(() => 0) : 0,
     ]);
 
-    return {
+    const payload = {
       totalUsers: Math.max(totalUsers, 1),
       activeUsers: Math.max(activeUsers, 1),
       matchRequests: totalCalls,
@@ -814,5 +822,7 @@ export class AdminController {
       matchGrowth: '+8.7%',
       reportSla: '98.5%',
     };
+    this.dashboardMetricsCache = { data: payload, expiresAt: now + this.DASHBOARD_CACHE_TTL_MS };
+    return payload;
   }
 }

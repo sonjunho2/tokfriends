@@ -1,9 +1,16 @@
 'use client'
 
 import Link from 'next/link'
+import dynamic from 'next/dynamic'
 import { useEffect, useMemo, useState } from 'react'
-import { CommerceApiIntegrationsCard } from '@/components/settings/CommerceApiIntegrationsCard'
-import { OfferwallPartnersPanel } from '@/components/ads/OfferwallPartnersPanel'
+const CommerceApiIntegrationsCard = dynamic(
+  () => import('@/components/settings/CommerceApiIntegrationsCard').then((m) => m.CommerceApiIntegrationsCard),
+  { ssr: false },
+)
+const OfferwallPartnersPanel = dynamic(
+  () => import('@/components/ads/OfferwallPartnersPanel').then((m) => m.OfferwallPartnersPanel),
+  { ssr: false },
+)
 import {
   Flag,
   LayoutGrid,

@@ -118,6 +118,12 @@ type AdminProfileRecord = Prisma.AdminProfileGetPayload<typeof adminProfileArgs>
 @Injectable()
 export class AdminSettingsService implements OnModuleInit {
   private readonly logger = new Logger(AdminSettingsService.name);
+  private snapshotCache = new Map<string, { data: any; expiresAt: number }>();
+  private readonly SNAPSHOT_CACHE_TTL_MS = 15_000;
+
+  private invalidateSnapshotCache() {
+    this.snapshotCache.clear();
+  }
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -269,6 +275,7 @@ export class AdminSettingsService implements OnModuleInit {
   }
 
   async createTeamMember(actorId: string, dto: CreateAdminTeamMemberDto) {
+    this.invalidateSnapshotCache();
     const actorProfile = await this.requireSettingsActor(actorId);
 
     if (dto.role === 'SUPER_ADMIN' && actorProfile.role !== 'SUPER_ADMIN') {
@@ -545,6 +552,7 @@ export class AdminSettingsService implements OnModuleInit {
     flagId: string,
     dto: UpdateAdminFeatureFlagDto,
   ) {
+    this.invalidateSnapshotCache();
     await this.requireSettingsActor(actorId);
 
     const existing = await this.prisma.adminFeatureFlag.findUnique({
@@ -577,6 +585,7 @@ export class AdminSettingsService implements OnModuleInit {
     settingId: string,
     dto: UpdateAdminIntegrationSettingDto,
   ) {
+    this.invalidateSnapshotCache();
     const actorProfile = await this.requireSettingsActor(actorId);
     const validActorId = actorProfile?.userId ?? null;
 
@@ -649,6 +658,7 @@ export class AdminSettingsService implements OnModuleInit {
   }
 
   async saveAuditMemo(actorId: string, dto: SaveAdminAuditMemoDto) {
+    this.invalidateSnapshotCache();
     await this.requireSettingsActor(actorId);
 
     const state = await this.prisma.adminSettingsState.upsert({
@@ -811,6 +821,7 @@ export class AdminSettingsService implements OnModuleInit {
     actorId: string,
     dto: UpdateActionPointPolicyDto,
   ): Promise<ActionPointPolicy> {
+    this.invalidateSnapshotCache();
     await this.requireSettingsActor(actorId);
 
     if (dto.chatRoomCreate) {
@@ -952,6 +963,13 @@ export class AdminSettingsService implements OnModuleInit {
   }
 
   async getSnapshot(actorId?: string) {
+    const cacheKey = actorId || '__default__';
+    const now = Date.now();
+    const cached = this.snapshotCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      return cached.data;
+    }
+
     try {
       await this.requireSettingsActor(actorId);
     } catch (err: any) {
@@ -1007,7 +1025,7 @@ export class AdminSettingsService implements OnModuleInit {
         };
       });
 
-      return {
+      const result = {
         members: (profiles || []).map((profile) => this.toTeamMember(profile)),
         featureFlags: featureFlags || [],
         integrations: mergedIntegrations,
@@ -1015,6 +1033,8 @@ export class AdminSettingsService implements OnModuleInit {
         actionPointPolicy,
         callRate,
       };
+      this.snapshotCache.set(cacheKey, { data: result, expiresAt: now + this.SNAPSHOT_CACHE_TTL_MS });
+      return result;
     } catch (err: any) {
       this.logger.error(`getSnapshot fallback triggered: ${err.message}`);
       return {
@@ -1084,6 +1104,7 @@ export class AdminSettingsService implements OnModuleInit {
     ratePerMinute: number;
     description: string | null;
   }> {
+    this.invalidateSnapshotCache();
     await this.requireSettingsActor(actorId);
 
     let rawValue: string | undefined = dto.value?.trim();

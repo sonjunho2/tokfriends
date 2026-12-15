@@ -123,6 +123,96 @@ api.interceptors.response.use(
   }
 )
 
+const CLIENT_GET_CACHE_TTL_MS = 10_000
+const clientGetCache = new Map<string, { response: any; expiresAt: number }>()
+const clientInFlightGets = new Map<string, Promise<any>>()
+
+export function clearClientApiCache() {
+  clientGetCache.clear()
+}
+
+function buildGetCacheKey(url: string, config?: AxiosRequestConfig): string {
+  const params = config?.params ? JSON.stringify(config.params) : ''
+  return `${url}?${params}`
+}
+
+const rawGet = api.get.bind(api)
+const rawPost = api.post.bind(api)
+const rawPatch = api.patch.bind(api)
+const rawDelete = api.delete.bind(api)
+const rawPut = api.put.bind(api)
+
+api.get = (async (url: string, config?: AxiosRequestConfig) => {
+  if (
+    typeof window === 'undefined' ||
+    config?.responseType === 'blob' ||
+    (config?.headers as any)?.['Cache-Control'] === 'no-store'
+  ) {
+    return rawGet(url, config)
+  }
+
+  const key = buildGetCacheKey(url, config)
+  const now = Date.now()
+  const cached = clientGetCache.get(key)
+
+  if (cached && cached.expiresAt > now) {
+    if (now - (cached.expiresAt - CLIENT_GET_CACHE_TTL_MS) > 2000 && !clientInFlightGets.has(key)) {
+      const bgReq = rawGet(url, config)
+        .then((res) => {
+          clientGetCache.set(key, { response: res, expiresAt: Date.now() + CLIENT_GET_CACHE_TTL_MS })
+          return res
+        })
+        .catch(() => null)
+        .finally(() => {
+          clientInFlightGets.delete(key)
+        })
+      clientInFlightGets.set(key, bgReq)
+    }
+    return cached.response
+  }
+
+  const existing = clientInFlightGets.get(key)
+  if (existing) {
+    return existing
+  }
+
+  const req = rawGet(url, config)
+    .then((res) => {
+      clientGetCache.set(key, { response: res, expiresAt: Date.now() + CLIENT_GET_CACHE_TTL_MS })
+      return res
+    })
+    .finally(() => {
+      clientInFlightGets.delete(key)
+    })
+
+  clientInFlightGets.set(key, req)
+  return req
+}) as typeof api.get
+
+api.post = (async (...args: Parameters<typeof api.post>) => {
+  const res = await rawPost(...args)
+  clearClientApiCache()
+  return res
+}) as typeof api.post
+
+api.patch = (async (...args: Parameters<typeof api.patch>) => {
+  const res = await rawPatch(...args)
+  clearClientApiCache()
+  return res
+}) as typeof api.patch
+
+api.delete = (async (...args: Parameters<typeof api.delete>) => {
+  const res = await rawDelete(...args)
+  clearClientApiCache()
+  return res
+}) as typeof api.delete
+
+api.put = (async (...args: Parameters<typeof api.put>) => {
+  const res = await rawPut(...args)
+  clearClientApiCache()
+  return res
+}) as typeof api.put
+
 export function postJson<T = any>(url: string, data?: any, config?: AxiosRequestConfig<T>) {
   return api.post<T>(url, data, {
     headers: { 'Content-Type': 'application/json' },

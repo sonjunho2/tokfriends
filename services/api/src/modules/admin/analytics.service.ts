@@ -65,6 +65,8 @@ export class AnalyticsService {
   private readonly dataDir = path.resolve(process.cwd(), 'data');
   private readonly overviewFile = path.join(this.dataDir, 'analytics-overview.json');
   private readonly exportsFile = path.join(this.dataDir, 'analytics-exports.json');
+  private overviewCache: { data: any; expiresAt: number } | null = null;
+  private readonly OVERVIEW_CACHE_TTL_MS = 15_000;
 
   constructor(private readonly prisma: PrismaService) {
     this.ensureDataFiles();
@@ -267,6 +269,11 @@ export class AnalyticsService {
   }
 
   async getOverview() {
+    const now = Date.now();
+    if (this.overviewCache && this.overviewCache.expiresAt > now) {
+      return this.overviewCache.data;
+    }
+
     const overview = this.readOverviewData();
     const exportLogs = this.readExportsData();
 
@@ -283,14 +290,17 @@ export class AnalyticsService {
       // Prisma offline, fallback smoothly
     }
 
-    return {
+    const result = {
       metrics: overview.metrics,
       reportJobs: overview.reportJobs,
       exportLogs,
     };
+    this.overviewCache = { data: result, expiresAt: now + this.OVERVIEW_CACHE_TTL_MS };
+    return result;
   }
 
   async createMetric(dto: Partial<AnalyticsMetricItem>) {
+    this.overviewCache = null;
     const overview = this.readOverviewData();
     const newMetric: AnalyticsMetricItem = {
       id: `metric-${Date.now()}`,
@@ -307,6 +317,7 @@ export class AnalyticsService {
   }
 
   async updateMetric(id: string, dto: Partial<AnalyticsMetricItem>) {
+    this.overviewCache = null;
     const overview = this.readOverviewData();
     const idx = overview.metrics.findIndex((m: AnalyticsMetricItem) => m.id === id);
     if (idx === -1) {
@@ -323,6 +334,7 @@ export class AnalyticsService {
   }
 
   async updateReportJob(id: string, dto: Partial<AnalyticsReportJobItem>) {
+    this.overviewCache = null;
     const overview = this.readOverviewData();
     const idx = overview.reportJobs.findIndex((j: AnalyticsReportJobItem) => j.id === id);
     if (idx === -1) {
@@ -364,6 +376,7 @@ export class AnalyticsService {
   }
 
   async createExport(dto: { title?: string; dimension?: string; format?: string; note?: string }) {
+    this.overviewCache = null;
     const exports = this.readExportsData();
     const newExport: AnalyticsExportLogItem = {
       id: `exp-${Date.now().toString().slice(-4)}`,

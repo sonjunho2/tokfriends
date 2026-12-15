@@ -248,7 +248,7 @@ export class MarketService {
       filtered = filtered.filter((p) => (p.title || '').toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q));
     }
 
-    const sanitizedItems = filtered.map((p) => ({
+    const sanitizedItems = filtered.map(({ detailHtml: _omitDetailHtml, ...p }) => ({
       ...p,
       images: this.sanitizeProductImages(p.images, p.category),
     }));

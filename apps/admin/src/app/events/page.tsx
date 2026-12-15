@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import dynamic from 'next/dynamic'
 import {
   Calendar,
   Check,
@@ -19,8 +20,15 @@ import {
   X,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { BannerImageUploader } from '@/components/BannerImageUploader'
-import { RouletteConfigBuilder, createDefaultSlots } from '@/components/RouletteConfigBuilder'
+import { createDefaultSlots } from '@/components/RouletteConfigBuilder'
+const BannerImageUploader = dynamic(
+  () => import('@/components/BannerImageUploader').then((m) => m.BannerImageUploader),
+  { ssr: false },
+)
+const RouletteConfigBuilder = dynamic(
+  () => import('@/components/RouletteConfigBuilder').then((m) => m.RouletteConfigBuilder),
+  { ssr: false },
+)
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {

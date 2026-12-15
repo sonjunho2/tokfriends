@@ -831,7 +831,7 @@ export class MerchantsService implements OnModuleInit {
 
     const total = list.length;
     const start = (page - 1) * limit;
-    const items = list.slice(start, start + limit);
+    const items = list.slice(start, start + limit).map(({ detailHtml: _omitDetailHtml, ...rest }) => rest);
 
     return {
       ok: true,
