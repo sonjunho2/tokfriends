@@ -116,6 +116,9 @@ import {
   createMarketProduct,
   getActiveEvents,
   type EventCampaignItem,
+  getPublicCompanyInfo,
+  DEFAULT_COMPANY_INFO,
+  type CompanyInfo,
   getSudaPosts,
   createSudaPost,
   deleteSudaPost,
@@ -1941,6 +1944,15 @@ function getDeletedChatIds(): Set<string> {
 export default function CustomerWebStorefrontPage() {
   const router = useRouter()
   const { toast } = useToast()
+  const [companyInfo, setCompanyInfo] = useState<CompanyInfo>(DEFAULT_COMPANY_INFO)
+
+  useEffect(() => {
+    void getPublicCompanyInfo()
+      .then((d) => {
+        if (d) setCompanyInfo({ ...DEFAULT_COMPANY_INFO, ...d })
+      })
+      .catch(() => {})
+  }, [])
   const {
     user,
     role,
@@ -9970,27 +9982,49 @@ export default function CustomerWebStorefrontPage() {
               <div className="space-y-4">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-2xl font-black tracking-tight text-white">MOCCO</span>
+                    <span className="text-2xl font-black tracking-tight text-white">
+                      {companyInfo.brandEn || 'MOCCO'}
+                    </span>
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-[#FF3B6B]">
-                      모꼬
+                      {companyInfo.brandKo || '모꼬'}
                     </span>
                   </div>
-                  <p className="text-sm font-bold text-slate-200 mt-1">주식회사 모꼬글로벌</p>
+                  {companyInfo.companyName && (
+                    <p className="text-sm font-bold text-slate-200 mt-1">{companyInfo.companyName}</p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5 text-xs text-slate-400 leading-relaxed font-light">
-                  <p>서울시 강남구 테헤란로 152 강남파이낸스센터 12층</p>
-                  <p>TEL. 1588-0000 / FAX. 02-123-4567</p>
-                  <p>E-MAIL. SUPPORT@MOCCO.KR</p>
-                  <p className="text-[11px] text-slate-500 pt-1">
-                    사업자등록번호: 123-86-12345 | 대표: 정진우 | 통신판매업신고: 제 2026-서울강남-0123 호
-                  </p>
+                  {companyInfo.address && <p>{companyInfo.address}</p>}
+                  {(companyInfo.tel || companyInfo.fax) && (
+                    <p>
+                      {[
+                        companyInfo.tel ? `TEL. ${companyInfo.tel}` : '',
+                        companyInfo.fax ? `FAX. ${companyInfo.fax}` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' / ')}
+                    </p>
+                  )}
+                  {companyInfo.email && <p>E-MAIL. {companyInfo.email}</p>}
+                  {(companyInfo.bizNumber || companyInfo.ceoName || companyInfo.ecommerceNumber || companyInfo.privacyOfficer) && (
+                    <p className="text-[11px] text-slate-500 pt-1">
+                      {[
+                        companyInfo.bizNumber ? `사업자등록번호: ${companyInfo.bizNumber}` : '',
+                        companyInfo.ceoName ? `대표: ${companyInfo.ceoName}` : '',
+                        companyInfo.ecommerceNumber ? `통신판매업신고: ${companyInfo.ecommerceNumber}` : '',
+                        companyInfo.privacyOfficer ? `개인정보보호책임자: ${companyInfo.privacyOfficer}` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' | ')}
+                    </p>
+                  )}
                 </div>
               </div>
 
               {/* Right Side: Copyright */}
               <div className="md:text-right shrink-0 space-y-1 text-slate-500 text-xs tracking-wider font-medium">
-                <p>COPYRIGHT (C) MOCCO GLOBAL INC.</p>
+                <p>COPYRIGHT (C) {(companyInfo.brandEn || 'MOCCO').toUpperCase()}.</p>
                 <p>ALL RIGHTS RESERVED.</p>
               </div>
             </div>

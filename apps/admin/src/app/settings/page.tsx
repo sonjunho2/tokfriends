@@ -11,6 +11,7 @@ const OfferwallPartnersPanel = dynamic(
   () => import('@/components/ads/OfferwallPartnersPanel').then((m) => m.OfferwallPartnersPanel),
   { ssr: false },
 )
+import { CompanyInfoCard } from '@/components/settings/CompanyInfoCard'
 import {
   Flag,
   LayoutGrid,
@@ -870,6 +871,8 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
     </section>
+
+    <CompanyInfoCard />
 
     {isSectionVisible('team') && (
       <section id="settings-team" className="space-y-4">

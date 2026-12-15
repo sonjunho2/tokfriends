@@ -106,6 +106,19 @@ export const DEFAULT_INTEGRATION_SETTINGS: DefaultIntegrationSettingDef[] = [
   { id: 'tax_asp_ceo_name', label: '공급자 대표자명', placeholder: '홍길동' },
   { id: 'tax_asp_email', label: '공급자 세금계산서 수신 이메일', placeholder: 'tax@mocco.app' },
   { id: 'tax_asp_mode', label: '전자세금계산서 ASP 동작 모드 (TEST | LIVE)', placeholder: 'TEST' },
+
+  // 9. 회사·사업자 기본 정보 (웹 푸터·모바일 앱·약관·세금계산서 공용)
+  { id: 'company_brand_en', label: '영문 브랜드명', placeholder: 'MOCCO' },
+  { id: 'company_brand_ko', label: '한글 브랜드명', placeholder: '모꼬' },
+  { id: 'company_name', label: '상호명 (법인명)', placeholder: '주식회사 모꼬글로벌' },
+  { id: 'company_ceo_name', label: '대표자명', placeholder: '홍길동' },
+  { id: 'company_biz_number', label: '사업자등록번호', placeholder: '000-00-00000' },
+  { id: 'company_ecommerce_number', label: '통신판매업신고번호', placeholder: '제 2026-서울강남-0000 호' },
+  { id: 'company_address', label: '사업장 주소', placeholder: '서울시 강남구 테헤란로 152' },
+  { id: 'company_tel', label: '대표 전화번호', placeholder: '1588-0000' },
+  { id: 'company_fax', label: '팩스번호', placeholder: '02-000-0000' },
+  { id: 'company_email', label: '고객센터 이메일', placeholder: 'support@mocco.kr' },
+  { id: 'company_privacy_officer', label: '개인정보보호책임자', placeholder: '홍길동' },
 ];
 
 const adminProfileArgs = Prisma.validator<Prisma.AdminProfileDefaultArgs>()({
@@ -129,9 +142,12 @@ export class AdminSettingsService implements OnModuleInit {
   private readonly logger = new Logger(AdminSettingsService.name);
   private snapshotCache = new Map<string, { data: any; expiresAt: number }>();
   private readonly SNAPSHOT_CACHE_TTL_MS = 15_000;
+  private companyInfoCache: { data: any; expiresAt: number } | null = null;
+  private readonly COMPANY_INFO_CACHE_TTL_MS = 60_000;
 
   private invalidateSnapshotCache() {
     this.snapshotCache.clear();
+    this.companyInfoCache = null;
   }
 
   constructor(private readonly prisma: PrismaService) {}
@@ -1102,6 +1118,105 @@ export class AdminSettingsService implements OnModuleInit {
       ratePerMinute,
       description: setting.description,
     };
+  }
+
+  async getCompanyInfo() {
+    const now = Date.now();
+    if (this.companyInfoCache && this.companyInfoCache.expiresAt > now) {
+      return this.companyInfoCache.data;
+    }
+
+    const keys = [
+      'company_brand_en',
+      'company_brand_ko',
+      'company_name',
+      'company_ceo_name',
+      'company_biz_number',
+      'company_ecommerce_number',
+      'company_address',
+      'company_tel',
+      'company_fax',
+      'company_email',
+      'company_privacy_officer',
+    ];
+
+    const values = await Promise.all(
+      keys.map((k) => this.getDecryptedSetting(k).catch(() => null)),
+    );
+
+    const data = {
+      brandEn: values[0]?.trim() || 'MOCCO',
+      brandKo: values[1]?.trim() || '모꼬',
+      companyName: values[2]?.trim() || '주식회사 모꼬글로벌',
+      ceoName: values[3]?.trim() || '',
+      bizNumber: values[4]?.trim() || '',
+      ecommerceNumber: values[5]?.trim() || '',
+      address: values[6]?.trim() || '',
+      tel: values[7]?.trim() || '',
+      fax: values[8]?.trim() || '',
+      email: values[9]?.trim() || '',
+      privacyOfficer: values[10]?.trim() || '',
+    };
+
+    this.companyInfoCache = { data, expiresAt: now + this.COMPANY_INFO_CACHE_TTL_MS };
+    return data;
+  }
+
+  async updateCompanyInfo(
+    actorId: string,
+    dto: {
+      brandEn?: string;
+      brandKo?: string;
+      companyName?: string;
+      ceoName?: string;
+      bizNumber?: string;
+      ecommerceNumber?: string;
+      address?: string;
+      tel?: string;
+      fax?: string;
+      email?: string;
+      privacyOfficer?: string;
+    },
+  ) {
+    const items: Array<{ id: string; value: string }> = [];
+    if (dto.brandEn !== undefined) items.push({ id: 'company_brand_en', value: dto.brandEn.trim() });
+    if (dto.brandKo !== undefined) items.push({ id: 'company_brand_ko', value: dto.brandKo.trim() });
+    if (dto.companyName !== undefined) items.push({ id: 'company_name', value: dto.companyName.trim() });
+    if (dto.ceoName !== undefined) items.push({ id: 'company_ceo_name', value: dto.ceoName.trim() });
+    if (dto.bizNumber !== undefined) items.push({ id: 'company_biz_number', value: dto.bizNumber.trim() });
+    if (dto.ecommerceNumber !== undefined) {
+      items.push({ id: 'company_ecommerce_number', value: dto.ecommerceNumber.trim() });
+    }
+    if (dto.address !== undefined) items.push({ id: 'company_address', value: dto.address.trim() });
+    if (dto.tel !== undefined) items.push({ id: 'company_tel', value: dto.tel.trim() });
+    if (dto.fax !== undefined) items.push({ id: 'company_fax', value: dto.fax.trim() });
+    if (dto.email !== undefined) items.push({ id: 'company_email', value: dto.email.trim() });
+    if (dto.privacyOfficer !== undefined) {
+      items.push({ id: 'company_privacy_officer', value: dto.privacyOfficer.trim() });
+    }
+
+    // 전자세금계산서 ASP 공급자 정보가 비어 있으면 자동으로 동기화
+    const [aspCorpNum, aspCeoName, aspEmail] = await Promise.all([
+      this.getDecryptedSetting('tax_asp_corp_num').catch(() => null),
+      this.getDecryptedSetting('tax_asp_ceo_name').catch(() => null),
+      this.getDecryptedSetting('tax_asp_email').catch(() => null),
+    ]);
+
+    if (!aspCorpNum?.trim() && dto.bizNumber?.trim()) {
+      items.push({ id: 'tax_asp_corp_num', value: dto.bizNumber.trim() });
+    }
+    if (!aspCeoName?.trim() && dto.ceoName?.trim()) {
+      items.push({ id: 'tax_asp_ceo_name', value: dto.ceoName.trim() });
+    }
+    if (!aspEmail?.trim() && dto.email?.trim()) {
+      items.push({ id: 'tax_asp_email', value: dto.email.trim() });
+    }
+
+    if (items.length > 0) {
+      await this.updateIntegrationsBulk(actorId || 'admin', items);
+    }
+    this.invalidateSnapshotCache();
+    return this.getCompanyInfo();
   }
 
   async updateCallRateSetting(

@@ -78,6 +78,25 @@ export default function MyPageScreen({ navigation }) {
 
   // 2. 판매 정산금 (중고거래 및 마켓 판매 정산용 - 원화 KRW 분리)
   const [sellerRevenue, setSellerRevenue] = useState(185000);
+  const [companyInfo, setCompanyInfo] = useState({
+    brandEn: 'MOCCO',
+    brandKo: '모꼬',
+    companyName: '주식회사 모꼬글로벌',
+    ceoName: '',
+    bizNumber: '',
+    ecommerceNumber: '',
+    address: '',
+    tel: '',
+    fax: '',
+    email: '',
+    privacyOfficer: '',
+  });
+
+  useEffect(() => {
+    apiClient.getPublicCompanyInfo().then((info) => {
+      if (info) setCompanyInfo((prev) => ({ ...prev, ...info }));
+    });
+  }, []);
 
   // 3. 소셜 팔로워 / 팔로잉 통계 (방문자, 내인연 제거 완료)
   const [socialStats, setSocialStats] = useState({
@@ -1156,7 +1175,44 @@ export default function MyPageScreen({ navigation }) {
               회원 탈퇴하기
             </Text>
           </TouchableOpacity>
-          <Text style={styles.versionText}>MOCCO v1.3.0 • Expo SDK 57</Text>
+          <Text style={styles.versionText}>
+            {(companyInfo.brandEn || 'MOCCO').toUpperCase()} v1.3.0 • Expo SDK 57
+          </Text>
+          {(companyInfo.companyName || companyInfo.ceoName || companyInfo.bizNumber || companyInfo.address || companyInfo.tel || companyInfo.email) ? (
+            <View style={{ marginTop: 10, alignItems: 'center', paddingHorizontal: 16 }}>
+              {companyInfo.companyName ? (
+                <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '600' }}>
+                  {companyInfo.companyName}
+                  {companyInfo.ceoName ? ` · 대표 ${companyInfo.ceoName}` : ''}
+                </Text>
+              ) : null}
+              {(companyInfo.bizNumber || companyInfo.ecommerceNumber) ? (
+                <Text style={{ fontSize: 10, color: '#94A3B8', marginTop: 2, textAlign: 'center' }}>
+                  {[
+                    companyInfo.bizNumber ? `사업자번호 ${companyInfo.bizNumber}` : '',
+                    companyInfo.ecommerceNumber ? `통신판매업 ${companyInfo.ecommerceNumber}` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' | ')}
+                </Text>
+              ) : null}
+              {companyInfo.address ? (
+                <Text style={{ fontSize: 10, color: '#94A3B8', marginTop: 2, textAlign: 'center' }}>
+                  {companyInfo.address}
+                </Text>
+              ) : null}
+              {(companyInfo.tel || companyInfo.email) ? (
+                <Text style={{ fontSize: 10, color: '#94A3B8', marginTop: 2, textAlign: 'center' }}>
+                  {[
+                    companyInfo.tel ? `TEL ${companyInfo.tel}` : '',
+                    companyInfo.email ? `E-MAIL ${companyInfo.email}` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
         </View>
       </ScrollView>
 

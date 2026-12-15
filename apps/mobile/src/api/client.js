@@ -3275,6 +3275,28 @@ export const apiClient = {
       return { success: true, payload };
     }
   },
+
+  async getPublicCompanyInfo() {
+    const fallback = {
+      brandEn: 'MOCCO',
+      brandKo: '모꼬',
+      companyName: '주식회사 모꼬글로벌',
+      ceoName: '',
+      bizNumber: '',
+      ecommerceNumber: '',
+      address: '',
+      tel: '',
+      fax: '',
+      email: '',
+      privacyOfficer: '',
+    };
+    try {
+      const { data } = await client.get('/public/company-info');
+      return { ...fallback, ...(data?.data || data || {}) };
+    } catch {
+      return fallback;
+    }
+  },
 };
 
 export default client;

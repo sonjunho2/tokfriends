@@ -4868,6 +4868,44 @@ export async function markTaxInvoiceManualIssued(id: string, ntsConfirmNum?: str
   return res.data;
 }
 
+export interface CompanyInfo {
+  brandEn: string;
+  brandKo: string;
+  companyName: string;
+  ceoName: string;
+  bizNumber: string;
+  ecommerceNumber: string;
+  address: string;
+  tel: string;
+  fax: string;
+  email: string;
+  privacyOfficer: string;
+}
+
+export const DEFAULT_COMPANY_INFO: CompanyInfo = {
+  brandEn: 'MOCCO',
+  brandKo: '모꼬',
+  companyName: '주식회사 모꼬글로벌',
+  ceoName: '',
+  bizNumber: '',
+  ecommerceNumber: '',
+  address: '',
+  tel: '',
+  fax: '',
+  email: '',
+  privacyOfficer: '',
+};
+
+export async function getPublicCompanyInfo(): Promise<CompanyInfo> {
+  const res = await api.get('/public/company-info');
+  return res.data?.data ?? res.data ?? DEFAULT_COMPANY_INFO;
+}
+
+export async function updateAdminCompanyInfo(dto: Partial<CompanyInfo>): Promise<CompanyInfo> {
+  const res = await api.post('/admin/settings/company-info', dto);
+  return res.data?.data ?? res.data;
+}
+
 
 
 

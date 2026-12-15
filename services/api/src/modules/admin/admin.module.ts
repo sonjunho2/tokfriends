@@ -20,6 +20,7 @@ import { AnalyticsService } from './analytics.service';
 import { ApiManagerController } from './api-manager.controller';
 import { ApiManagerService } from './api-manager.service';
 import { LegalDocumentsController } from './legal-documents.controller';
+import { PublicCompanyController } from './public-company.controller';
 
 @Module({
   imports: [forwardRef(() => CallsModule)],
@@ -33,6 +34,7 @@ import { LegalDocumentsController } from './legal-documents.controller';
     AnalyticsController,
     ApiManagerController,
     LegalDocumentsController,
+    PublicCompanyController,
   ],
   providers: [
     AdminSettingsService,

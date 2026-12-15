@@ -164,6 +164,35 @@ export class AdminController {
     return this.adminSettings.updateCallRateSetting(actorId, dto);
   }
 
+  @Get('settings/company-info')
+  async getAdminCompanyInfo() {
+    const data = await this.adminSettings.getCompanyInfo();
+    return { ok: true, data };
+  }
+
+  @Post('settings/company-info')
+  async updateAdminCompanyInfo(
+    @CurrentUser() actor: any,
+    @Body()
+    dto: {
+      brandEn?: string;
+      brandKo?: string;
+      companyName?: string;
+      ceoName?: string;
+      bizNumber?: string;
+      ecommerceNumber?: string;
+      address?: string;
+      tel?: string;
+      fax?: string;
+      email?: string;
+      privacyOfficer?: string;
+    },
+  ) {
+    const actorId = actor?.id ?? actor?.sub ?? 'admin';
+    const data = await this.adminSettings.updateCompanyInfo(actorId, dto);
+    return { ok: true, data };
+  }
+
   @AdminPermissions('users.manage')
   @Patch('users/:id/role')
   async setRole(

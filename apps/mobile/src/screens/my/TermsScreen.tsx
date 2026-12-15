@@ -1,5 +1,5 @@
-﻿// apps/mobile/src/screens/my/TermsScreen.tsx
-import React, { useState } from 'react';
+// apps/mobile/src/screens/my/TermsScreen.tsx
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -11,18 +11,38 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { tokens } from '../../theme/tokens';
+import { apiClient } from '../../api/client';
 
 type TermTab = 'SERVICE' | 'PRIVACY' | 'FINANCE' | 'LOCATION' | 'YOUTH';
 
 export default function TermsScreen({ navigation }: any) {
   const [activeTab, setActiveTab] = useState<TermTab>('SERVICE');
+  const [companyInfo, setCompanyInfo] = useState({
+    brandEn: 'MOCCO',
+    brandKo: '모꼬',
+    companyName: '주식회사 모꼬글로벌',
+    ceoName: '',
+    bizNumber: '',
+    ecommerceNumber: '',
+    address: '',
+    tel: '',
+    fax: '',
+    email: '',
+    privacyOfficer: '',
+  });
+
+  useEffect(() => {
+    apiClient.getPublicCompanyInfo().then((info: any) => {
+      if (info) setCompanyInfo((prev) => ({ ...prev, ...info }));
+    });
+  }, []);
 
   const termsData: Record<TermTab, { title: string; version: string; content: string[] }> = {
     SERVICE: {
-      title: 'MOCCO 서비스 이용약관',
+      title: `${companyInfo.brandEn || 'MOCCO'} 서비스 이용약관`,
       version: '시행일자: 2026년 11월 01일 (v2.1)',
       content: [
-        '제1조 (목적)\n본 약관은 주식회사 모꼬(이하 "회사")가 제공하는 실시간 라이브 스트리밍, 1:1 대화, 이웃 중고거래 및 모꼬마켓 커머스 서비스(이하 "서비스")의 이용과 관련하여 회사와 회원 간의 권리, 의무 및 책임사항을 규정함을 목적으로 합니다.',
+        `제1조 (목적)\n본 약관은 ${companyInfo.companyName || '주식회사 모꼬글로벌'}(이하 "회사")가 제공하는 실시간 라이브 스트리밍, 1:1 대화, 이웃 중고거래 및 모꼬마켓 커머스 서비스(이하 "서비스")의 이용과 관련하여 회사와 회원 간의 권리, 의무 및 책임사항을 규정함을 목적으로 합니다.`,
         '제2조 (용어의 정의)\n1. "회원"이란 본 약관에 동의하고 회사가 정한 절차에 따라 가입하여 서비스를 이용하는 자를 의미합니다.\n2. "모꼬 포인트"란 서비스 내에서 라이브 후원, 1:1 대화방 입장 등에 사용되는 인앱 전자적 지급수단을 의미합니다.\n3. "안전 에스크로"란 중고거래 및 마켓 상품 거래 시 구매자의 대금을 보호하기 위해 제3자로서 안전하게 대금을 예치·정산하는 결제 시스템을 말합니다.',
         '제3조 (회원가입 및 계정 관리)\n1. 회원가입은 이용자가 본 약관 및 개인정보 처리방침에 동의한 후 회사가 요청하는 본인인증(휴대전화 등) 절차를 완료함으로써 성립합니다.\n2. 회원은 본인의 계정 및 비밀번호, 인증정보를 스스로 안전하게 관리할 책임이 있으며, 타인에게 양도 또는 대여할 수 없습니다.',
         '제4조 (거래 안전 및 에스크로 결제)\n1. 회사는 건전한 이웃 직거래 및 택배 안전거래를 위해 에스크로 안전결제를 제공합니다.\n2. 구매자가 물품 수령 후 "구매확정"을 누르거나 배송완료 후 일정 기간(기본 7일) 내 이의제기가 없을 경우 정산 대금이 판매자에게 안전하게 지급됩니다.',
@@ -132,6 +152,38 @@ export default function TermsScreen({ navigation }: any) {
               <Text style={styles.paragraphText}>{paragraph}</Text>
             </View>
           ))}
+        </View>
+
+        <View style={[styles.termCard, { marginTop: 12 }]}>
+          <Text style={[styles.termTitle, { fontSize: 14, marginBottom: 6 }]}>사업자 정보</Text>
+          {companyInfo.companyName ? (
+            <Text style={styles.paragraphText}>상호: {companyInfo.companyName}</Text>
+          ) : null}
+          {companyInfo.ceoName ? (
+            <Text style={styles.paragraphText}>대표자: {companyInfo.ceoName}</Text>
+          ) : null}
+          {companyInfo.bizNumber ? (
+            <Text style={styles.paragraphText}>사업자등록번호: {companyInfo.bizNumber}</Text>
+          ) : null}
+          {companyInfo.ecommerceNumber ? (
+            <Text style={styles.paragraphText}>통신판매업신고: {companyInfo.ecommerceNumber}</Text>
+          ) : null}
+          {companyInfo.address ? (
+            <Text style={styles.paragraphText}>주소: {companyInfo.address}</Text>
+          ) : null}
+          {companyInfo.tel || companyInfo.email ? (
+            <Text style={styles.paragraphText}>
+              {[
+                companyInfo.tel ? `대표전화: ${companyInfo.tel}` : '',
+                companyInfo.email ? `이메일: ${companyInfo.email}` : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </Text>
+          ) : null}
+          {companyInfo.privacyOfficer ? (
+            <Text style={styles.paragraphText}>개인정보보호책임자: {companyInfo.privacyOfficer}</Text>
+          ) : null}
         </View>
       </ScrollView>
     </SafeAreaView>
