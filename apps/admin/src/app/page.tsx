@@ -6476,7 +6476,7 @@ export default function CustomerWebStorefrontPage() {
               </div>
 
               {/* 3) Category Filter */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+              <div className="flex items-center gap-2 overflow-x-auto md:flex-wrap md:overflow-visible pb-1 md:pb-0 text-[13px] [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
                 <button
                   onClick={() => setMarketCategoryFilter('전체')}
                   className={`px-3.5 py-1.5 rounded-full font-semibold shrink-0 transition-colors ${
