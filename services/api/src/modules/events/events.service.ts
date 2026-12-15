@@ -51,6 +51,24 @@ export class EventsService implements OnModuleInit {
     this.eventListCache.clear();
   }
 
+  private sanitizeMediaUrl(url?: string | null): string | null {
+    if (!url || typeof url !== 'string') return null;
+    const trimmed = url.trim();
+    if (!trimmed) return null;
+    const lower = trimmed.toLowerCase();
+    if (lower.startsWith('file:') || lower.startsWith('content:') || lower.startsWith('ph:')) {
+      return null;
+    }
+    return trimmed;
+  }
+
+  private sanitizeCampaignRow<T extends { bannerImageUrl?: string | null }>(row: T): T {
+    return {
+      ...row,
+      bannerImageUrl: this.sanitizeMediaUrl(row.bannerImageUrl),
+    };
+  }
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly honeyWallet: HoneyWalletService,
@@ -168,15 +186,17 @@ export class EventsService implements OnModuleInit {
     }
 
     const now = new Date();
-    const rows = await this.prisma.eventCampaign.findMany({
-      where: {
-        isActive: true,
-        startAt: { lte: now },
-        endAt: { gte: now },
-        ...(homeOnly ? { showOnHomeBanner: true } : {}),
-      },
-      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
-    });
+    const rows = (
+      await this.prisma.eventCampaign.findMany({
+        where: {
+          isActive: true,
+          startAt: { lte: now },
+          endAt: { gte: now },
+          ...(homeOnly ? { showOnHomeBanner: true } : {}),
+        },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+      })
+    ).map((r) => this.sanitizeCampaignRow(r));
     this.eventListCache.set(cacheKey, { data: rows, expiresAt: nowMs + this.EVENT_LIST_CACHE_TTL_MS });
     return rows;
   }
@@ -190,13 +210,15 @@ export class EventsService implements OnModuleInit {
     }
 
     const now = new Date();
-    const rows = await this.prisma.eventCampaign.findMany({
-      where: {
-        OR: [{ endAt: { lt: now } }, { isActive: false }],
-      },
-      orderBy: [{ endAt: 'desc' }, { updatedAt: 'desc' }],
-      take: 30,
-    });
+    const rows = (
+      await this.prisma.eventCampaign.findMany({
+        where: {
+          OR: [{ endAt: { lt: now } }, { isActive: false }],
+        },
+        orderBy: [{ endAt: 'desc' }, { updatedAt: 'desc' }],
+        take: 30,
+      })
+    ).map((r) => this.sanitizeCampaignRow(r));
     this.eventListCache.set(cacheKey, { data: rows, expiresAt: nowMs + this.EVENT_LIST_CACHE_TTL_MS });
     return rows;
   }
@@ -579,6 +601,7 @@ export class EventsService implements OnModuleInit {
   }
 
   async duplicate(id: string, overrides?: { title?: string; startAt?: string; endAt?: string }) {
+    this.invalidateEventListCache();
     const src = await this.prisma.eventCampaign.findUnique({ where: { id } });
     if (!src) throw new NotFoundException('복제할 이벤트 캠페인을 찾을 수 없습니다.');
 

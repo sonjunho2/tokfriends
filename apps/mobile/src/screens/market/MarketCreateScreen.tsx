@@ -114,21 +114,18 @@ export default function MarketCreateScreen({ navigation }: any) {
         if (imgUri && (imgUri.startsWith('file:') || imgUri.startsWith('content:'))) {
           try {
             const upRes = await (apiClient as any).uploadChatMedia({ uri: imgUri });
-            if (upRes?.url) {
+            if (upRes?.url && (upRes.url.startsWith('http://') || upRes.url.startsWith('https://'))) {
               uploadedImages.push(upRes.url);
-            } else {
-              uploadedImages.push(imgUri);
             }
           } catch (upErr) {
-            console.warn('[MarketCreate] Media upload failed, keeping original uri:', upErr);
-            uploadedImages.push(imgUri);
+            console.warn('[MarketCreate] Media upload failed, skipping local uri:', upErr);
           }
-        } else if (imgUri) {
+        } else if (imgUri && (imgUri.startsWith('http://') || imgUri.startsWith('https://'))) {
           uploadedImages.push(imgUri);
         }
       }
 
-      const finalImages = uploadedImages.length > 0 ? uploadedImages : images;
+      const finalImages = uploadedImages.length > 0 ? uploadedImages : [SAMPLE_IMAGES[0]];
 
       await createMarketProduct({
         type: 'C2C_USED',

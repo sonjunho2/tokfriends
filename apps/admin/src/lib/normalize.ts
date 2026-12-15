@@ -215,6 +215,22 @@ export function getCategoryFallbackImage(category?: string): string {
  * 이미지 URL 정규화 헬퍼 (웹 브라우저 및 관리자 화면용)
  * 모바일 로컬 file:/// 경로는 브라우저 보안상 로드가 불가하므로 카테고리별 고화질 대체 이미지로 변환합니다.
  */
+export function sanitizeWebImageUrl(url: string | null | undefined): string | null {
+  if (!url || typeof url !== 'string') return null
+  const trimmed = url.trim()
+  if (!trimmed) return null
+  const lower = trimmed.toLowerCase()
+  if (
+    !lower.startsWith('http://') &&
+    !lower.startsWith('https://') &&
+    !trimmed.startsWith('/') &&
+    !lower.startsWith('data:image/')
+  ) {
+    return null
+  }
+  return trimmed
+}
+
 export function resolveDisplayImageUrl(url: string | null | undefined, category?: string): string {
   if (!url || typeof url !== 'string') return getCategoryFallbackImage(category)
   const trimmed = url.trim()

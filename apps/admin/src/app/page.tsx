@@ -132,7 +132,10 @@ import {
 } from '@/lib/api'
 import { resolveDisplayImageUrl, getCategoryFallbackImage } from '@/lib/normalize'
 import { STANDARD_CATEGORIES, getCategoriesForContext, resolveStandardCategory } from '@/lib/categories'
-import { io } from 'socket.io-client'
+import { io, type Socket } from 'socket.io-client'
+
+let singletonWebSocket: Socket | null = null
+let singletonSocketKey = ''
 import { ToastAction } from '@/components/ui/toast'
 import type { MarketProductDetail } from '@/components/market/MarketProductDetailModal'
 import type { CreateProductPayload } from '@/components/market/MarketProductCreateModal'
@@ -2705,6 +2708,15 @@ export default function CustomerWebStorefrontPage() {
 
   useEffect(() => {
     const wsUrl = process.env.NEXT_PUBLIC_API_BASE_URL?.replace('/v1', '') || 'https://tok-friends-api.onrender.com'
+    const nextKey = `${user?.id || 'guest'}:${user?.nickname || '게스트'}`
+    if (singletonWebSocket && singletonSocketKey === nextKey && (singletonWebSocket.connected || (singletonWebSocket as any).active)) {
+      socketRef.current = singletonWebSocket
+      return
+    }
+    if (singletonWebSocket && singletonSocketKey !== nextKey) {
+      singletonWebSocket.disconnect()
+      singletonWebSocket = null
+    }
     const socket = io(wsUrl, {
       transports: ['websocket', 'polling'],
       query: {
@@ -2712,6 +2724,8 @@ export default function CustomerWebStorefrontPage() {
         nickname: user?.nickname || '게스트',
       },
     })
+    singletonWebSocket = socket
+    singletonSocketKey = nextKey
     socketRef.current = socket
 
     socket.on('connect', () => {

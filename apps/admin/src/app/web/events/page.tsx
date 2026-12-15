@@ -26,6 +26,7 @@ import {
 import WebLoginModal from '@/components/auth/WebLoginModal'
 import { BannerImageUploader } from '@/components/BannerImageUploader'
 import { RouletteWheelModal } from '@/components/RouletteWheelModal'
+import { sanitizeWebImageUrl } from '@/lib/normalize'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -86,12 +87,13 @@ function SafeProductImage({
   className?: string
   fallbackClassName?: string
 }) {
+  const safeSrc = sanitizeWebImageUrl(src)
   const [broken, setBroken] = useState(false)
   useEffect(() => {
     setBroken(false)
-  }, [src])
+  }, [safeSrc])
 
-  if (!src || broken) {
+  if (!safeSrc || broken) {
     return (
       <div className={fallbackClassName}>
         <Package className="w-5 h-5 text-slate-400" />
@@ -100,20 +102,21 @@ function SafeProductImage({
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt={alt} onError={() => setBroken(true)} className={className} />
+    <img src={safeSrc} alt={alt} onError={() => setBroken(true)} className={className} />
   )
 }
 
 function EventBannerGraphic({ ev, badgeText }: { ev: EventCampaignItem; badgeText: string }) {
   const [imgBroken, setImgBroken] = useState(false)
+  const safeBannerUrl = sanitizeWebImageUrl(ev.bannerImageUrl)
   const accent = ev.themeColor || '#FF3B6B'
 
   return (
     <div className="aspect-[2/1] bg-slate-100 relative overflow-hidden border-b border-slate-100">
-      {ev.bannerImageUrl && !imgBroken ? (
+      {safeBannerUrl && !imgBroken ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={ev.bannerImageUrl}
+          src={safeBannerUrl}
           alt={ev.title}
           className="w-full h-full object-cover"
           onError={() => setImgBroken(true)}

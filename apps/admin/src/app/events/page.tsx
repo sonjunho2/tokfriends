@@ -75,6 +75,7 @@ import {
   type RafflePrizeConfig,
   type RouletteSlotConfig,
 } from '@/lib/api'
+import { sanitizeWebImageUrl } from '@/lib/normalize'
 
 const ENGINE_LABELS: Record<EventEngineType, string> = {
   WELCOME_SPIN: '룰렛·게이지형',
@@ -89,12 +90,13 @@ function toDateInputValue(iso?: string) {
 }
 
 function PartyProductThumb({ src, alt, sizeClass = 'w-9 h-9' }: { src?: string | null; alt: string; sizeClass?: string }) {
+  const safeSrc = sanitizeWebImageUrl(src)
   const [broken, setBroken] = useState(false)
   useEffect(() => {
     setBroken(false)
-  }, [src])
+  }, [safeSrc])
 
-  if (!src || broken) {
+  if (!safeSrc || broken) {
     return (
       <div className={`${sizeClass} rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0`}>
         <Package className="w-4 h-4 text-slate-400" />
@@ -103,7 +105,7 @@ function PartyProductThumb({ src, alt, sizeClass = 'w-9 h-9' }: { src?: string |
   }
   return (
     <img
-      src={src}
+      src={safeSrc}
       alt={alt}
       onError={() => setBroken(true)}
       className={`${sizeClass} rounded-lg object-cover border border-slate-200 shrink-0`}
