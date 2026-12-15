@@ -489,6 +489,29 @@ model SellerSettlement {
   @@index([status])
 }
 
+model TaxInvoiceRecord {
+  id             String    @id @default(uuid())
+  periodMonth    String    // 예: 2026-12
+  targetType     String    // SELLER_FEE | AD_PARTNER
+  targetId       String
+  businessName   String
+  businessNumber String
+  ceoName        String?
+  email          String?
+  supplyAmount   Int
+  taxAmount      Int
+  totalAmount    Int
+  status         String    @default("READY") // READY | ISSUED | FAILED
+  issueMethod    String?   // ASP_API | HOMETAX_MANUAL | null
+  aspProvider    String?   // POPBILL | BAROBILL | null
+  ntsConfirmNum  String?
+  failReason     String?
+  issuedAt       DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([periodMonth, targetType, targetId])
+}
+
 enum SellerSettlementStatus {
   PENDING
   PAID

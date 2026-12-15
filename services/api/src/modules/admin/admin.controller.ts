@@ -30,6 +30,7 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AdminSettingsService } from './admin-settings.service';
 import { SettlementService } from './settlement.service';
+import { TaxInvoiceService, type TaxAspModeType, type TaxAspProviderType } from './tax-invoice.service';
 import { AdsRewardsService } from './ads-rewards.service';
 import { OfferwallService } from '../honey-wallet/offerwall.service';
 import { ReportsService } from './reports.service';
@@ -46,6 +47,7 @@ export class AdminController {
   constructor(
     private readonly adminSettings: AdminSettingsService,
     private readonly settlementService: SettlementService,
+    private readonly taxInvoiceService: TaxInvoiceService,
     private readonly adsRewardsService: AdsRewardsService,
     private readonly offerwallService: OfferwallService,
     private readonly reportsService: ReportsService,
@@ -647,6 +649,57 @@ export class AdminController {
   async getSettlements() {
     const res = await this.settlementService.getSettlementRequests({ limit: 50 });
     return res.items;
+  }
+
+  // ==========================================
+  // [전자세금계산서 ASP 연동 & 홈택스 세무 신고]
+  // ==========================================
+  @Get('settlement/tax-asp/config')
+  async getTaxAspConfig() {
+    const data = await this.taxInvoiceService.getAspConfig();
+    return { ok: true, data };
+  }
+
+  @Post('settlement/tax-asp/config')
+  async updateTaxAspConfig(
+    @CurrentUser() actor: any,
+    @Body()
+    dto: {
+      provider?: TaxAspProviderType;
+      linkId?: string;
+      secretKey?: string;
+      corpNum?: string;
+      ceoName?: string;
+      email?: string;
+      mode?: TaxAspModeType;
+    },
+  ) {
+    const actorId = actor?.id ?? actor?.sub ?? 'admin';
+    const data = await this.taxInvoiceService.updateAspConfig(actorId, dto);
+    return { ok: true, data };
+  }
+
+  @Get('settlement/tax-summary')
+  async getSettlementTaxSummary(@Query('month') month?: string) {
+    return this.taxInvoiceService.getTaxSummary(month);
+  }
+
+  @Post('settlement/tax-invoices/:id/issue-asp')
+  async issueTaxInvoiceViaAsp(@Param('id') id: string) {
+    return this.taxInvoiceService.issueViaAsp(id);
+  }
+
+  @Post('settlement/tax-invoices/batch-issue-asp')
+  async batchIssueTaxInvoicesViaAsp(@Body() dto: { ids: string[] }) {
+    return this.taxInvoiceService.batchIssueViaAsp(dto?.ids || []);
+  }
+
+  @Post('settlement/tax-invoices/:id/mark-issued')
+  async markTaxInvoiceManualIssued(
+    @Param('id') id: string,
+    @Body() dto: { ntsConfirmNum?: string },
+  ) {
+    return this.taxInvoiceService.markManualIssued(id, dto?.ntsConfirmNum);
   }
 
   // ==========================================

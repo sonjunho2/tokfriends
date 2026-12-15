@@ -6,6 +6,7 @@ import { CallsModule } from '../calls/calls.module';
 import { AdminController } from './admin.controller';
 import { AdminSettingsService } from './admin-settings.service';
 import { SettlementService } from './settlement.service';
+import { TaxInvoiceService } from './tax-invoice.service';
 import { AdsRewardsService } from './ads-rewards.service';
 import { AdminApprovalsController } from './admin-approvals.controller';
 import { AdvertisementsController } from './advertisements.controller';
@@ -36,6 +37,7 @@ import { LegalDocumentsController } from './legal-documents.controller';
   providers: [
     AdminSettingsService,
     SettlementService,
+    TaxInvoiceService,
     AdsRewardsService,
     ContentService,
     ReportsService,
@@ -47,6 +49,7 @@ import { LegalDocumentsController } from './legal-documents.controller';
   exports: [
     AdminSettingsService,
     SettlementService,
+    TaxInvoiceService,
     AdsRewardsService,
     ContentService,
     ReportsService,

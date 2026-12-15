@@ -38,6 +38,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useToast } from '@/components/ui/use-toast'
+import { TaxHometaxTab } from '@/components/settlement/TaxHometaxTab'
 import {
   approveAdminRefund,
   approveSettlementRequest,
@@ -803,7 +804,7 @@ export default function SettlementPage() {
 
       {/* Main Tabs */}
       <Tabs defaultValue="requests" className="space-y-4">
-        <TabsList className="grid w-full grid-cols-4 max-w-2xl">
+        <TabsList className="grid w-full grid-cols-5 max-w-3xl">
           <TabsTrigger value="requests" className="flex items-center gap-1.5">
             <CreditCard className="h-4 w-4" />
             출금 신청
@@ -830,7 +831,15 @@ export default function SettlementPage() {
             <History className="h-4 w-4" />
             원장 로그
           </TabsTrigger>
+          <TabsTrigger value="tax" className="flex items-center gap-1.5">
+            <FileSpreadsheet className="h-4 w-4" />
+            세금계산서 · 홈택스 신고
+          </TabsTrigger>
         </TabsList>
+
+        <TabsContent value="tax" className="space-y-4">
+          <TaxHometaxTab />
+        </TabsContent>
 
         {/* Tab 0: Settlement Requests */}
         <TabsContent value="requests" className="space-y-4">

@@ -51,18 +51,23 @@ import {
   deleteApiEndpoint,
   getApiManagerSnapshot,
   getAdminGiftishowConfig,
+  getTaxAspConfig,
   getWholesaleConfigs,
   pingApiEndpoint,
   testAdminGiftishowConfig,
   testWholesaleConfig,
   updateAdminGiftishowConfig,
   updateApiEndpoint,
+  updateTaxAspConfig,
   updateWholesaleConfig,
   type ApiEndpointInfo,
   type ApiManagerSnapshot,
   type ApiRequestLog,
   type ExternalServiceStatus,
   type GiftishowConfigItem,
+  type TaxAspConfig,
+  type TaxAspModeType,
+  type TaxAspProviderType,
   type WholesaleConfigItem,
   type WholesaleVendorCode,
 } from '@/lib/api'
@@ -151,6 +156,27 @@ export default function ApiManagerPage() {
   const [savingGiftishow, setSavingGiftishow] = useState(false)
   const [testingGiftishow, setTestingGiftishow] = useState(false)
 
+  // 전자세금계산서 ASP (팝빌 / 바로빌) 설정 상태
+  const [taxAspConfig, setTaxAspConfig] = useState<TaxAspConfig | null>(null)
+  const [taxAspDraft, setTaxAspDraft] = useState<{
+    provider: TaxAspProviderType
+    linkId: string
+    secretKey: string
+    corpNum: string
+    ceoName: string
+    email: string
+    mode: TaxAspModeType
+  }>({
+    provider: 'NONE',
+    linkId: '',
+    secretKey: '',
+    corpNum: '',
+    ceoName: '',
+    email: '',
+    mode: 'TEST',
+  })
+  const [savingTaxAsp, setSavingTaxAsp] = useState(false)
+
   // Snapshot data state
   const [snapshot, setSnapshot] = useState<ApiManagerSnapshot | null>(null)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
@@ -175,12 +201,25 @@ export default function ApiManagerPage() {
   const loadSnapshot = useCallback(async () => {
     setIsLoading(true)
     try {
-      const [data, wsConfigs, gsConfig] = await Promise.all([
+      const [data, wsConfigs, gsConfig, aspCfg] = await Promise.all([
         getApiManagerSnapshot(),
         getWholesaleConfigs().catch(() => []),
         getAdminGiftishowConfig().catch(() => null),
+        getTaxAspConfig().catch(() => null),
       ])
       setSnapshot(data)
+      if (aspCfg) {
+        setTaxAspConfig(aspCfg)
+        setTaxAspDraft({
+          provider: aspCfg.provider || 'NONE',
+          linkId: aspCfg.linkId || '',
+          secretKey: aspCfg.secretKeyMasked || '',
+          corpNum: aspCfg.corpNum || '',
+          ceoName: aspCfg.ceoName || '',
+          email: aspCfg.email || '',
+          mode: aspCfg.mode || 'TEST',
+        })
+      }
       if (gsConfig) {
         setGiftishowConfig(gsConfig)
         setGiftishowDraft({
@@ -307,6 +346,38 @@ export default function ApiManagerPage() {
       })
     } finally {
       setTestingGiftishow(false)
+    }
+  }
+
+  const handleSaveTaxAspConfig = async () => {
+    setSavingTaxAsp(true)
+    try {
+      const updated = await updateTaxAspConfig({
+        provider: taxAspDraft.provider,
+        linkId: taxAspDraft.linkId,
+        secretKey: taxAspDraft.secretKey,
+        corpNum: taxAspDraft.corpNum,
+        ceoName: taxAspDraft.ceoName,
+        email: taxAspDraft.email,
+        mode: taxAspDraft.mode,
+      })
+      setTaxAspConfig(updated)
+      setTaxAspDraft((prev) => ({ ...prev, secretKey: updated.secretKeyMasked || '' }))
+      toast({
+        title: '전자세금계산서 ASP 설정 저장 완료',
+        description:
+          updated.provider === 'NONE'
+            ? '미사용(홈택스 CSV 일괄발급) 모드로 저장되었습니다.'
+            : `${updated.provider} (${updated.mode}) 연동 정보가 저장되었습니다.`,
+      })
+    } catch (error: any) {
+      toast({
+        title: 'ASP 설정 저장 실패',
+        description: error?.response?.data?.message || '전자세금계산서 ASP 설정을 저장하지 못했습니다.',
+        variant: 'destructive',
+      })
+    } finally {
+      setSavingTaxAsp(false)
     }
   }
 
@@ -1255,6 +1326,145 @@ export default function ApiManagerPage() {
                     설정 저장
                   </Button>
                 </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* 전자세금계산서 ASP 연동 (팝빌 / 바로빌) 설정 카드 */}
+          <Card className="border-slate-200 shadow-2xs">
+            <CardHeader className="pb-3 border-b border-slate-100">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-600">
+                    <Shield className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-sm font-bold text-slate-900">
+                      전자세금계산서 ASP 연동 (팝빌 / 바로빌)
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      사업자등록 전에는 미사용(홈택스 CSV) 모드로 운영하고, 추후 팝빌/바로빌 API 키 등록 시 정산 화면에서 원클릭 국세청 즉시 발행이 가능합니다.
+                    </CardDescription>
+                  </div>
+                </div>
+                <Badge
+                  variant="outline"
+                  className={`text-[11px] font-semibold ${
+                    taxAspConfig?.isConfigured
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-amber-50 text-amber-700 border-amber-200'
+                  }`}
+                >
+                  {taxAspConfig?.isConfigured
+                    ? `${taxAspConfig.provider} (${taxAspConfig.mode}) 연동됨`
+                    : '미연동 (홈택스 CSV 모드)'}
+                </Badge>
+              </div>
+            </CardHeader>
+            <CardContent className="pt-4 space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold text-slate-700">ASP 연동사 선택</Label>
+                  <Select
+                    value={taxAspDraft.provider}
+                    onValueChange={(val: TaxAspProviderType) =>
+                      setTaxAspDraft((prev) => ({ ...prev, provider: val }))
+                    }
+                  >
+                    <SelectTrigger className="h-9 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="NONE">미사용 (홈택스 CSV 일괄발급)</SelectItem>
+                      <SelectItem value="POPBILL">팝빌 (Popbill)</SelectItem>
+                      <SelectItem value="BAROBILL">바로빌 (Barobill)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold text-slate-700">동작 모드 (TEST / LIVE)</Label>
+                  <Select
+                    value={taxAspDraft.mode}
+                    onValueChange={(val: TaxAspModeType) =>
+                      setTaxAspDraft((prev) => ({ ...prev, mode: val }))
+                    }
+                  >
+                    <SelectTrigger className="h-9 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="TEST">TEST (모의 국세청 승인번호 발급)</SelectItem>
+                      <SelectItem value="LIVE">LIVE (실제 국세청 전송)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold text-slate-700">Link ID</Label>
+                  <Input
+                    value={taxAspDraft.linkId}
+                    onChange={(e) => setTaxAspDraft((prev) => ({ ...prev, linkId: e.target.value }))}
+                    placeholder="ASP Link ID"
+                    className="h-9 text-xs font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold text-slate-700">Secret Key / 인증키</Label>
+                  <Input
+                    type="password"
+                    value={taxAspDraft.secretKey}
+                    onChange={(e) => setTaxAspDraft((prev) => ({ ...prev, secretKey: e.target.value }))}
+                    placeholder="Secret Key"
+                    className="h-9 text-xs font-mono"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold text-slate-700">공급자 사업자번호</Label>
+                  <Input
+                    value={taxAspDraft.corpNum}
+                    onChange={(e) => setTaxAspDraft((prev) => ({ ...prev, corpNum: e.target.value }))}
+                    placeholder="000-00-00000"
+                    className="h-9 text-xs font-mono"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold text-slate-700">공급자 대표자명</Label>
+                  <Input
+                    value={taxAspDraft.ceoName}
+                    onChange={(e) => setTaxAspDraft((prev) => ({ ...prev, ceoName: e.target.value }))}
+                    placeholder="대표자명"
+                    className="h-9 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold text-slate-700">공급자 수신 이메일</Label>
+                  <Input
+                    value={taxAspDraft.email}
+                    onChange={(e) => setTaxAspDraft((prev) => ({ ...prev, email: e.target.value }))}
+                    placeholder="tax@mocco.app"
+                    className="h-9 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end pt-2 border-t border-slate-100">
+                <Button
+                  size="sm"
+                  disabled={savingTaxAsp}
+                  onClick={() => void handleSaveTaxAspConfig()}
+                  className="h-8 text-xs bg-slate-900 hover:bg-slate-800 text-white"
+                >
+                  {savingTaxAsp ? (
+                    <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
+                  )}
+                  ASP 설정 저장
+                </Button>
               </div>
             </CardContent>
           </Card>

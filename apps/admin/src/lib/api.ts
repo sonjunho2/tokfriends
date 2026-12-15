@@ -4747,6 +4747,127 @@ export async function rejectAiSourcingProposal(id: string): Promise<{ ok: boolea
   return res.data;
 }
 
+export type TaxAspProviderType = 'NONE' | 'POPBILL' | 'BAROBILL';
+export type TaxAspModeType = 'TEST' | 'LIVE';
+
+export interface TaxAspConfig {
+  provider: TaxAspProviderType;
+  linkId: string;
+  hasSecretKey: boolean;
+  secretKeyMasked: string;
+  corpNum: string;
+  ceoName: string;
+  email: string;
+  mode: TaxAspModeType;
+  isConfigured: boolean;
+}
+
+export interface TaxInvoiceRecordItem {
+  id: string;
+  periodMonth: string;
+  targetType: string;
+  targetId: string;
+  businessName: string;
+  businessNumber: string;
+  ceoName?: string | null;
+  email?: string | null;
+  supplyAmount: number;
+  taxAmount: number;
+  totalAmount: number;
+  status: 'READY' | 'ISSUED' | 'FAILED';
+  issueMethod?: 'ASP_API' | 'HOMETAX_MANUAL' | null;
+  aspProvider?: 'POPBILL' | 'BAROBILL' | null;
+  ntsConfirmNum?: string | null;
+  failReason?: string | null;
+  issuedAt?: string | null;
+  createdAt: string;
+}
+
+export interface StreamerWithholdingItem {
+  id: string;
+  streamerName: string;
+  handle: string;
+  accountHolder: string;
+  bankName: string;
+  accountNumber: string;
+  status: string;
+  grossAmount: number;
+  incomeTax3Pct: number;
+  localIncomeTax03Pct: number;
+  totalTax33Pct: number;
+  netPayout: number;
+  processedAt: string;
+}
+
+export interface SettlementTaxSummaryResponse {
+  ok: boolean;
+  periodMonth: string;
+  aspStatus: TaxAspConfig;
+  kpis: {
+    taxablePlatformNetSales: number;
+    totalInvoiceTargetAmount: number;
+    totalWithholdingTax33Pct: number;
+    pendingInvoiceCount: number;
+  };
+  vatSummary: {
+    hqDirectSales: number;
+    merchantCommissionFee: number;
+    escrowCommissionFee: number;
+    pointChargeSales: number;
+    taxablePlatformNetSales: number;
+    nonTaxableSettlementEscrow: number;
+  };
+  taxInvoices: TaxInvoiceRecordItem[];
+  withholdingRecords: StreamerWithholdingItem[];
+  withholdingSummary: {
+    totalGross: number;
+    totalIncomeTax3Pct: number;
+    totalLocalTax03Pct: number;
+    totalTax33Pct: number;
+    totalNetPayout: number;
+  };
+}
+
+export async function getTaxAspConfig(): Promise<TaxAspConfig> {
+  const res = await api.get('/admin/settlement/tax-asp/config');
+  return res.data?.data ?? res.data;
+}
+
+export async function updateTaxAspConfig(dto: {
+  provider?: TaxAspProviderType;
+  linkId?: string;
+  secretKey?: string;
+  corpNum?: string;
+  ceoName?: string;
+  email?: string;
+  mode?: TaxAspModeType;
+}): Promise<TaxAspConfig> {
+  const res = await api.post('/admin/settlement/tax-asp/config', dto);
+  return res.data?.data ?? res.data;
+}
+
+export async function getSettlementTaxSummary(month?: string): Promise<SettlementTaxSummaryResponse> {
+  const res = await api.get('/admin/settlement/tax-summary', {
+    params: month ? { month } : {},
+  });
+  return res.data;
+}
+
+export async function issueTaxInvoiceViaAsp(id: string) {
+  const res = await api.post(`/admin/settlement/tax-invoices/${id}/issue-asp`);
+  return res.data;
+}
+
+export async function batchIssueTaxInvoicesViaAsp(ids: string[]) {
+  const res = await api.post('/admin/settlement/tax-invoices/batch-issue-asp', { ids });
+  return res.data;
+}
+
+export async function markTaxInvoiceManualIssued(id: string, ntsConfirmNum?: string) {
+  const res = await api.post(`/admin/settlement/tax-invoices/${id}/mark-issued`, { ntsConfirmNum });
+  return res.data;
+}
+
 
 
 

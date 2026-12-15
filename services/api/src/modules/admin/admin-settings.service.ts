@@ -97,6 +97,15 @@ export const DEFAULT_INTEGRATION_SETTINGS: DefaultIntegrationSettingDef[] = [
   { id: 'supabase_url', label: 'Supabase 프로젝트 URL (이미지/채증 스토리지)', placeholder: 'https://xxxx.supabase.co' },
   { id: 'supabase_service_role_key', label: 'Supabase Service Role Key (비공개 관리자 키)', placeholder: 'eyJhbGciOiJIUzI1Ni...' },
   { id: 'supabase_storage_bucket', label: 'Supabase Storage 버킷명 (Public 버킷)', placeholder: 'media' },
+
+  // 8. 전자세금계산서 ASP 연동 (팝빌 / 바로빌)
+  { id: 'tax_asp_provider', label: '전자세금계산서 ASP 연동사 (NONE | POPBILL | BAROBILL)', placeholder: 'NONE' },
+  { id: 'tax_asp_link_id', label: '전자세금계산서 ASP Link ID', placeholder: '링크아이디 입력' },
+  { id: 'tax_asp_secret_key', label: '전자세금계산서 ASP Secret Key', placeholder: '시크릿키 입력' },
+  { id: 'tax_asp_corp_num', label: '공급자 사업자등록번호 (10자리)', placeholder: '000-00-00000' },
+  { id: 'tax_asp_ceo_name', label: '공급자 대표자명', placeholder: '홍길동' },
+  { id: 'tax_asp_email', label: '공급자 세금계산서 수신 이메일', placeholder: 'tax@mocco.app' },
+  { id: 'tax_asp_mode', label: '전자세금계산서 ASP 동작 모드 (TEST | LIVE)', placeholder: 'TEST' },
 ];
 
 const adminProfileArgs = Prisma.validator<Prisma.AdminProfileDefaultArgs>()({
