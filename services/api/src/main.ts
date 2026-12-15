@@ -36,7 +36,7 @@ async function bootstrap() {
     }),
   );
 
-  const port = Number(process.env.PORT ?? 4000);
+  const port = Number(process.env.PORT) || 4000;
   const isProduction = process.env.NODE_ENV === 'production';
   const corsOriginEnv = process.env.CORS_ORIGIN?.trim();
 
@@ -104,8 +104,8 @@ async function bootstrap() {
     });
   }
 
-  await app.listen(port);
+  await app.listen(port, '0.0.0.0');
   // eslint-disable-next-line no-console
-  console.log(`API listening on :${port}`);
+  console.log(`API listening on 0.0.0.0:${port}`);
 }
 bootstrap();
