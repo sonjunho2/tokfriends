@@ -2916,57 +2916,90 @@ export async function getMarketProducts(params?: any): Promise<any[]> {
   return []
 }
 
-export async function getMarketProductById(id: string): Promise<any> {
-  const apiBase = typeof window !== 'undefined'
-    ? (process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, '') || 'https://tok-friends-api.onrender.com/v1')
-    : 'https://tok-friends-api.onrender.com/v1'
+const MARKET_PREVIEW_CACHE_PREFIX = 'mocco_market_preview_'
+const BUILTIN_SEED_PREFIXES = ['b2c-group-', 'c2c-', 'prod-00', 'np-00', 'gp-00', 'mock-', 'seed-']
 
-  // 1차 시도: Next.js API 프록시
+export function isBuiltInSeedProductId(id?: string | null): boolean {
+  if (!id || typeof id !== 'string') return false
+  return BUILTIN_SEED_PREFIXES.some((prefix) => id.startsWith(prefix))
+}
+
+export function saveMarketPreviewCache(item: any): void {
+  if (typeof window === 'undefined' || !item?.id) return
+  try {
+    sessionStorage.setItem(
+      `${MARKET_PREVIEW_CACHE_PREFIX}${item.id}`,
+      JSON.stringify({ savedAt: Date.now(), item }),
+    )
+  } catch {}
+}
+
+export function getMarketPreviewCache(id?: string | null): any | null {
+  if (typeof window === 'undefined' || !id) return null
+  try {
+    const raw = sessionStorage.getItem(`${MARKET_PREVIEW_CACHE_PREFIX}${id}`)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed?.item || (parsed.savedAt && Date.now() - parsed.savedAt > 10 * 60 * 1000)) {
+      return null
+    }
+    return parsed.item
+  } catch {
+    return null
+  }
+}
+
+export async function getMarketProductById(id: string): Promise<any> {
+  if (!id) return null
+  if (isBuiltInSeedProductId(id)) {
+    return getMarketPreviewCache(id)
+  }
+
   try {
     const res = await api.get(`/market/products/${id}`)
     const data = res?.data ?? res
     const item = data?.item || data?.product || data
     if (item && item.id) return item
-  } catch (err) {
-    console.warn(`getMarketProductById(${id}) proxy error, trying direct backend...`, err)
-  }
-
-  // 2차 시도: 백엔드 직접 호출
-  try {
-    const fallback = await fetch(`${apiBase}/market/products/${id}`)
-    if (fallback.ok) {
-      const data = await fallback.json()
-      return data?.item || data?.product || data
-    }
-  } catch (err) {
-    console.warn(`getMarketProductById(${id}) direct error:`, err)
+  } catch (err: any) {
+    const status = err?.response?.status
+    if (status === 404 || status === 400) return null
   }
   return null
 }
 
 export async function getNormalProductById(id: string): Promise<any> {
-  const apiBase = typeof window !== 'undefined'
-    ? (process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, '') || 'https://tok-friends-api.onrender.com/v1')
-    : 'https://tok-friends-api.onrender.com/v1'
+  if (!id) return null
+  if (isBuiltInSeedProductId(id)) {
+    return getMarketPreviewCache(id)
+  }
 
-  // 1차 시도: Next.js API 프록시
   try {
     const res = await api.get(`/merchants/products/${id}`)
     const data = res?.data ?? res
     const item = data?.item || data?.product || data
     if (item && item.id) return item
-  } catch (err) {}
-
-  // 2차 시도: 백엔드 직접 호출
-  try {
-    const fallback = await fetch(`${apiBase}/merchants/products/${id}`)
-    if (fallback.ok) {
-      const data = await fallback.json()
-      return data?.item || data?.product || data
-    }
-  } catch (err) {
-    console.warn(`getNormalProductById(${id}) direct error:`, err)
+  } catch (err: any) {
+    const status = err?.response?.status
+    if (status === 404 || status === 400) return null
   }
+  return null
+}
+
+export async function fetchProductDetailUnified(id: string, preferNormal = true): Promise<any> {
+  if (!id) return null
+  if (isBuiltInSeedProductId(id)) {
+    return getMarketPreviewCache(id)
+  }
+
+  const primary = preferNormal ? getNormalProductById : getMarketProductById
+  const secondary = preferNormal ? getMarketProductById : getNormalProductById
+
+  const first = await primary(id)
+  if (first && first.id) return first
+
+  const second = await secondary(id)
+  if (second && second.id) return second
+
   return null
 }
 

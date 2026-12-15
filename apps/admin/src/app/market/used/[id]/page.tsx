@@ -27,7 +27,7 @@ import { useWebAuth } from '@/lib/auth-context'
 import { useToast } from '@/components/ui/use-toast'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { getMarketProductById, getNormalProductById } from '@/lib/api'
+import { fetchProductDetailUnified, getMarketPreviewCache } from '@/lib/api'
 import { resolveDisplayImageUrl, getCategoryFallbackImage } from '@/lib/normalize'
 
 // Sample Used Products Mock Database
@@ -182,51 +182,65 @@ export default function UsedProductDetailPage() {
   const [isSafeBuyModalOpen, setIsSafeBuyModalOpen] = useState(false)
   const [safeBuyStep, setSafeBuyStep] = useState<'CONFIRM' | 'SUCCESS'>('CONFIRM')
 
-  // Load product data (실시간 백엔드 API 우선 조회 + 캐시/샘플 fallback)
+  // Load product data (0ms 프리뷰 캐시 즉시 렌더 + 실시간 백엔드 API 백그라운드 최신화)
   useEffect(() => {
     let isMounted = true
 
+    const buildNormalizedUsed = (item: any) => {
+      const rawImgs = Array.isArray(item.images)
+        ? item.images
+        : (typeof item.images === 'string' ? (() => { try { return JSON.parse(item.images) } catch { return [item.images] } })() : [item.image])
+      const cleanImgs = (Array.isArray(rawImgs) ? rawImgs : [rawImgs])
+        .map((img: string) => resolveDisplayImageUrl(img, item.category))
+        .filter(Boolean)
+
+      return {
+        id: item.id,
+        title: item.title || item.name || '중고 거래 상품',
+        category: item.category || '기타',
+        price: Number(item.salePriceKrw ?? item.price ?? item.priceKrw ?? 0),
+        originalPrice: item.originalPrice ? Number(item.originalPrice) : (item.priceKrw ? Number(item.priceKrw) : undefined),
+        locationName: item.locationName || item.region || '서울 강남구 역삼동',
+        mannerTemp: Number(item.mannerTemp || item.seller?.mannerTemp || 36.5),
+        sellerId: item.sellerId || item.seller?.id || 'user-unknown',
+        sellerNickname: item.seller?.nickname || item.sellerNickname || '모꼬이웃',
+        sellerAvatar: resolveDisplayImageUrl(item.seller?.avatarUrl || item.seller?.avatar || item.sellerAvatar) || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=500',
+        verifiedNeighborhood: item.verifiedNeighborhood || `${item.locationName || '서울 강남구'} (인증 완료)`,
+        responseRate: item.responseRate || '10분 이내 응답 (98%)',
+        usedCondition: item.usedCondition || 'A급 (정상 작동)',
+        canProposePrice: Boolean(item.canProposePrice),
+        tradeType: item.tradeType || '직거래 / 안전택배',
+        tradeLocationDetail: item.tradeLocationDetail || '역삼역 부근 협의',
+        images: cleanImgs.length > 0 ? cleanImgs : [getCategoryFallbackImage(item.category)],
+        description: item.description || '상태 양호하며 직거래 또는 모꼬 에스크로 안전결제로 거래 가능합니다.',
+        likesCount: Number(item.likesCount || 0),
+        chatsCount: Number(item.chatsCount || 0),
+        viewsCount: Number(item.viewsCount || 10),
+        createdAt: item.createdAt ? (String(item.createdAt).includes('전') ? item.createdAt : new Date(item.createdAt).toLocaleDateString()) : '방금 전',
+        otherItems: item.otherItems || [],
+      }
+    }
+
     async function loadData() {
+      // 0. 프리뷰 캐시 0ms 즉시 렌더링
+      const cachedPreview = getMarketPreviewCache(productId)
+      if (cachedPreview && isMounted) {
+        setProduct(buildNormalizedUsed(cachedPreview))
+      }
+
       // 1. 실서버 및 백엔드 API에서 최신 등록 상품 상세 조회
       try {
-        const item = (await getMarketProductById(productId)) || (await getNormalProductById(productId))
+        const item = await fetchProductDetailUnified(productId, false)
         if (item && isMounted) {
-          const rawImgs = Array.isArray(item.images)
-            ? item.images
-            : (typeof item.images === 'string' ? (() => { try { return JSON.parse(item.images) } catch { return [item.images] } })() : [item.image])
-          const cleanImgs = (Array.isArray(rawImgs) ? rawImgs : [rawImgs])
-            .map((img: string) => resolveDisplayImageUrl(img, item.category))
-            .filter(Boolean)
-
-          setProduct({
-            id: item.id,
-            title: item.title || item.name || '중고 거래 상품',
-            category: item.category || '기타',
-            price: Number(item.salePriceKrw ?? item.price ?? item.priceKrw ?? 0),
-            originalPrice: item.originalPrice ? Number(item.originalPrice) : (item.priceKrw ? Number(item.priceKrw) : undefined),
-            locationName: item.locationName || item.region || '서울 강남구 역삼동',
-            mannerTemp: Number(item.mannerTemp || item.seller?.mannerTemp || 36.5),
-            sellerId: item.sellerId || item.seller?.id || 'user-unknown',
-            sellerNickname: item.seller?.nickname || item.sellerNickname || '모꼬이웃',
-            sellerAvatar: resolveDisplayImageUrl(item.seller?.avatarUrl || item.seller?.avatar || item.sellerAvatar) || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=500',
-            verifiedNeighborhood: item.verifiedNeighborhood || `${item.locationName || '서울 강남구'} (인증 완료)`,
-            responseRate: item.responseRate || '10분 이내 응답 (98%)',
-            usedCondition: item.usedCondition || 'A급 (정상 작동)',
-            canProposePrice: Boolean(item.canProposePrice),
-            tradeType: item.tradeType || '직거래 / 안전택배',
-            tradeLocationDetail: item.tradeLocationDetail || '역삼역 부근 협의',
-            images: cleanImgs.length > 0 ? cleanImgs : [getCategoryFallbackImage(item.category)],
-            description: item.description || '상태 양호하며 직거래 또는 모꼬 에스크로 안전결제로 거래 가능합니다.',
-            likesCount: Number(item.likesCount || 0),
-            chatsCount: Number(item.chatsCount || 0),
-            viewsCount: Number(item.viewsCount || 10),
-            createdAt: item.createdAt ? new Date(item.createdAt).toLocaleDateString() : '방금 전',
-            otherItems: item.otherItems || [],
-          })
+          setProduct(buildNormalizedUsed(item))
           return
         }
       } catch (err) {
-        console.warn('getMarketProductById error:', err)
+        console.warn('fetchProductDetailUnified error:', err)
+      }
+
+      if (cachedPreview && isMounted) {
+        return
       }
 
       // 2. Mock 샘플 매물 확인

@@ -113,6 +113,8 @@ import {
   getAdminGifts,
   getMarketProducts,
   getNormalProducts,
+  saveMarketPreviewCache,
+  isBuiltInSeedProductId,
   createMarketProduct,
   getActiveEvents,
   type EventCampaignItem,
@@ -3884,7 +3886,8 @@ export default function CustomerWebStorefrontPage() {
               allowLiveSale: Boolean(p.allowLiveSale),
             }
           })
-          setUsedProducts(formatted)
+          const realUsed = formatted.filter((p) => !isBuiltInSeedProductId(p.id))
+          setUsedProducts(realUsed.length > 0 ? realUsed : formatted)
         }
       })
       .catch(() => {})
@@ -3961,7 +3964,9 @@ export default function CustomerWebStorefrontPage() {
         }
       })
 
-      setMarketProducts([...formattedNormal, ...formattedGroup])
+      const combinedMarket = [...formattedNormal, ...formattedGroup]
+      const realMarket = combinedMarket.filter((p) => !isBuiltInSeedProductId(p.id))
+      setMarketProducts(realMarket.length > 0 ? realMarket : combinedMarket)
     }).catch((err) => {
       console.warn('Market items load error:', err)
     })
@@ -5820,7 +5825,10 @@ export default function CustomerWebStorefrontPage() {
                       return (
                         <Card
                           key={item.id}
-                          onClick={() => router.push('/market/' + item.id)}
+                          onClick={() => {
+                            saveMarketPreviewCache(item)
+                            router.push('/market/' + item.id)
+                          }}
                           className="group overflow-hidden rounded-3xl cursor-pointer hover:shadow-lg transition-all border border-slate-200/80 bg-white flex flex-col justify-between"
                         >
                           <div>
@@ -6277,7 +6285,10 @@ export default function CustomerWebStorefrontPage() {
                   {usedProducts.slice(0, 4).map((item) => (
                     <Card
                       key={item.id}
-                      onClick={() => router.push('/market/used/' + item.id)}
+                      onClick={() => {
+                        saveMarketPreviewCache(item)
+                        router.push('/market/used/' + item.id)
+                      }}
                       className="group overflow-hidden rounded-3xl cursor-pointer hover:shadow-md transition-shadow border border-slate-200/80 bg-white"
                     >
                       <div className="aspect-square w-full bg-slate-100 overflow-hidden relative">
@@ -6351,7 +6362,10 @@ export default function CustomerWebStorefrontPage() {
                     .map((item) => (
                       <Card
                         key={item.id}
-                        onClick={() => router.push('/market/' + item.id)}
+                        onClick={() => {
+                          saveMarketPreviewCache(item)
+                          router.push('/market/' + item.id)
+                        }}
                         className="group overflow-hidden rounded-3xl cursor-pointer hover:shadow-md transition-shadow border border-slate-200/80 bg-white"
                       >
                         <div className="aspect-square w-full bg-slate-100 overflow-hidden relative">
@@ -6573,7 +6587,10 @@ export default function CustomerWebStorefrontPage() {
                             return (
                               <div
                                 key={item.id}
-                                onClick={() => router.push('/market/' + item.id)}
+                                onClick={() => {
+                                  saveMarketPreviewCache(item)
+                                  router.push('/market/' + item.id)
+                                }}
                                 className="bg-white rounded-2xl border border-slate-200/80 p-3 shadow-2xs hover:shadow-md hover:border-purple-300 transition-all cursor-pointer flex flex-col justify-between group"
                               >
                                 <div>
@@ -6620,6 +6637,7 @@ export default function CustomerWebStorefrontPage() {
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation()
+                                    saveMarketPreviewCache(item)
                                     router.push('/market/' + item.id)
                                   }}
                                   className="w-full mt-3 py-1.5 rounded-xl border border-slate-200 hover:border-purple-300 hover:bg-purple-50 text-[11px] font-bold text-slate-700 flex items-center justify-center gap-1 transition-all"
@@ -6688,7 +6706,10 @@ export default function CustomerWebStorefrontPage() {
                             return (
                               <div
                                 key={item.id}
-                                onClick={() => router.push('/market/' + item.id)}
+                                onClick={() => {
+                                  saveMarketPreviewCache(item)
+                                  router.push('/market/' + item.id)
+                                }}
                                 className="bg-white rounded-2xl border border-slate-200/80 p-3 shadow-2xs hover:shadow-md hover:border-rose-300 transition-all cursor-pointer flex flex-col justify-between group"
                               >
                                 <div>
@@ -6746,6 +6767,7 @@ export default function CustomerWebStorefrontPage() {
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation()
+                                    saveMarketPreviewCache(item)
                                     router.push('/market/' + item.id)
                                   }}
                                   className="w-full mt-3 py-1.5 rounded-xl bg-rose-50 text-[#FF3B6B] border border-rose-200 hover:bg-gradient-to-r hover:from-[#FF3B6B] hover:to-[#8B5CF6] hover:text-white hover:border-transparent text-[11px] font-bold flex items-center justify-center gap-1 transition-all duration-300 shadow-2xs hover:shadow-md"
@@ -6785,7 +6807,10 @@ export default function CustomerWebStorefrontPage() {
                         {filteredUsed.map((item) => (
                           <Card
                             key={item.id}
-                            onClick={() => router.push('/market/used/' + item.id)}
+                            onClick={() => {
+                              saveMarketPreviewCache(item)
+                              router.push('/market/used/' + item.id)
+                            }}
                             className="group overflow-hidden rounded-3xl cursor-pointer hover:shadow-lg transition-all border border-slate-200/80"
                           >
                             <div className="aspect-square w-full bg-slate-100 overflow-hidden relative">
@@ -6862,7 +6887,10 @@ export default function CustomerWebStorefrontPage() {
                           return (
                             <Card
                               key={item.id}
-                              onClick={() => router.push('/market/' + item.id)}
+                              onClick={() => {
+                                saveMarketPreviewCache(item)
+                                router.push('/market/' + item.id)
+                              }}
                               className="group overflow-hidden rounded-3xl cursor-pointer hover:shadow-lg transition-all border border-slate-200/80 bg-white flex flex-col justify-between"
                             >
                               <div>
@@ -6961,7 +6989,10 @@ export default function CustomerWebStorefrontPage() {
                           return (
                             <Card
                               key={item.id}
-                              onClick={() => router.push('/market/' + item.id)}
+                              onClick={() => {
+                                saveMarketPreviewCache(item)
+                                router.push('/market/' + item.id)
+                              }}
                               className="group overflow-hidden rounded-3xl cursor-pointer hover:shadow-lg transition-all border border-slate-200/80 bg-white flex flex-col justify-between"
                             >
                               <div>
@@ -9495,7 +9526,10 @@ export default function CustomerWebStorefrontPage() {
                             className="flex items-center justify-between p-3 rounded-2xl border bg-slate-50/50 hover:bg-slate-50 transition-colors"
                           >
                             <div
-                              onClick={() => router.push(isUsedItem ? '/market/used/' + item.id : '/market/' + item.id)}
+                              onClick={() => {
+                                saveMarketPreviewCache(item)
+                                router.push(isUsedItem ? '/market/used/' + item.id : '/market/' + item.id)
+                              }}
                               className="flex items-center gap-3 cursor-pointer flex-1 min-w-0"
                             >
                               <img src={item.image} alt="wish" className="h-12 w-12 rounded-xl object-cover shrink-0" />

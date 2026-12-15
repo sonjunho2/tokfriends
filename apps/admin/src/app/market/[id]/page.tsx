@@ -38,7 +38,7 @@ import { useWebAuth } from '@/lib/auth-context'
 import { useToast } from '@/components/ui/use-toast'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { getMarketProductById, getNormalProductById } from '@/lib/api'
+import { fetchProductDetailUnified, getMarketPreviewCache } from '@/lib/api'
 import { resolveDisplayImageUrl, getCategoryFallbackImage } from '@/lib/normalize'
 
 // Sample product database for mock fallback & real match
@@ -360,82 +360,105 @@ export default function MarketProductDetailPage() {
   useEffect(() => {
     let isMounted = true
 
+    const buildNormalizedProduct = (item: any) => {
+      const rawImgs = Array.isArray(item.images)
+        ? item.images
+        : (typeof item.images === 'string' ? (() => { try { return JSON.parse(item.images) } catch { return [item.images] } })() : [item.image || item.thumbnailUrl])
+      const cleanImgs = (Array.isArray(rawImgs) ? rawImgs : [rawImgs])
+        .map((img: string) => resolveDisplayImageUrl(img, item.category))
+        .filter(Boolean)
+
+      const rawOptions = Array.isArray(item.options) ? item.options : []
+      const normalizedOptions = rawOptions.map((opt: any, idx: number) => ({
+        id: opt.id || opt.vendorOptionId || `opt-${idx}`,
+        name: opt.value ? `${opt.name || '옵션'}: ${opt.value}` : (opt.name || opt.optionName || `옵션 ${idx + 1}`),
+        additionalPrice: Number(opt.additionalPrice ?? opt.extraPrice ?? 0),
+        stock: Number(opt.stock ?? 50),
+        vendorOptionId: opt.vendorOptionId || opt.optionId || null,
+      }))
+
+      return {
+        id: item.id,
+        name: item.name || item.title || '모꼬 마켓 상품',
+        category: item.category || '일반/생활',
+        type: item.type || (item.salesType === 'GROUP_BUY' || productId.startsWith('gp') ? 'B2C_GROUP' : 'B2C_NORMAL'),
+        salesType: item.salesType || 'GENERAL',
+        vendorCode: item.vendorCode || null,
+        price: Number(item.salePriceKrw ?? item.price ?? item.priceKrw ?? 0),
+        originalPrice: item.originalPrice ? Number(item.originalPrice) : (item.priceKrw ? Number(item.priceKrw) : undefined),
+        stock: Number(item.stock || 100),
+        targetQuantity: item.targetQuantity || (item.type === 'B2C_GROUP' ? 30 : undefined),
+        currentQuantity: item.currentQuantity || (item.type === 'B2C_GROUP' ? 22 : undefined),
+        shippingFee: Number(item.shippingFee || 0),
+        images: cleanImgs.length > 0 ? cleanImgs : [getCategoryFallbackImage(item.category)],
+        detailHtml: item.detailHtml || null,
+        hasOptions: normalizedOptions.length > 0,
+        options: normalizedOptions,
+        description: item.description || '대한민국 전자상거래법 및 모꼬 안심 에스크로 100% 안전결제로 보호되는 공식 등록 상품입니다.',
+        merchantInfo: {
+          businessName: item.sellerName || item.merchantName || item.merchantInfo?.businessName || '(주)모꼬 파트너스 공식인증사',
+          representative: item.merchantInfo?.representative || '정진우',
+          businessNumber: item.merchantInfo?.businessNumber || '123-86-12345',
+          onlineOrderNumber: item.merchantInfo?.onlineOrderNumber || '제2026-서울강남-0123호',
+          address: item.merchantInfo?.address || '서울시 강남구 테헤란로 152 강남파이낸스센터 12층',
+          contactPhone: item.csPhone || item.merchantInfo?.contactPhone || '1588-0000',
+          customerServiceHours: item.merchantInfo?.customerServiceHours || '평일 09:30 ~ 18:00',
+        },
+        noticeInfo: {
+          itemModelName: item.title || item.name || `모꼬 프리미엄 상품 (${productId})`,
+          certification: 'KC안전인증 또는 식품위생법 안전검사 적합',
+          origin: item.origin || '대한민국 (국산 100%)',
+          manufacturer: item.manufacturer || '모꼬 제휴 공식 제조라인',
+          expirationDate: '제조일로부터 12개월 (포장별도표기)',
+          asContact: item.csPhone || '1588-0000 고객센터',
+        },
+        shippingInfo: {
+          courierName: 'CJ대한통운 안심택배',
+          deliveryDays: item.type === 'B2C_GROUP' ? '목표 달성 시 당일 일괄 출고' : '오후 2시 이전 주문 시 당일 발송',
+          returnFee: 3000,
+          exchangeFee: 6000,
+          returnAddress: '경기도 이천시 모꼬안심물류센터',
+          nonReturnableReasons: [
+            '소비자의 책임 있는 사유로 상품 등이 멸실 또는 훼손된 경우',
+            '포장을 훼손하여 상품 가치가 현저히 상실된 경우',
+          ],
+        },
+        orderCount: Number(item.orderCount || item.salesCount || 10),
+        rating: Number(item.rating || 4.9),
+        reviewCount: Number(item.reviewCount || 5),
+      }
+    }
+
     async function loadData() {
+      // 0. 프리뷰 캐시가 있으면 0ms 즉시 렌더링 후 백그라운드 최신화
+      const cachedPreview = getMarketPreviewCache(productId)
+      if (cachedPreview && isMounted) {
+        const normalizedPreview = buildNormalizedProduct(cachedPreview)
+        setProduct(normalizedPreview)
+        if (normalizedPreview.hasOptions && normalizedPreview.options.length > 0) {
+          setSelectedOptionId(normalizedPreview.options[0].id)
+        }
+        setLoading(false)
+      }
+
       // 1. Check API first (normal merchants product or market product)
       try {
-        const item = (await getNormalProductById(productId)) || (await getMarketProductById(productId))
+        const item = await fetchProductDetailUnified(productId, true)
         if (item && isMounted) {
-          const rawImgs = Array.isArray(item.images)
-            ? item.images
-            : (typeof item.images === 'string' ? (() => { try { return JSON.parse(item.images) } catch { return [item.images] } })() : [item.image || item.thumbnailUrl])
-          const cleanImgs = (Array.isArray(rawImgs) ? rawImgs : [rawImgs])
-            .map((img: string) => resolveDisplayImageUrl(img, item.category))
-            .filter(Boolean)
-
-          const rawOptions = Array.isArray(item.options) ? item.options : []
-          const normalizedOptions = rawOptions.map((opt: any, idx: number) => ({
-            id: opt.id || opt.vendorOptionId || `opt-${idx}`,
-            name: opt.value ? `${opt.name || '옵션'}: ${opt.value}` : (opt.name || opt.optionName || `옵션 ${idx + 1}`),
-            additionalPrice: Number(opt.additionalPrice ?? opt.extraPrice ?? 0),
-            stock: Number(opt.stock ?? 50),
-            vendorOptionId: opt.vendorOptionId || opt.optionId || null,
-          }))
-
-          setProduct({
-            id: item.id,
-            name: item.name || item.title || '모꼬 마켓 상품',
-            category: item.category || '일반/생활',
-            type: item.type || (item.salesType === 'GROUP_BUY' || productId.startsWith('gp') ? 'B2C_GROUP' : 'B2C_NORMAL'),
-            salesType: item.salesType || 'GENERAL',
-            vendorCode: item.vendorCode || null,
-            price: Number(item.salePriceKrw ?? item.price ?? item.priceKrw ?? 0),
-            originalPrice: item.originalPrice ? Number(item.originalPrice) : (item.priceKrw ? Number(item.priceKrw) : undefined),
-            stock: Number(item.stock || 100),
-            targetQuantity: item.targetQuantity || (item.type === 'B2C_GROUP' ? 30 : undefined),
-            currentQuantity: item.currentQuantity || (item.type === 'B2C_GROUP' ? 22 : undefined),
-            shippingFee: Number(item.shippingFee || 0),
-            images: cleanImgs.length > 0 ? cleanImgs : [getCategoryFallbackImage(item.category)],
-            detailHtml: item.detailHtml || null,
-            hasOptions: normalizedOptions.length > 0,
-            options: normalizedOptions,
-            description: item.description || '대한민국 전자상거래법 및 모꼬 안심 에스크로 100% 안전결제로 보호되는 공식 등록 상품입니다.',
-            merchantInfo: {
-              businessName: item.sellerName || item.merchantName || item.merchantInfo?.businessName || '(주)모꼬 파트너스 공식인증사',
-              representative: item.merchantInfo?.representative || '정진우',
-              businessNumber: item.merchantInfo?.businessNumber || '123-86-12345',
-              onlineOrderNumber: item.merchantInfo?.onlineOrderNumber || '제2026-서울강남-0123호',
-              address: item.merchantInfo?.address || '서울시 강남구 테헤란로 152 강남파이낸스센터 12층',
-              contactPhone: item.csPhone || item.merchantInfo?.contactPhone || '1588-0000',
-              customerServiceHours: item.merchantInfo?.customerServiceHours || '평일 09:30 ~ 18:00',
-            },
-            noticeInfo: {
-              itemModelName: item.title || item.name || `모꼬 프리미엄 상품 (${productId})`,
-              certification: 'KC안전인증 또는 식품위생법 안전검사 적합',
-              origin: item.origin || '대한민국 (국산 100%)',
-              manufacturer: item.manufacturer || '모꼬 제휴 공식 제조라인',
-              expirationDate: '제조일로부터 12개월 (포장별도표기)',
-              asContact: item.csPhone || '1588-0000 고객센터',
-            },
-            shippingInfo: {
-              courierName: 'CJ대한통운 안심택배',
-              deliveryDays: item.type === 'B2C_GROUP' ? '목표 달성 시 당일 일괄 출고' : '오후 2시 이전 주문 시 당일 발송',
-              returnFee: 3000,
-              exchangeFee: 6000,
-              returnAddress: '경기도 이천시 모꼬안심물류센터',
-              nonReturnableReasons: [
-                '소비자의 책임 있는 사유로 상품 등이 멸실 또는 훼손된 경우',
-                '포장을 훼손하여 상품 가치가 현저히 상실된 경우',
-              ],
-            },
-            orderCount: Number(item.orderCount || item.salesCount || 10),
-            rating: Number(item.rating || 4.9),
-            reviewCount: Number(item.reviewCount || 5),
-          })
+          const normalized = buildNormalizedProduct(item)
+          setProduct(normalized)
+          if (normalized.hasOptions && normalized.options.length > 0) {
+            setSelectedOptionId((prev) => prev || normalized.options[0].id)
+          }
           setLoading(false)
           return
         }
       } catch (err) {
         console.warn('API fetch error in MarketProductDetailPage:', err)
+      }
+
+      if (cachedPreview && isMounted) {
+        return
       }
 
       // 2. Check local samples
