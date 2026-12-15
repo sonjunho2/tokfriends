@@ -13,6 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { IsOptional, IsString } from 'class-validator';
 import { PrismaService } from 'nestjs-prisma';
 import { RolesGuard, Roles } from '../../common/roles.guard';
 import { AdminPermissions } from '../../common/admin-permissions.guard';
@@ -34,6 +35,82 @@ import { TaxInvoiceService, type TaxAspModeType, type TaxAspProviderType } from 
 import { AdsRewardsService } from './ads-rewards.service';
 import { OfferwallService } from '../honey-wallet/offerwall.service';
 import { ReportsService } from './reports.service';
+
+export class UpdateCompanyInfoDto {
+  @IsOptional()
+  @IsString()
+  brandEn?: string;
+
+  @IsOptional()
+  @IsString()
+  brandKo?: string;
+
+  @IsOptional()
+  @IsString()
+  companyName?: string;
+
+  @IsOptional()
+  @IsString()
+  ceoName?: string;
+
+  @IsOptional()
+  @IsString()
+  bizNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  ecommerceNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  address?: string;
+
+  @IsOptional()
+  @IsString()
+  tel?: string;
+
+  @IsOptional()
+  @IsString()
+  fax?: string;
+
+  @IsOptional()
+  @IsString()
+  email?: string;
+
+  @IsOptional()
+  @IsString()
+  privacyOfficer?: string;
+}
+
+export class UpdateTaxAspConfigDto {
+  @IsOptional()
+  @IsString()
+  provider?: TaxAspProviderType;
+
+  @IsOptional()
+  @IsString()
+  linkId?: string;
+
+  @IsOptional()
+  @IsString()
+  secretKey?: string;
+
+  @IsOptional()
+  @IsString()
+  corpNum?: string;
+
+  @IsOptional()
+  @IsString()
+  ceoName?: string;
+
+  @IsOptional()
+  @IsString()
+  email?: string;
+
+  @IsOptional()
+  @IsString()
+  mode?: TaxAspModeType;
+}
 
 @ApiTags('admin')
 @ApiBearerAuth()
@@ -173,20 +250,7 @@ export class AdminController {
   @Post('settings/company-info')
   async updateAdminCompanyInfo(
     @CurrentUser() actor: any,
-    @Body()
-    dto: {
-      brandEn?: string;
-      brandKo?: string;
-      companyName?: string;
-      ceoName?: string;
-      bizNumber?: string;
-      ecommerceNumber?: string;
-      address?: string;
-      tel?: string;
-      fax?: string;
-      email?: string;
-      privacyOfficer?: string;
-    },
+    @Body() dto: UpdateCompanyInfoDto,
   ) {
     const actorId = actor?.id ?? actor?.sub ?? 'admin';
     const data = await this.adminSettings.updateCompanyInfo(actorId, dto);
@@ -692,16 +756,7 @@ export class AdminController {
   @Post('settlement/tax-asp/config')
   async updateTaxAspConfig(
     @CurrentUser() actor: any,
-    @Body()
-    dto: {
-      provider?: TaxAspProviderType;
-      linkId?: string;
-      secretKey?: string;
-      corpNum?: string;
-      ceoName?: string;
-      email?: string;
-      mode?: TaxAspModeType;
-    },
+    @Body() dto: UpdateTaxAspConfigDto,
   ) {
     const actorId = actor?.id ?? actor?.sub ?? 'admin';
     const data = await this.taxInvoiceService.updateAspConfig(actorId, dto);

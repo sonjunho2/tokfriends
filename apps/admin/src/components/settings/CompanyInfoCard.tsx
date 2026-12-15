@@ -39,9 +39,18 @@ export function CompanyInfoCard() {
         description: '웹 푸터, 모바일 앱, 이용약관 및 전자세금계산서 공급자 정보에 즉시 반영됩니다.',
       })
     } catch (err: any) {
+      const status = err?.response?.status
+      const rawMsg = err?.response?.data?.message
+      const serverMsg = Array.isArray(rawMsg) ? rawMsg.join(', ') : rawMsg
+      const description =
+        status === 401
+          ? '인증이 만료되었습니다. 다시 로그인해 주세요 (401)'
+          : serverMsg
+          ? `${serverMsg}${status ? ` (${status})` : ''}`
+          : `${err?.message || '회사 정보를 저장하지 못했습니다.'}${status ? ` (${status})` : ''}`
       toast({
-        title: '저장 실패',
-        description: err?.response?.data?.message || '회사 정보를 저장하지 못했습니다.',
+        title: `저장 실패${status ? ` (${status})` : ''}`,
+        description,
         variant: 'destructive',
       })
     } finally {
