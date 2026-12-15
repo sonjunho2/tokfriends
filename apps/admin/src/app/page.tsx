@@ -5076,7 +5076,7 @@ export default function CustomerWebStorefrontPage() {
 
   // Send Gift inside Mobile Phone Mockup Chat & Trigger 3D Effect
   const handleSendGift = (gift: MoccoChatGiftItem) => {
-    requireAuth(() => {
+    requireAuth(async () => {
       if (!activeChatRoom) return
       if (myPoints < gift.pricePoints) {
         toast({
@@ -5123,6 +5123,7 @@ export default function CustomerWebStorefrontPage() {
         },
       }
 
+      const previousRoom = activeChatRoom
       const updatedRoom: ChatRoomItem = {
         ...activeChatRoom,
         lastMessage: `🎁 ${gift.name} 선물을 보냈습니다!`,
@@ -5133,55 +5134,89 @@ export default function CustomerWebStorefrontPage() {
       setActiveChatRoom(updatedRoom)
       setChatRooms((prev) => prev.map((r) => (r.id === updatedRoom.id ? updatedRoom : r)))
 
-      // 실시간 소켓으로 선물 이벤트 전파 -> 모바일 앱에서 GIFT_OVERLAY_TRIGGER 및 3D 선물 이펙트 즉시 실행
-      if (socketRef.current) {
-        socketRef.current.emit('chat:message', {
+      try {
+        // 백엔드 REST API에 정식 선물 전송 (본인 꿀떡 차감 + 상대방 꿀떡 적립 + 선물 메시지 영속화)
+        await sendChatGift({
           chatId: activeChatRoom.id,
-          type: 'gift',
-          content: `🎁 [선물] ${gift.name} (${gift.pricePoints.toLocaleString()} 꿀떡)`,
+          roomId: activeChatRoom.id,
+          points: gift.pricePoints,
+          amount: gift.pricePoints,
+          honeyAmount: gift.pricePoints,
           giftName: gift.name,
-          giftPoints: gift.pricePoints,
-          gift: {
-            id: gift.id,
-            name: gift.name,
-            amount: gift.pricePoints,
-            description: gift.description,
-            icon: gift.icon,
-          },
+          giftId: gift.id,
           senderAccountId: effectiveSenderId,
           senderNickname: effectiveSenderNick,
-          senderName: effectiveSenderNick,
+          receiverId: activeChatRoom.targetUserId || activeChatRoom.targetNickname,
           targetUserId: activeChatRoom.targetUserId || activeChatRoom.targetNickname,
+          icon: gift.icon || '🎁',
+          clientMessageId: giftMsg.id,
+        })
+
+        // 실시간 소켓으로 선물 이벤트 전파 -> 모바일 앱에서 GIFT_OVERLAY_TRIGGER 및 3D 선물 이펙트 즉시 실행
+        if (socketRef.current) {
+          socketRef.current.emit('chat:message', {
+            chatId: activeChatRoom.id,
+            type: 'gift',
+            content: `🎁 [선물] ${gift.name} (${gift.pricePoints.toLocaleString()} 꿀떡)`,
+            giftName: gift.name,
+            giftPoints: gift.pricePoints,
+            gift: {
+              id: gift.id,
+              name: gift.name,
+              amount: gift.pricePoints,
+              description: gift.description,
+              icon: gift.icon,
+            },
+            senderAccountId: effectiveSenderId,
+            senderNickname: effectiveSenderNick,
+            senderName: effectiveSenderNick,
+            targetUserId: activeChatRoom.targetUserId || activeChatRoom.targetNickname,
+          })
+        }
+
+        // 화려한 3D 축제 이펙트 발동!
+        setActiveGiftEffect({
+          name: gift.name,
+          icon: gift.icon || '🎁',
+          text: gift.description || '',
+        })
+        setTimeout(() => {
+          setActiveGiftEffect(null)
+        }, 3500)
+
+        toast({
+          title: '🎉 모꼬 선물 전송 완료!',
+          description: `${gift.name} (${gift.pricePoints.toLocaleString()} P)을 ${activeChatRoom.targetNickname}님께 보냈습니다!`,
+        })
+      } catch (err: any) {
+        // 실패 시 낙관적 포인트 차감 및 선물 말풍선 롤백
+        setMyPoints((prev) => prev + gift.pricePoints)
+        setActiveChatRoom((curr) =>
+          curr && curr.id === previousRoom.id
+            ? {
+                ...previousRoom,
+                messages: curr.messages.filter((m) => m.id !== giftMsg.id),
+              }
+            : curr,
+        )
+        setChatRooms((prev) =>
+          prev.map((r) =>
+            r.id === previousRoom.id
+              ? {
+                  ...previousRoom,
+                  messages: r.messages.filter((m) => m.id !== giftMsg.id),
+                }
+              : r,
+          ),
+        )
+        const rawMessage = err?.response?.data?.message || err?.message || '선물 전송에 실패했습니다.'
+        const errMessage = Array.isArray(rawMessage) ? rawMessage[0] : String(rawMessage)
+        toast({
+          title: '선물 전송 실패',
+          description: errMessage,
+          variant: 'destructive',
         })
       }
-
-      // 백엔드 API에 선물 전송 기록 영속화
-      // 백엔드 REST API에 정식 선물 전송 (본인 꿀떡 차감 + 상대방 꿀떡 적립 + 선물 메시지 영속화)
-      sendChatGift({
-        chatId: activeChatRoom.id,
-        points: gift.pricePoints,
-        giftName: gift.name,
-        giftId: gift.id,
-        senderAccountId: effectiveSenderId,
-        senderNickname: effectiveSenderNick,
-        receiverId: activeChatRoom.targetUserId || activeChatRoom.targetNickname,
-        targetUserId: activeChatRoom.targetUserId || activeChatRoom.targetNickname,
-        icon: gift.icon || '🎁',
-      }).catch((e) => console.warn('sendChatGift error:', e))
-      // 화려한 3D 축제 이펙트 발동!
-      setActiveGiftEffect({
-        name: gift.name,
-        icon: gift.icon || '🎁',
-        text: gift.description || '',
-      })
-      setTimeout(() => {
-        setActiveGiftEffect(null)
-      }, 3500)
-
-      toast({
-        title: '🎉 모꼬 선물 전송 완료!',
-        description: `${gift.name} (${gift.pricePoints.toLocaleString()} P)을 ${activeChatRoom.targetNickname}님께 보냈습니다!`,
-      })
     })
   }
 

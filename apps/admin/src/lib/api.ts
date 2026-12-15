@@ -3221,7 +3221,10 @@ export async function uploadChatMedia(file: File): Promise<{ ok: boolean; url: s
 
 export async function sendChatGift(payload: {
   chatId: string
+  roomId?: string
   points: number
+  amount?: number
+  honeyAmount?: number
   giftName: string
   giftId?: string
   senderAccountId?: string
@@ -3229,24 +3232,36 @@ export async function sendChatGift(payload: {
   receiverId?: string
   targetUserId?: string
   icon?: string
+  clientMessageId?: string
 }): Promise<any> {
+  const normalizedPayload = {
+    ...payload,
+    roomId: payload.roomId || payload.chatId,
+    amount: payload.amount ?? payload.points,
+    honeyAmount: payload.honeyAmount ?? payload.points,
+  }
   try {
-    const res = await api.post('/chats/gift', payload)
+    const res = await api.post('/chats/gift', normalizedPayload)
     return res?.data ?? res
-  } catch (err) {
-    try {
-      const apiBase = typeof window !== 'undefined'
-        ? (process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, '') || 'https://tok-friends-api.onrender.com/v1')
-        : 'https://tok-friends-api.onrender.com/v1'
-      const fallback = await fetch(`${apiBase}/chats/gift`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-      if (fallback.ok) return await fallback.json()
-    } catch {}
-    console.warn('sendChatGift error:', err)
-    return null
+  } catch (err: any) {
+    if (err?.response) {
+      throw err
+    }
+    const apiBase = typeof window !== 'undefined'
+      ? (process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, '') || 'https://tok-friends-api.onrender.com/v1')
+      : 'https://tok-friends-api.onrender.com/v1'
+    const fallback = await fetch(`${apiBase}/chats/gift`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(normalizedPayload),
+    })
+    const data = await fallback.json().catch(() => ({}))
+    if (!fallback.ok) {
+      const errObj: any = new Error(data?.message || `선물 전송 실패 (${fallback.status})`)
+      errObj.response = { status: fallback.status, data }
+      throw errObj
+    }
+    return data
   }
 }
 
