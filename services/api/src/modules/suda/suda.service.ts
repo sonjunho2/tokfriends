@@ -29,6 +29,19 @@ export class SudaService implements OnModuleInit {
   }
 
   async onModuleInit() {
+    const ddl = [
+      `ALTER TABLE "SudaPost" ADD COLUMN IF NOT EXISTS "title" TEXT;`,
+      `ALTER TABLE "SudaPost" ADD COLUMN IF NOT EXISTS "entryFee" INTEGER NOT NULL DEFAULT 0;`,
+      `ALTER TABLE "SudaPost" ADD COLUMN IF NOT EXISTS "category" TEXT DEFAULT '일상';`,
+    ];
+    for (const sql of ddl) {
+      try {
+        await this.prisma.$executeRawUnsafe(sql);
+      } catch {
+        // Ignore if table does not exist yet
+      }
+    }
+
     try {
       // DB에 남아있는 작성자 없는 고아 수다글 정리 (Prisma Inconsistent query result 방지)
       const count = await this.prisma.$executeRawUnsafe(

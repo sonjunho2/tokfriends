@@ -1,5 +1,12 @@
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
+import {
+  ArgumentsHost,
+  Catch,
+  ExceptionFilter,
+  HttpException,
+  HttpStatus,
+  ValidationPipe,
+} from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import helmet from 'helmet';
@@ -9,7 +16,59 @@ import {
   hasWildcardCorsOrigin,
   isCorsOriginAllowed,
   parseCorsOrigins,
+  type AllowedOrigin,
 } from './common/cors-origins';
+
+const REQUIRED_WEB_ORIGINS = [
+  'https://tokfriends.vercel.app',
+  'https://tok-friends-admin.vercel.app',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+];
+
+@Catch()
+class GlobalCorsExceptionFilter implements ExceptionFilter {
+  constructor(
+    private readonly allowedOrigins: AllowedOrigin[],
+    private readonly hasWildcard: boolean,
+  ) {}
+
+  catch(exception: unknown, host: ArgumentsHost) {
+    const ctx = host.switchToHttp();
+    const res = ctx.getResponse<Response>();
+    const req = ctx.getRequest<Request>();
+
+    const origin = req?.headers?.origin;
+    if (origin && (this.hasWildcard || isCorsOriginAllowed(origin, this.allowedOrigins))) {
+      res.setHeader('Access-Control-Allow-Origin', this.hasWildcard ? '*' : origin);
+      if (!this.hasWildcard) {
+        res.setHeader('Access-Control-Allow-Credentials', 'true');
+      }
+      res.setHeader('Vary', 'Origin');
+    }
+
+    const status =
+      exception instanceof HttpException
+        ? exception.getStatus()
+        : HttpStatus.INTERNAL_SERVER_ERROR;
+
+    const exceptionResponse =
+      exception instanceof HttpException ? exception.getResponse() : null;
+
+    if (exceptionResponse && typeof exceptionResponse === 'object') {
+      return res.status(status).json(exceptionResponse);
+    }
+
+    return res.status(status).json({
+      statusCode: status,
+      message:
+        typeof exceptionResponse === 'string'
+          ? exceptionResponse
+          : (exception as any)?.message || 'Internal server error',
+      path: req?.url,
+    });
+  }
+}
 
 function withPrefix(prefix: string, url: string) {
   if (!url) return prefix;
@@ -40,14 +99,19 @@ async function bootstrap() {
   const isProduction = process.env.NODE_ENV === 'production';
   const corsOriginEnv = process.env.CORS_ORIGIN?.trim();
 
-  const allowedOrigins = parseCorsOrigins(corsOriginEnv);
+  const parsedOrigins = parseCorsOrigins(corsOriginEnv);
 
   assertProductionCorsOrigins(
     corsOriginEnv,
     isProduction,
-    allowedOrigins,
+    parsedOrigins,
   );
-  const hasWildcard = hasWildcardCorsOrigin(allowedOrigins);
+  const hasWildcard = hasWildcardCorsOrigin(parsedOrigins);
+  const allowedOrigins: AllowedOrigin[] = hasWildcard
+    ? parsedOrigins
+    : Array.from(new Set([...parsedOrigins, ...REQUIRED_WEB_ORIGINS]));
+
+  app.useGlobalFilters(new GlobalCorsExceptionFilter(allowedOrigins, hasWildcard));
 
   app.enableCors({
     origin: (origin, callback) => {

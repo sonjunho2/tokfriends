@@ -850,11 +850,15 @@ export class MerchantsService implements OnModuleInit {
   }
 
   async getNormalProductById(id: string) {
-    let product = this.normalProducts.find((p) => p.id === id);
+    if (!id || typeof id !== 'string' || !id.trim()) {
+      throw new NotFoundException('상품을 찾을 수 없습니다.');
+    }
+    const cleanId = id.trim();
+    let product = this.normalProducts.find((p) => p.id === cleanId);
     if (!product) {
       try {
         const dbProduct = await this.prisma.normalProduct.findUnique({
-          where: { id },
+          where: { id: cleanId },
           include: { merchant: true },
         });
         if (dbProduct) {
@@ -864,7 +868,7 @@ export class MerchantsService implements OnModuleInit {
           };
         }
       } catch (err: any) {
-        // ignore
+        this.logger.warn(`getNormalProductById lookup fallback (${cleanId}): ${err?.message || err}`);
       }
       throw new NotFoundException('상품을 찾을 수 없습니다.');
     }

@@ -2703,6 +2703,10 @@ export default function CustomerWebStorefrontPage() {
   const chatRoomsRef = useRef<ChatRoomItem[]>([])
   const mySentMessageIdsRef = useRef<Set<string>>(new Set())
   const receivedMessageIdsRef = useRef<Set<string>>(new Set())
+  const playMoccoSoundWebRef = useRef(playMoccoSoundWeb)
+  const toastRef = useRef(toast)
+  playMoccoSoundWebRef.current = playMoccoSoundWeb
+  toastRef.current = toast
   activeChatRoomRef.current = activeChatRoom
   chatRoomsRef.current = chatRooms
 
@@ -2804,8 +2808,8 @@ export default function CustomerWebStorefrontPage() {
       )
 
       if (!isAlreadyInRoom) {
-        playMoccoSoundWeb()
-        toast({
+        playMoccoSoundWebRef.current()
+        toastRef.current({
           title: `🐱 모꼬! ${senderName}님의 새 메시지`,
           description: previewText,
           action: (
@@ -2890,7 +2894,7 @@ export default function CustomerWebStorefrontPage() {
       setChatRooms((prev) => prev.filter((r) => r.id !== deletedId))
       setActiveChatRoom((prev) => {
         if (prev && prev.id === deletedId) {
-          toast({
+          toastRef.current({
             title: '🚪 대화방 종료',
             description: '대화 상대방이 퇴장하여 1:1 대화방이 종료되었습니다.',
           })
@@ -2902,8 +2906,8 @@ export default function CustomerWebStorefrontPage() {
 
     // 2-C) 관리자 경고장 실시간 수신 안내 팝업
     socket.on('chat:admin_warning', (data: any) => {
-      playMoccoSoundWeb()
-      toast({
+      playMoccoSoundWebRef.current()
+      toastRef.current({
         title: '⚠️ [관리자 주의 경고장 발송]',
         description: data?.message || '외부 메신저 유도 및 금칙어 사용이 감지되었습니다. 건전한 대화 문화를 준수해 주세요.',
         variant: 'destructive',
@@ -2912,7 +2916,7 @@ export default function CustomerWebStorefrontPage() {
 
     // 2-D) 관리자 계정 제한 실시간 통보
     socket.on('chat:user_restricted', (data: any) => {
-      playMoccoSoundWeb()
+      playMoccoSoundWebRef.current()
       toast({
         title: '🚫 [운영자 이용 제재 조치]',
         description: data?.message || '운영 정책 위반으로 인해 1:1 대화 기능이 제한되었습니다.',
@@ -3018,7 +3022,7 @@ export default function CustomerWebStorefrontPage() {
             readerId: user?.id,
             readerAccountId: user?.id,
           });
-          fetch('/api/v1/chats/' + (data.chatId || activeChatRoomRef.current.id) + '/read', {
+          fetch('/api/backend/chats/' + (data.chatId || activeChatRoomRef.current.id) + '/read', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ userId: user?.id, readerId: user?.id }),
@@ -3105,9 +3109,9 @@ export default function CustomerWebStorefrontPage() {
     })
 
     return () => {
-      socket.disconnect()
+      // 싱글톤 소켓은 동일 사용자 세션 유지 중에는 재사용하고, 사용자 전환 시에만 교체
     }
-  }, [user?.id, user?.nickname, playMoccoSoundWeb, toast])
+  }, [user?.id, user?.nickname])
   
 
   // 상대방 프로필 팝업 열기 헬퍼 함수
@@ -8142,7 +8146,7 @@ export default function CustomerWebStorefrontPage() {
                                       readerAccountId: user?.id,
                                     });
                                   }
-                                  fetch('/api/v1/chats/' + room.id + '/read', {
+                                  fetch('/api/backend/chats/' + room.id + '/read', {
                                     method: 'POST',
                                     headers: { 'Content-Type': 'application/json' },
                                     body: JSON.stringify({ userId: user?.id, readerId: user?.id }),
