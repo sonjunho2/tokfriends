@@ -17,7 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { tokens } from '../../theme/tokens';
 import * as ImagePicker from 'expo-image-picker';
 import apiClient from '../../api/client';
-import { MARKET_CATEGORIES } from '../../constants/categories';
+import { getMarketCategories } from '../../constants/categories';
 import {
   createMarketProduct,
 } from '../../services/marketService';
@@ -255,7 +255,9 @@ export default function MarketCreateScreen({ navigation }: any) {
         {/* 4. 카테고리 선택 */}
         <Text style={styles.sectionLabel}>카테고리</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
-          {MARKET_CATEGORIES.filter((c) => c.id !== 'ALL').map((c) => {
+          {getMarketCategories('USED')
+            .filter((c) => c.id !== 'ALL')
+            .map((c) => {
             const isSelected = category === c.id;
             return (
               <TouchableOpacity

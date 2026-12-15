@@ -35,13 +35,23 @@ export const STANDARD_CATEGORIES: StandardCategoryItem[] = [
   { id: 'CAR', code: 'CAR', label: '자동차 · 공구', order: 11 },
   { id: 'HOBBY', code: 'HOBBY', label: '문구 · 취미 · 도서', order: 12 },
   { id: 'TICKET', code: 'TICKET', label: '티켓 · 교환권 · E쿠폰', order: 13 },
-  { id: 'ETC', code: 'ETC', label: '기타 · 나눔', order: 14 },
+  { id: 'ETC', code: 'ETC', label: '기타', order: 14 },
 ];
 
 export const MARKET_CATEGORIES = [
   { id: 'ALL', label: '전체' },
   ...STANDARD_CATEGORIES.map((c) => ({ id: c.code, label: c.label })),
 ];
+
+export function getMarketCategories(context: 'USED' | 'DEFAULT' = 'DEFAULT') {
+  return [
+    { id: 'ALL', label: '전체' },
+    ...STANDARD_CATEGORIES.map((c) => ({
+      id: c.code,
+      label: c.code === 'ETC' && context === 'USED' ? '기타 · 나눔' : c.label,
+    })),
+  ];
+}
 
 const VALID_CODES = new Set<string>(STANDARD_CATEGORIES.map((c) => c.code));
 

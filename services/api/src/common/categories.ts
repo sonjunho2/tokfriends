@@ -34,7 +34,7 @@ export const STANDARD_CATEGORIES: StandardCategoryItem[] = [
   { code: 'CAR', label: '자동차 · 공구', order: 11 },
   { code: 'HOBBY', label: '문구 · 취미 · 도서', order: 12 },
   { code: 'TICKET', label: '티켓 · 교환권 · E쿠폰', order: 13 },
-  { code: 'ETC', label: '기타 · 나눔', order: 14 },
+  { code: 'ETC', label: '기타', order: 14 },
 ];
 
 const VALID_CODES = new Set<string>(STANDARD_CATEGORIES.map((c) => c.code));

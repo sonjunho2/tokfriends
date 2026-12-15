@@ -43,20 +43,12 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { uploadMultipleImageFiles } from '@/lib/uploadHelper'
 import { api } from '@/lib/api'
+import { STANDARD_CATEGORIES } from '@/lib/categories'
 
-const CATEGORIES = [
-  '식품/신선',
-  '디지털/가전',
-  '패션/뷰티',
-  '리빙/생활',
-  '키즈/유아동',
-  '스포츠/레저',
-  '반려동물용품',
-  '문구/취미',
-]
+const CATEGORIES = STANDARD_CATEGORIES
 
 const NOTICE_TEMPLATES: Record<string, { [key: string]: string }> = {
-  '식품/신선': {
+  FOOD: {
     itemModelName: '1+등급 한우/신선 가공식품 (상세표기)',
     certification: 'HACCP 위생안전인증 및 축산물이력제 등록',
     origin: '대한민국 (국내산 100%)',
@@ -64,7 +56,7 @@ const NOTICE_TEMPLATES: Record<string, { [key: string]: string }> = {
     expirationDate: '제조일로부터 냉장 7일 (포장 별도표기)',
     asContact: '입점사 고객센터 또는 1:1 안심상담톡',
   },
-  '디지털/가전': {
+  DIGITAL: {
     itemModelName: '스마트 음향/무선 가전 기기',
     certification: '국립전파연구원 KC 안전인증 완료 (R-R-MCK-2026)',
     origin: '대한민국 또는 정식 수입품',
@@ -72,7 +64,7 @@ const NOTICE_TEMPLATES: Record<string, { [key: string]: string }> = {
     expirationDate: '해당 없음 (무상 보증 1년 제공)',
     asContact: '공식 서비스센터 및 모꼬 고객지원팀',
   },
-  '패션/뷰티': {
+  BEAUTY: {
     itemModelName: '트렌드 패션의류 / 저자극 기능성 화장품',
     certification: '화장품법 / 섬유제품 안전기준 적합 확인',
     origin: '대한민국',
@@ -80,7 +72,7 @@ const NOTICE_TEMPLATES: Record<string, { [key: string]: string }> = {
     expirationDate: '개봉 전 36개월, 개봉 후 12개월',
     asContact: '02-1588-0000 모꼬 뷰티케어센터',
   },
-  '리빙/생활': {
+  LIVING: {
     itemModelName: '프리미엄 리빙 생활용품',
     certification: 'KC 안전기준 적합확인 안전인증',
     origin: '대한민국',
@@ -108,7 +100,7 @@ function SellerProductRegisterForm() {
   // Form States
   const [saleType, setSaleType] = useState<'B2C_NORMAL' | 'B2C_GROUP'>('B2C_NORMAL')
   const [name, setName] = useState('')
-  const [category, setCategory] = useState('식품/신선')
+  const [category, setCategory] = useState('FOOD')
   const [regularPrice, setRegularPrice] = useState('45000')
   const [price, setPrice] = useState('32900')
   const [stock, setStock] = useState('150')
@@ -855,16 +847,16 @@ function SellerProductRegisterForm() {
               <div className="flex flex-wrap gap-2">
                 {CATEGORIES.map((cat) => (
                   <button
-                    key={cat}
+                    key={cat.code}
                     type="button"
-                    onClick={() => handleCategoryChange(cat)}
+                    onClick={() => handleCategoryChange(cat.code)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
-                      category === cat
+                      category === cat.code
                         ? 'bg-indigo-600 text-white shadow-sm'
                         : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200/70'
                     }`}
                   >
-                    {cat}
+                    {cat.label}
                   </button>
                 ))}
               </div>

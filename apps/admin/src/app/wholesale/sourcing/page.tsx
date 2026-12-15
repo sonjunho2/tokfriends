@@ -31,24 +31,16 @@ import {
   type WholesaleSearchItem,
   type WholesaleVendorCode,
 } from '@/lib/api'
+import { STANDARD_CATEGORIES } from '@/lib/categories'
 
 const CATEGORY_OPTIONS = [
   { value: 'ALL', label: '전체 카테고리' },
-  { value: 'DIGITAL', label: '디지털/가전' },
-  { value: 'LIVING', label: '리빙/생활' },
-  { value: 'BEAUTY', label: '뷰티/케어' },
-  { value: 'FASHION', label: '패션/잡화' },
-  { value: 'FOOD', label: '식품/건강' },
+  ...STANDARD_CATEGORIES.map((c) => ({ value: c.code, label: c.label })),
 ]
 
 const IMPORT_CATEGORY_OPTIONS = [
-  { value: 'AUTO', label: '도매처 분류 자동 적용' },
-  { value: 'DIGITAL', label: '디지털/가전 (DIGITAL)' },
-  { value: 'LIVING', label: '리빙/생활 (LIVING)' },
-  { value: 'BEAUTY', label: '뷰티 (BEAUTY)' },
-  { value: 'FASHION', label: '패션 (FASHION)' },
-  { value: 'FOOD', label: '식품 (FOOD)' },
-  { value: 'GENERAL', label: '기타 (GENERAL)' },
+  { value: 'AUTO', label: '도매처 분류 자동 매핑 (권장)' },
+  ...STANDARD_CATEGORIES.map((c) => ({ value: c.code, label: `${c.label} (${c.code})` })),
 ]
 
 export default function WholesaleSourcingPage() {

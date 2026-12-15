@@ -131,7 +131,7 @@ import {
   uploadChatMedia,
 } from '@/lib/api'
 import { resolveDisplayImageUrl, getCategoryFallbackImage } from '@/lib/normalize'
-import { STANDARD_CATEGORIES, resolveStandardCategory } from '@/lib/categories'
+import { STANDARD_CATEGORIES, getCategoriesForContext, resolveStandardCategory } from '@/lib/categories'
 import { io } from 'socket.io-client'
 import { ToastAction } from '@/components/ui/toast'
 import type { MarketProductDetail } from '@/components/market/MarketProductDetailModal'
@@ -6487,7 +6487,7 @@ export default function CustomerWebStorefrontPage() {
                 >
                   전체
                 </button>
-                {STANDARD_CATEGORIES.map((cat) => (
+                {getCategoriesForContext(marketSubTab === 'C2C_USED' ? 'USED' : 'DEFAULT').map((cat) => (
                   <button
                     key={cat.code}
                     onClick={() => setMarketCategoryFilter(cat.code)}
@@ -12812,7 +12812,7 @@ export default function CustomerWebStorefrontPage() {
                     onChange={(e) => setNewUsedCategory(e.target.value)}
                     className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs"
                   >
-                    {STANDARD_CATEGORIES.map((cat) => (
+                    {getCategoriesForContext('USED').map((cat) => (
                       <option key={cat.code} value={cat.code}>
                         {cat.label}
                       </option>

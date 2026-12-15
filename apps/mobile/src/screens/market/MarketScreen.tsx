@@ -23,7 +23,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { tokens } from '../../theme/tokens';
 import ScrollExpandableFAB from '../../components/common/ScrollExpandableFAB';
-import { MARKET_CATEGORIES } from '../../constants/categories';
+import { getMarketCategories } from '../../constants/categories';
 import {
   MarketProduct,
   NormalProduct,
@@ -989,7 +989,7 @@ export default function MarketScreen({ navigation, route }: any) {
       {/* 3. 카테고리 캡슐 가로 스크롤 필터 */}
       <View style={styles.categoryContainer}>
         <FlatList
-          data={MARKET_CATEGORIES}
+          data={getMarketCategories(selectedType === 'C2C_USED' ? 'USED' : 'DEFAULT')}
           horizontal
           showsHorizontalScrollIndicator={false}
           keyExtractor={(item) => item.id}

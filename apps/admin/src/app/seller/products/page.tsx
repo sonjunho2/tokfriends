@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/components/ui/use-toast'
+import { STANDARD_CATEGORIES, getCategoryLabel, resolveStandardCategory } from '@/lib/categories'
 import { SellerNav } from '../SellerNav'
 import { api } from '@/lib/api'
 import { resolveSellerMerchant } from '../sellerContext'
@@ -316,7 +317,7 @@ export default function SellerProductsPage() {
 
   // Filtered
   const filteredProducts = products.filter((p) => {
-    const matchCat = categoryFilter === 'ALL' || p.category === categoryFilter
+    const matchCat = categoryFilter === 'ALL' || resolveStandardCategory(p.category, p.name) === categoryFilter
     const matchSearch =
       !search.trim() ||
       p.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -358,17 +359,18 @@ export default function SellerProductsPage() {
           />
         </div>
         <div className="flex items-center gap-2">
-          {['ALL', 'FOOD', 'LIVING', 'BEAUTY', 'DIGITAL', 'FASHION'].map((cat) => (
-            <Button
-              key={cat}
-              size="sm"
-              variant={categoryFilter === cat ? 'default' : 'outline'}
-              onClick={() => setCategoryFilter(cat)}
-              className="text-xs h-9"
-            >
-              {cat === 'ALL' ? '전체' : cat}
-            </Button>
-          ))}
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="h-9 rounded-md border border-input bg-background px-3 text-xs font-medium"
+          >
+            <option value="ALL">전체 카테고리</option>
+            {STANDARD_CATEGORIES.map((cat) => (
+              <option key={cat.code} value={cat.code}>
+                {cat.label}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
@@ -430,7 +432,7 @@ export default function SellerProductsPage() {
 
                       <td className="px-5 py-3.5">
                         <Badge variant="outline" className="text-xs">
-                          {p.category}
+                          {getCategoryLabel(p.category)}
                         </Badge>
                       </td>
 
@@ -612,15 +614,15 @@ export default function SellerProductsPage() {
                 <div>
                   <label className="block text-xs font-semibold mb-1 text-muted-foreground">카테고리 *</label>
                   <select
-                    value={formData.category}
+                    value={resolveStandardCategory(formData.category, formData.name)}
                     onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                   >
-                    <option value="FOOD">식품/신선 (FOOD)</option>
-                    <option value="LIVING">생활/리빙 (LIVING)</option>
-                    <option value="BEAUTY">뷰티/케어 (BEAUTY)</option>
-                    <option value="DIGITAL">디지털/가전 (DIGITAL)</option>
-                    <option value="FASHION">패션/잡화 (FASHION)</option>
+                    {STANDARD_CATEGORIES.map((cat) => (
+                      <option key={cat.code} value={cat.code}>
+                        {cat.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
 

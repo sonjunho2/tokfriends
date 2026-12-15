@@ -43,13 +43,14 @@ import { useToast } from '@/components/ui/use-toast'
 import { api } from '@/lib/api'
 import { uploadMultipleImageFiles } from '@/lib/uploadHelper'
 import { ProductPreviewModal } from '@/components/market/ProductPreviewModal'
+import { STANDARD_CATEGORIES, resolveStandardCategory, type StandardCategoryCode } from '@/lib/categories'
 
 export interface HqDirectProduct {
   id: string
   name: string
   subTitle?: string
   description?: string
-  category: 'FOOD' | 'BEAUTY' | 'DIGITAL' | 'LIVING' | 'FASHION'
+  category: StandardCategoryCode | string
   planType: 'PB' | 'SPECIAL_DEAL' | 'GROUP_BUY'
   costPriceKrw: number
   priceKrw: number
@@ -394,7 +395,7 @@ export default function HqProductsPage() {
   // Filtered Products
   const filteredProducts = useMemo(() => {
     return products.filter((p) => {
-      if (categoryFilter !== 'ALL' && p.category !== categoryFilter) return false
+      if (categoryFilter !== 'ALL' && resolveStandardCategory(p.category, p.name) !== categoryFilter) return false
       if (planTypeFilter !== 'ALL' && p.planType !== planTypeFilter) return false
       if (statusFilter !== 'ALL' && p.status !== statusFilter) return false
       if (searchQuery.trim()) {
@@ -725,11 +726,11 @@ export default function HqProductsPage() {
             className="h-9 px-2.5 rounded-lg border border-border bg-background text-xs font-medium focus:outline-hidden"
           >
             <option value="ALL">카테고리 (전체)</option>
-            <option value="FOOD">식품/산지직송</option>
-            <option value="DIGITAL">디지털/가전</option>
-            <option value="LIVING">리빙/헬스</option>
-            <option value="BEAUTY">뷰티/케어</option>
-            <option value="FASHION">패션/잡화</option>
+            {STANDARD_CATEGORIES.map((cat) => (
+              <option key={cat.code} value={cat.code}>
+                {cat.label}
+              </option>
+            ))}
           </select>
 
           {/* Status Filter */}
@@ -1124,8 +1125,8 @@ export default function HqProductsPage() {
                 </div>
                 <div>
                   <label className="font-semibold block mb-1">카테고리</label>
-                  <select
-                    value={formData.category}
+                    <select
+                    value={resolveStandardCategory(formData.category, formData.name)}
                     onChange={(e) =>
                       setFormData({
                         ...formData,
@@ -1134,11 +1135,11 @@ export default function HqProductsPage() {
                     }
                     className="w-full h-9 px-2.5 rounded-md border border-border bg-background text-xs font-medium focus:outline-hidden"
                   >
-                    <option value="FOOD">식품/산지</option>
-                    <option value="DIGITAL">디지털/가전</option>
-                    <option value="LIVING">리빙/헬스</option>
-                    <option value="BEAUTY">뷰티/케어</option>
-                    <option value="FASHION">패션/잡화</option>
+                    {STANDARD_CATEGORIES.map((cat) => (
+                      <option key={cat.code} value={cat.code}>
+                        {cat.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

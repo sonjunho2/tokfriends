@@ -379,7 +379,7 @@ export class MarketService {
           type: dto.type,
           title: dto.title,
           description: dto.description,
-          category: dto.category,
+          category: resolveStandardCategory(dto.category, dto.title),
           price: dto.price,
           originalPrice: dto.originalPrice,
           supplyPrice: dto.supplyPrice,

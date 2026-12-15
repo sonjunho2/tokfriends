@@ -26,9 +26,9 @@ import { useToast } from '@/components/ui/use-toast'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { uploadMultipleImageFiles } from '@/lib/uploadHelper'
-import { STANDARD_CATEGORIES } from '@/lib/categories'
+import { getCategoriesForContext } from '@/lib/categories'
 
-const CATEGORIES = STANDARD_CATEGORIES
+const CATEGORIES = getCategoriesForContext('USED')
 
 const CONDITIONS = [
   { value: 'NEW', label: '미개봉 새상품', desc: '박스도 뜯지 않은 완전 미사용 새제품' },

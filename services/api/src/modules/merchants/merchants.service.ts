@@ -595,7 +595,7 @@ export class MerchantsService implements OnModuleInit {
       images: dto.images && dto.images.length > 0 ? dto.images : ['https://images.unsplash.com/photo-1544025162-d76694265947?w=600'],
       detailHtml: dto.detailHtml || null,
       options: Array.isArray(dto.options) ? dto.options : [],
-      category: dto.category || 'FOOD',
+      category: resolveStandardCategory(dto.category, dto.name),
       status: NormalProductStatus.ACTIVE,
       shippingFee: dto.shippingFee ?? 0,
       salesType: dto.salesType === 'GROUP_BUY' ? 'GROUP_BUY' : 'GENERAL',
@@ -667,7 +667,7 @@ export class MerchantsService implements OnModuleInit {
     if (dto.salePriceKrw !== undefined) product.salePriceKrw = dto.salePriceKrw;
     if (dto.stock !== undefined) product.stock = dto.stock;
     if (dto.images !== undefined) product.images = dto.images;
-    if (dto.category !== undefined) product.category = dto.category;
+    if (dto.category !== undefined) product.category = resolveStandardCategory(dto.category, dto.name ?? product.name);
     if (dto.status !== undefined) product.status = dto.status;
     if (dto.shippingFee !== undefined) product.shippingFee = dto.shippingFee;
     product.updatedAt = new Date().toISOString();
@@ -683,7 +683,7 @@ export class MerchantsService implements OnModuleInit {
           salePriceKrw: dto.salePriceKrw,
           stock: dto.stock,
           images: dto.images,
-          category: dto.category,
+          category: dto.category !== undefined ? resolveStandardCategory(dto.category, dto.name ?? product.name) : undefined,
           status: dto.status,
           shippingFee: dto.shippingFee,
         },
