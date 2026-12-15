@@ -194,12 +194,38 @@ export default function AdminEventsPage() {
   const [maxAdSpinsPerDay, setMaxAdSpinsPerDay] = useState(3)
 
   const loadEvents = useCallback(async () => {
-    setLoading(true)
+    const CACHE_KEY = 'mocco_admin_events_swr_v1'
+    let hasCache = false
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem(CACHE_KEY)
+        if (raw) {
+          const parsed = JSON.parse(raw)
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setItems(parsed)
+            setLoading(false)
+            hasCache = true
+          }
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    if (!hasCache) setLoading(true)
     try {
       const list = await getAdminEvents()
       setItems(list)
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(CACHE_KEY, JSON.stringify(list))
+        } catch {
+          // Ignore quota errors
+        }
+      }
     } catch {
-      toast({ title: '조회 실패', description: '이벤트 캠페인 목록을 불러오지 못했습니다.', variant: 'destructive' })
+      if (!hasCache) {
+        toast({ title: '조회 실패', description: '이벤트 캠페인 목록을 불러오지 못했습니다.', variant: 'destructive' })
+      }
     } finally {
       setLoading(false)
     }

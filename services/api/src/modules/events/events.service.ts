@@ -185,6 +185,25 @@ export class EventsService implements OnModuleInit {
       return cached.data;
     }
 
+    const campaignSelect = {
+      id: true,
+      title: true,
+      subtitle: true,
+      description: true,
+      bannerImageUrl: true,
+      themeColor: true,
+      engineType: true,
+      configJson: true,
+      isActive: true,
+      showOnHomeBanner: true,
+      sortOrder: true,
+      startAt: true,
+      endAt: true,
+      monthlyBudgetLimit: true,
+      createdAt: true,
+      updatedAt: true,
+    } as const;
+
     const now = new Date();
     const rows = (
       await this.prisma.eventCampaign.findMany({
@@ -194,6 +213,7 @@ export class EventsService implements OnModuleInit {
           endAt: { gte: now },
           ...(homeOnly ? { showOnHomeBanner: true } : {}),
         },
+        select: campaignSelect,
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
       })
     ).map((r) => this.sanitizeCampaignRow(r));
@@ -214,6 +234,24 @@ export class EventsService implements OnModuleInit {
       await this.prisma.eventCampaign.findMany({
         where: {
           OR: [{ endAt: { lt: now } }, { isActive: false }],
+        },
+        select: {
+          id: true,
+          title: true,
+          subtitle: true,
+          description: true,
+          bannerImageUrl: true,
+          themeColor: true,
+          engineType: true,
+          configJson: true,
+          isActive: true,
+          showOnHomeBanner: true,
+          sortOrder: true,
+          startAt: true,
+          endAt: true,
+          monthlyBudgetLimit: true,
+          createdAt: true,
+          updatedAt: true,
         },
         orderBy: [{ endAt: 'desc' }, { updatedAt: 'desc' }],
         take: 30,

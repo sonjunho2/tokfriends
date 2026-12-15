@@ -203,59 +203,95 @@ export default function WebEventsHubPage() {
   const [reviewImageUrl, setReviewImageUrl] = useState('')
   const [submittingReview, setSubmittingReview] = useState(false)
 
+const WEB_EVENTS_SWR_KEY = 'mocco_web_events_swr_v1'
+
   const loadAll = useCallback(async () => {
-    setLoading(true)
+    let hasCache = false
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem(WEB_EVENTS_SWR_KEY)
+        if (raw) {
+          const parsed = JSON.parse(raw)
+          if (Array.isArray(parsed?.activeList) && parsed.activeList.length > 0) {
+            setActiveList(parsed.activeList)
+            if (Array.isArray(parsed?.endedList)) setEndedList(parsed.endedList)
+            setLoading(false)
+            hasCache = true
+          }
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    if (!hasCache) setLoading(true)
+
     try {
-      const [act, end, status, raffle] = await Promise.all([
-        getActiveEvents(false).catch(() => []),
-        getEndedEvents().catch(() => []),
-        getWebRewardsStatus().catch(() => null),
-        getWebWeeklyRaffle().catch(() => null),
-      ])
+      // 1. active 이벤트를 최우선 조회해 즉시 렌더링 (ended/부가 API 대기 안 함)
+      const activePromise = getActiveEvents(false).catch(() => [] as EventCampaignItem[])
+      const endedPromise = getEndedEvents().catch(() => [] as EventCampaignItem[])
+      const statusPromise = getWebRewardsStatus().catch(() => null)
+      const rafflePromise = getWebWeeklyRaffle().catch(() => null)
+
+      const act = await activePromise
       setActiveList(act)
-      setEndedList(end)
-      setRewardStatus(status)
-      if (raffle) {
-        setRaffleInfo(raffle)
-        setCountdownSec(Number(raffle.remainingSeconds ?? 0))
+      setLoading(false)
+
+      const [endedRes, statusRes, raffleRes] = await Promise.allSettled([
+        endedPromise,
+        statusPromise,
+        rafflePromise,
+      ])
+
+      const end = endedRes.status === 'fulfilled' ? endedRes.value : []
+      if (endedRes.status === 'fulfilled') setEndedList(end)
+      if (statusRes.status === 'fulfilled') setRewardStatus(statusRes.value)
+      if (raffleRes.status === 'fulfilled' && raffleRes.value) {
+        setRaffleInfo(raffleRes.value)
+        setCountdownSec(Number(raffleRes.value.remainingSeconds ?? 0))
       }
 
-      const progressEntries = await Promise.all(
-        act
-          .filter((ev) => ev.engineType === 'WELCOME_SPIN')
-          .map(async (ev) => {
-            const p = await getEventProgress(ev.id).catch(() => null)
-            return [ev.id, p] as const
-          }),
-      )
+      if (typeof window !== 'undefined' && act.length > 0) {
+        try {
+          window.localStorage.setItem(
+            WEB_EVENTS_SWR_KEY,
+            JSON.stringify({ activeList: act, endedList: end, savedAt: Date.now() }),
+          )
+        } catch {
+          // Ignore quota errors
+        }
+      }
+
+      // 2. 진행도 / 파티 / 래플 상태는 단일 병렬 Promise.allSettled로 동시 갱신
+      const [progressEntries, partyEntries, raffleEntries] = await Promise.all([
+        Promise.all(
+          act
+            .filter((ev) => ev.engineType === 'WELCOME_SPIN')
+            .map(async (ev) => [ev.id, await getEventProgress(ev.id).catch(() => null)] as const),
+        ),
+        Promise.all(
+          act
+            .filter((ev) => ev.engineType === 'PARTY_GROUP_BUY')
+            .map(async (ev) => [ev.id, await getEventPartyStatus(ev.id).catch(() => null)] as const),
+        ),
+        Promise.all(
+          act
+            .filter((ev) => ev.engineType === 'RAFFLE_CAPSULE')
+            .map(async (ev) => [ev.id, await getEventRaffleStatus(ev.id).catch(() => null)] as const),
+        ),
+      ])
+
       const nextMap: Record<string, EventProgressItem> = {}
       for (const [id, p] of progressEntries) {
         if (p) nextMap[id] = p
       }
       setProgressMap(nextMap)
 
-      const partyEntries = await Promise.all(
-        act
-          .filter((ev) => ev.engineType === 'PARTY_GROUP_BUY')
-          .map(async (ev) => {
-            const st = await getEventPartyStatus(ev.id).catch(() => null)
-            return [ev.id, st] as const
-          }),
-      )
       const nextPartyMap: Record<string, EventPartyStatus> = {}
       for (const [id, st] of partyEntries) {
         if (st) nextPartyMap[id] = st
       }
       setPartyStatusMap(nextPartyMap)
 
-      const raffleEntries = await Promise.all(
-        act
-          .filter((ev) => ev.engineType === 'RAFFLE_CAPSULE')
-          .map(async (ev) => {
-            const st = await getEventRaffleStatus(ev.id).catch(() => null)
-            return [ev.id, st] as const
-          }),
-      )
       const nextRaffleMap: Record<string, EventRaffleStatus> = {}
       for (const [id, st] of raffleEntries) {
         if (st) nextRaffleMap[id] = st
@@ -466,7 +502,18 @@ export default function WebEventsHubPage() {
         </div>
 
         {loading ? (
-          <div className="py-16 text-center text-sm text-slate-400">이벤트 목록을 불러오는 중입니다...</div>
+          <div className="space-y-6">
+            {[1, 2].map((idx) => (
+              <Card key={idx} className="border-slate-200 bg-white overflow-hidden animate-pulse">
+                <div className="aspect-[2/1] bg-slate-200/80" />
+                <CardContent className="p-5 space-y-3">
+                  <div className="h-5 w-2/3 bg-slate-200 rounded" />
+                  <div className="h-4 w-full bg-slate-100 rounded" />
+                  <div className="h-10 w-40 bg-slate-200 rounded-xl" />
+                </CardContent>
+              </Card>
+            ))}
+          </div>
         ) : displayList.length === 0 ? (
           <Card className="border-slate-200 bg-white">
             <CardContent className="py-14 text-center text-sm text-slate-500">
