@@ -671,15 +671,67 @@ export class AdminSettingsService implements OnModuleInit {
     actorId: string,
     items: Array<{ id: string; value: string }>,
   ) {
+    this.invalidateSnapshotCache();
     const actorProfile = await this.requireSettingsActor(actorId);
     const validActorId = actorProfile?.userId ?? null;
 
-    const results = [];
-    for (const item of items) {
-      const res = await this.updateIntegrationSetting(validActorId || actorId, item.id, { value: item.value });
-      results.push(res);
+    if (!items || items.length === 0) return [];
+
+    const ids = items.map((i) => i.id);
+    const existingRows = await this.prisma.adminIntegrationSetting.findMany({
+      where: { id: { in: ids } },
+    });
+    const existingMap = new Map(existingRows.map((r) => [r.id, r]));
+    const maskedValue = '********';
+
+    const upserted = await Promise.all(
+      items.map((item) => {
+        const existing = existingMap.get(item.id);
+        const defaultDef = DEFAULT_INTEGRATION_SETTINGS.find((def) => def.id === item.id);
+        const label = existing?.label || defaultDef?.label || item.id;
+        const placeholder = existing?.placeholder || defaultDef?.placeholder || '';
+
+        let encryptedValue = existing?.encryptedValue ?? null;
+        if (item.value === '') {
+          encryptedValue = null;
+        } else if (item.value !== maskedValue) {
+          encryptedValue = encryptAdminSettingValue(item.value, item.id);
+        }
+
+        return this.prisma.adminIntegrationSetting.upsert({
+          where: { id: item.id },
+          create: {
+            id: item.id,
+            label,
+            placeholder,
+            encryptedValue,
+          },
+          update: {
+            encryptedValue,
+          },
+        });
+      }),
+    );
+
+    try {
+      await this.prisma.auditLog.create({
+        data: {
+          actorId: validActorId,
+          target: `admin-integration:bulk(${ids.length})`,
+          action: 'ADMIN_INTEGRATION_BULK_UPDATED',
+          notes: `keys=${ids.join(',')}`,
+        },
+      });
+    } catch (auditErr) {
+      this.logger.warn(`Failed to write bulk audit log: ${auditErr}`);
     }
-    return results;
+
+    return upserted.map((updated) => ({
+      id: updated.id,
+      label: updated.label,
+      placeholder: updated.placeholder ?? undefined,
+      value: updated.encryptedValue ? maskedValue : '',
+    }));
   }
 
   async saveAuditMemo(actorId: string, dto: SaveAdminAuditMemoDto) {

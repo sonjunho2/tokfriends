@@ -20,7 +20,7 @@ const API_BASE_URL = '/api/backend'
 export const api = axios.create({
   baseURL: API_BASE_URL,
   withCredentials: true,
-  timeout: 8000,
+  timeout: 15000,
 })
 
 const TOKEN_KEY = 'tokfriends_admin_token'
@@ -4902,7 +4902,7 @@ export async function getPublicCompanyInfo(): Promise<CompanyInfo> {
 }
 
 export async function updateAdminCompanyInfo(dto: Partial<CompanyInfo>): Promise<CompanyInfo> {
-  const res = await api.post('/admin/settings/company-info', dto);
+  const res = await api.post('/admin/settings/company-info', dto, { timeout: 25000 });
   return res.data?.data ?? res.data;
 }
 
