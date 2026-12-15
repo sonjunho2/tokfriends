@@ -150,6 +150,11 @@ export class CreateMarketProductDto {
   @IsOptional()
   @IsString()
   vendorProductId?: string;
+
+  @ApiPropertyOptional({ description: '수동 확정 가격 잠금 여부' })
+  @IsOptional()
+  @IsBoolean()
+  isPriceLocked?: boolean;
 }
 
 export class CreateEscrowOrderDto {

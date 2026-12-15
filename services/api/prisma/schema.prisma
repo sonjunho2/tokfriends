@@ -277,6 +277,30 @@ model AiDecisionQueue {
   @@index([domain, status])
 }
 
+model AiSourcingProposal {
+  id                  String    @id @default(uuid())
+  vendorCode          String    // DOMAEMAE | ONCHANNEL
+  vendorProductId     String
+  title               String
+  thumbnailUrl        String?
+  category            String    @default("GENERAL")
+  supplyPrice         Int
+  shippingFee         Int       @default(0)
+  marketLowestPrice   Int       @default(0)
+  bepPrice            Int
+  recommendedPrice    Int
+  expectedNetProfit   Int
+  recommendedChannel  String    @default("GENERAL") // GENERAL | GROUP_BUY | PARTY_100
+  aiReason            String    @db.Text
+  status              String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  registeredProductId String?
+  createdAt           DateTime  @default(now())
+  reviewedAt          DateTime?
+
+  @@index([vendorCode, vendorProductId])
+  @@index([status, createdAt])
+}
+
 enum AiDecisionStatus {
   PENDING_APPROVAL
   APPROVED
@@ -339,6 +363,7 @@ model MarketProduct {
   isParty100Event     Boolean        @default(false) // 이벤트 전용 100원 공구 대상 상품 여부
   party100Price       Int            @default(100)   // 100원 공구 특가
   party100Stock       Int?                           // 100원 공구 이벤트 배정 한정 수량
+  isPriceLocked       Boolean        @default(false) // 수동 확정 가격 잠금 여부
   thumbnailUrl    String?            // 대표 썸네일 URL
   images          Json               // 사진 URL 배열 (최대 10장)
   detailHtml      String?            @db.Text
@@ -609,6 +634,7 @@ model NormalProduct {
   party100Price           Int                        @default(100)     // 100원 공구 특가
   party100Stock           Int?                                         // 100원 공구 이벤트 배정 한정 수량
   isAutoSync              Boolean                    @default(true) // 품절/가격 자동 동기화 여부
+  isPriceLocked           Boolean                    @default(false) // 수동 확정 가격 잠금 여부
   liveLinks               LiveProductLink[]
   pinnedInLive            LiveRoom[]                 @relation("PinnedNormalProduct")
   affiliatePicks          StreamerAffiliateProduct[]

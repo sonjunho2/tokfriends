@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
+  AlertTriangle,
   CheckCircle2,
   Download,
   Layers,
   Loader2,
+  Lock,
   Package,
   RefreshCcw,
   Search,
@@ -19,8 +21,11 @@ import { Input } from '@/components/ui/input'
 import { useToast } from '@/components/ui/use-toast'
 import { ProductPreviewModal } from '@/components/market/ProductPreviewModal'
 import {
+  calculateTaxProfitMetrics,
+  getAiSourcingConfig,
   importWholesaleProducts,
   searchWholesaleProducts,
+  type AiSourcingConfig,
   type WholesaleMode,
   type WholesaleSalesType,
   type WholesaleSearchItem,
@@ -66,6 +71,14 @@ export default function WholesaleSourcingPage() {
   const [isParty100Event, setIsParty100Event] = useState<boolean>(false)
   const [party100Stock, setParty100Stock] = useState<string>('50')
   const [importCategory, setImportCategory] = useState<string>('AUTO')
+  const [isPriceLocked, setIsPriceLocked] = useState<boolean>(true)
+  const [taxConfig, setTaxConfig] = useState<AiSourcingConfig>({
+    pgFeeRate: 3.3,
+    taxReserveRate: 10.0,
+    csReserveRate: 2.0,
+    minNetProfit: 1500,
+    party100MaxCost: 10000,
+  })
   const [isImporting, setIsImporting] = useState(false)
 
   const loadProducts = useCallback(async () => {
@@ -94,6 +107,14 @@ export default function WholesaleSourcingPage() {
   useEffect(() => {
     void loadProducts()
   }, [loadProducts])
+
+  useEffect(() => {
+    void getAiSourcingConfig()
+      .then((cfg) => {
+        if (cfg) setTaxConfig(cfg)
+      })
+      .catch(() => {})
+  }, [])
 
   const selectableItems = useMemo(
     () => items.filter((item) => !item.isRegistered),
@@ -151,6 +172,7 @@ export default function WholesaleSourcingPage() {
             : undefined,
         category: importCategory,
         isAutoSync: true,
+        isPriceLocked,
         items: targets.map((t) => ({
           vendorProductId: t.vendorProductId,
           vendorOptionId: t.vendorOptionId,
@@ -362,6 +384,17 @@ export default function WholesaleSourcingPage() {
             </div>
           )}
 
+          <label className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 h-8 text-xs font-medium text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isPriceLocked}
+              onChange={(e) => setIsPriceLocked(e.target.checked)}
+              className="rounded border-slate-300 text-slate-900"
+            />
+            <Lock className="w-3 h-3 text-slate-500" />
+            <span>가격 수동 고정 (자동 변경 잠금)</span>
+          </label>
+
           <select
             value={importCategory}
             onChange={(e) => setImportCategory(e.target.value)}
@@ -434,9 +467,15 @@ export default function WholesaleSourcingPage() {
                 items.map((item) => {
                   const checked = selectedIds.includes(item.vendorProductId)
                   const predictedPrice = calcSellingPrice(item.supplyPrice)
-                  const estMarginAmt = predictedPrice - item.supplyPrice
-                  const estMarginPct =
-                    predictedPrice > 0 ? Math.round((estMarginAmt / predictedPrice) * 100) : 0
+                  const profitMetrics = calculateTaxProfitMetrics(
+                    item.supplyPrice,
+                    item.shippingFee,
+                    predictedPrice,
+                    taxConfig,
+                  )
+                  const estMarginAmt = profitMetrics.expectedNetProfit
+                  const estMarginPct = profitMetrics.marginRate
+                  const isLoss = estMarginAmt < 0
 
                   return (
                     <tr
@@ -500,9 +539,18 @@ export default function WholesaleSourcingPage() {
                         <div className="font-mono text-xs font-bold text-slate-900">
                           {predictedPrice.toLocaleString()}원
                         </div>
-                        <div className="text-[10px] font-semibold text-emerald-600 font-mono">
-                          +{estMarginAmt.toLocaleString()}원 ({estMarginPct}%)
+                        <div className={`text-[10px] font-semibold font-mono ${isLoss ? 'text-rose-600' : 'text-emerald-600'}`}>
+                          세후 {estMarginAmt >= 0 ? '+' : ''}{estMarginAmt.toLocaleString()}원 ({estMarginPct}%)
                         </div>
+                        <div className="text-[10px] text-slate-400 font-mono">
+                          BEP {profitMetrics.bepPrice.toLocaleString()}원
+                        </div>
+                        {isLoss && (
+                          <Badge variant="destructive" className="mt-0.5 text-[10px] px-1.5 py-0 gap-0.5">
+                            <AlertTriangle className="w-2.5 h-2.5" />
+                            적자 주의
+                          </Badge>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-center text-[11px] text-slate-600 font-mono">
                         <div>재고 {item.stock}개</div>

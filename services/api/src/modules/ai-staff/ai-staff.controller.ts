@@ -4,13 +4,15 @@ import {
   Post,
   Param,
   Body,
+  Query,
   UseGuards,
   ParseIntPipe,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IsString, IsOptional, IsIn, IsNumber, IsArray } from 'class-validator';
+import { IsString, IsOptional, IsIn, IsNumber, IsArray, IsBoolean, Min, Max } from 'class-validator';
 import { OrchestratorService } from './orchestrator.service';
 import { AdminGateway } from './admin.gateway';
+import { AiSourcingService } from './sourcing.service';
 import { JwtAuthGuard } from '../auth/jwt.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 
@@ -52,12 +54,85 @@ export class TestTriggerDto {
   snapshotUrl?: string;
 }
 
+export class UpdateSourcingConfigDto {
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(30)
+  pgFeeRate?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(40)
+  taxReserveRate?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(20)
+  csReserveRate?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  minNetProfit?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  party100MaxCost?: number;
+}
+
+export class AnalyzeSourcingDto {
+  @IsString()
+  @IsIn(['DOMAEMAE', 'ONCHANNEL'])
+  vendorCode: 'DOMAEMAE' | 'ONCHANNEL';
+
+  @IsOptional()
+  @IsString()
+  keyword?: string;
+
+  @IsOptional()
+  @IsString()
+  category?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  @Max(30)
+  limit?: number;
+}
+
+export class ApproveSourcingProposalDto {
+  @IsOptional()
+  @IsString()
+  finalTitle?: string;
+
+  @IsNumber()
+  @Min(100)
+  finalPrice: number;
+
+  @IsString()
+  @IsIn(['GENERAL', 'GROUP_BUY', 'PARTY_100'])
+  finalSalesType: 'GENERAL' | 'GROUP_BUY' | 'PARTY_100';
+
+  @IsOptional()
+  @IsString()
+  category?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isPriceLocked?: boolean;
+}
+
 @ApiTags('ai-staff')
-@Controller('ai-staff')
+@Controller(['ai-staff', 'admin/ai-staff'])
 export class AiStaffController {
   constructor(
     private readonly orchestratorService: OrchestratorService,
     private readonly adminGateway: AdminGateway,
+    private readonly sourcingService: AiSourcingService,
   ) {}
 
   /**
@@ -158,5 +233,59 @@ export class AiStaffController {
       ok: true,
       data: result,
     };
+  }
+
+  /**
+   * AI 소싱 세무·손익 기준 설정 조회
+   */
+  @Get('sourcing/config')
+  async getSourcingConfig() {
+    const data = await this.sourcingService.getSourcingConfig();
+    return { ok: true, data };
+  }
+
+  /**
+   * AI 소싱 세무·손익 기준 설정 저장
+   */
+  @Post('sourcing/config')
+  async updateSourcingConfig(@Body() dto: UpdateSourcingConfigDto) {
+    const data = await this.sourcingService.updateSourcingConfig(dto);
+    return { ok: true, data };
+  }
+
+  /**
+   * 온디맨드 AI 소싱 분석 실행 (수동 버튼 클릭 시 1회 실행, 기등록 상품 자동 제외)
+   */
+  @Post('sourcing/analyze')
+  async analyzeSourcing(@Body() dto: AnalyzeSourcingDto) {
+    const data = await this.sourcingService.analyzeSourcing(dto);
+    return data;
+  }
+
+  /**
+   * AI 소싱 제안 목록 조회
+   */
+  @Get('sourcing/proposals')
+  async listSourcingProposals(@Query('status') status?: string) {
+    return this.sourcingService.listProposals(status);
+  }
+
+  /**
+   * 사람 직원 검토·수정 후 승인 등록
+   */
+  @Post('sourcing/proposals/:id/approve')
+  async approveSourcingProposal(
+    @Param('id') id: string,
+    @Body() dto: ApproveSourcingProposalDto,
+  ) {
+    return this.sourcingService.approveProposal(id, dto);
+  }
+
+  /**
+   * AI 소싱 제안 반려
+   */
+  @Post('sourcing/proposals/:id/reject')
+  async rejectSourcingProposal(@Param('id') id: string) {
+    return this.sourcingService.rejectProposal(id);
   }
 }

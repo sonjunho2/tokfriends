@@ -198,6 +198,7 @@ export class WholesaleService implements OnModuleInit {
       `ALTER TABLE "NormalProduct" ADD COLUMN IF NOT EXISTS "supplyPrice" INTEGER;`,
       `ALTER TABLE "NormalProduct" ADD COLUMN IF NOT EXISTS "salesType" "WholesaleSalesType" NOT NULL DEFAULT 'GENERAL';`,
       `ALTER TABLE "NormalProduct" ADD COLUMN IF NOT EXISTS "isAutoSync" BOOLEAN NOT NULL DEFAULT true;`,
+      `ALTER TABLE "NormalProduct" ADD COLUMN IF NOT EXISTS "isPriceLocked" BOOLEAN NOT NULL DEFAULT false;`,
       `ALTER TABLE "MarketProduct" ADD COLUMN IF NOT EXISTS "supplyPrice" INTEGER;`,
       `ALTER TABLE "MarketProduct" ADD COLUMN IF NOT EXISTS "salesType" "WholesaleSalesType" NOT NULL DEFAULT 'GENERAL';`,
       `ALTER TABLE "MarketProduct" ADD COLUMN IF NOT EXISTS "vendorCode" TEXT;`,
@@ -206,6 +207,30 @@ export class WholesaleService implements OnModuleInit {
       `ALTER TABLE "MarketProduct" ADD COLUMN IF NOT EXISTS "thumbnailUrl" TEXT;`,
       `ALTER TABLE "MarketProduct" ADD COLUMN IF NOT EXISTS "detailHtml" TEXT;`,
       `ALTER TABLE "MarketProduct" ADD COLUMN IF NOT EXISTS "options" JSONB;`,
+      `ALTER TABLE "MarketProduct" ADD COLUMN IF NOT EXISTS "isPriceLocked" BOOLEAN NOT NULL DEFAULT false;`,
+      `CREATE TABLE IF NOT EXISTS "AiSourcingProposal" (
+        "id" TEXT NOT NULL,
+        "vendorCode" TEXT NOT NULL,
+        "vendorProductId" TEXT NOT NULL,
+        "title" TEXT NOT NULL,
+        "thumbnailUrl" TEXT,
+        "category" TEXT NOT NULL DEFAULT 'GENERAL',
+        "supplyPrice" INTEGER NOT NULL,
+        "shippingFee" INTEGER NOT NULL DEFAULT 0,
+        "marketLowestPrice" INTEGER NOT NULL DEFAULT 0,
+        "bepPrice" INTEGER NOT NULL,
+        "recommendedPrice" INTEGER NOT NULL,
+        "expectedNetProfit" INTEGER NOT NULL,
+        "recommendedChannel" TEXT NOT NULL DEFAULT 'GENERAL',
+        "aiReason" TEXT NOT NULL,
+        "status" TEXT NOT NULL DEFAULT 'PENDING',
+        "registeredProductId" TEXT,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "reviewedAt" TIMESTAMP(3),
+        CONSTRAINT "AiSourcingProposal_pkey" PRIMARY KEY ("id")
+      );`,
+      `CREATE INDEX IF NOT EXISTS "AiSourcingProposal_vendorCode_vendorProductId_idx" ON "AiSourcingProposal"("vendorCode", "vendorProductId");`,
+      `CREATE INDEX IF NOT EXISTS "AiSourcingProposal_status_createdAt_idx" ON "AiSourcingProposal"("status", "createdAt");`,
     ];
 
     for (const sql of statements) {
@@ -472,6 +497,7 @@ export class WholesaleService implements OnModuleInit {
     party100Stock?: number;
     category?: string;
     isAutoSync?: boolean;
+    isPriceLocked?: boolean;
     items: Array<{
       vendorProductId: string;
       vendorOptionId?: string;
@@ -529,7 +555,10 @@ export class WholesaleService implements OnModuleInit {
         dto.fixedPrice && dto.fixedPrice > 0
           ? Math.round(dto.fixedPrice)
           : Math.round((supply * (1 + marginRate / 100)) / 100) * 100;
-      const priceKrw = Math.max(calcSalePrice, Number(item.recommendedPrice || calcSalePrice));
+      const priceKrw =
+        dto.fixedPrice && dto.fixedPrice > 0
+          ? calcSalePrice
+          : Math.max(calcSalePrice, Number(item.recommendedPrice || calcSalePrice));
 
       const normalizedOptions = Array.isArray(item.options)
         ? item.options.map((opt) => ({
@@ -583,6 +612,7 @@ export class WholesaleService implements OnModuleInit {
           party100Price,
           party100Stock,
           isAutoSync: dto.isAutoSync ?? true,
+          isPriceLocked: Boolean(dto.isPriceLocked ?? (dto.fixedPrice && dto.fixedPrice > 0)),
         },
         select: {
           id: true,
@@ -957,6 +987,7 @@ export class WholesaleService implements OnModuleInit {
         supplyPrice: true,
         stock: true,
         status: true,
+        isPriceLocked: true,
       },
     });
 
@@ -985,17 +1016,20 @@ export class WholesaleService implements OnModuleInit {
         const nextStatus = nextStock <= 0 ? 'OUT_OF_STOCK' : prod.status === 'OUT_OF_STOCK' ? 'ACTIVE' : prod.status;
         const nextSupply = remote.supplyPrice > 0 ? remote.supplyPrice : prod.supplyPrice;
 
+        // isPriceLocked === true인 상품은 품절/재고 상태만 동기화하고 사람 직원이 확정한 판매가·가격체계는 덮어쓰지 않음
+        const shouldUpdateSupply = !prod.isPriceLocked && nextSupply !== prod.supplyPrice;
+
         if (
           nextStock !== prod.stock ||
           nextStatus !== prod.status ||
-          nextSupply !== prod.supplyPrice
+          shouldUpdateSupply
         ) {
           await this.prisma.normalProduct.update({
             where: { id: prod.id },
             data: {
               stock: nextStock,
               status: nextStatus,
-              ...(nextSupply != null ? { supplyPrice: nextSupply } : {}),
+              ...(shouldUpdateSupply && nextSupply != null ? { supplyPrice: nextSupply } : {}),
             },
           });
           updatedCount += 1;

@@ -382,6 +382,7 @@ export class MarketService {
           isParty100Event: Boolean(dto.isParty100Event) || dto.salesType === 'EVENT_ONLY',
           party100Price: dto.party100Price !== undefined ? Number(dto.party100Price) : 100,
           party100Stock: dto.party100Stock !== undefined ? Number(dto.party100Stock) : null,
+          isPriceLocked: Boolean(dto.isPriceLocked),
           vendorCode: dto.vendorCode || null,
           vendorProductId: dto.vendorProductId || null,
           targetQuantity: dto.targetQuantity || 1,

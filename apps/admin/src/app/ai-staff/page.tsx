@@ -42,6 +42,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/use-toast';
 import { api } from '@/lib/api';
+import { AiSourcingMdPanel } from '@/components/ai-staff/AiSourcingMdPanel';
 import { io, Socket } from 'socket.io-client';
 
 interface AiStaffMetric {
@@ -172,7 +173,7 @@ const FALLBACK_PENDING_DECISIONS: AiDecisionItem[] = [
 
 export default function AiStaffConsolePage() {
   const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState<'queue' | 'policy'>('queue');
+  const [activeTab, setActiveTab] = useState<'queue' | 'sourcing' | 'policy'>('queue');
   const [metrics, setMetrics] = useState<AiStaffMetric[]>([]);
   const [decisions, setDecisions] = useState<AiDecisionItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -492,6 +493,18 @@ export default function AiStaffConsolePage() {
               {decisions.length}
             </span>
           )}
+        </button>
+
+        <button
+          onClick={() => setActiveTab('sourcing')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all ${
+            activeTab === 'sourcing'
+              ? 'bg-[#FF3B6B] text-white shadow-md shadow-[#FF3B6B]/20'
+              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+          }`}
+        >
+          <Sparkles className="w-4 h-4" />
+          AI 소싱 · 가격 MD
         </button>
 
         <button
@@ -871,7 +884,12 @@ export default function AiStaffConsolePage() {
       )}
 
       {/* ============================================================== */}
-      {/* TAB 2: AI 직원 업무 정책 제어 (설정 탭) */}
+      {/* TAB 2: AI 소싱 · 가격책정 MD (온디맨드) */}
+      {/* ============================================================== */}
+      {activeTab === 'sourcing' && <AiSourcingMdPanel />}
+
+      {/* ============================================================== */}
+      {/* TAB 3: AI 직원 업무 정책 제어 (설정 탭) */}
       {/* ============================================================== */}
       {activeTab === 'policy' && (
         <div className="space-y-6">

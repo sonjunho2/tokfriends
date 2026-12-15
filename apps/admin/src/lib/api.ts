@@ -3717,6 +3717,7 @@ export async function importWholesaleProducts(payload: {
   party100Stock?: number;
   category?: string;
   isAutoSync?: boolean;
+  isPriceLocked?: boolean;
   items: Array<{
     vendorProductId: string;
     vendorOptionId?: string;
@@ -4542,6 +4543,111 @@ export async function simulateAdminEvent(
 
 export async function toggleAdminRaffleReviewHide(reviewId: string, isHidden: boolean) {
   const res = await api.patch(`/admin/events/raffle/reviews/${reviewId}/hide`, { isHidden });
+  return res.data;
+}
+
+export interface AiSourcingConfig {
+  pgFeeRate: number;
+  taxReserveRate: number;
+  csReserveRate: number;
+  minNetProfit: number;
+  party100MaxCost: number;
+}
+
+export interface AiSourcingProposal {
+  id: string;
+  vendorCode: 'DOMAEMAE' | 'ONCHANNEL';
+  vendorProductId: string;
+  title: string;
+  thumbnailUrl?: string | null;
+  category: string;
+  supplyPrice: number;
+  shippingFee: number;
+  marketLowestPrice: number;
+  bepPrice: number;
+  recommendedPrice: number;
+  expectedNetProfit: number;
+  recommendedChannel: 'GENERAL' | 'GROUP_BUY' | 'PARTY_100';
+  aiReason: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  registeredProductId?: string | null;
+  createdAt: string;
+  reviewedAt?: string | null;
+}
+
+export function calculateTaxProfitMetrics(
+  supplyPrice: number,
+  shippingFee: number,
+  sellingPrice: number,
+  cfg: Partial<AiSourcingConfig> = {},
+) {
+  const pgFeeRate = Number(cfg.pgFeeRate ?? 3.3);
+  const taxReserveRate = Number(cfg.taxReserveRate ?? 10.0);
+  const csReserveRate = Number(cfg.csReserveRate ?? 2.0);
+  const totalRate = Math.min(90, Math.max(0, pgFeeRate + taxReserveRate + csReserveRate));
+  const netFactor = Math.max(0.1, 1 - totalRate / 100);
+  const totalCost = Math.max(0, Math.round(supplyPrice || 0)) + Math.max(0, Math.round(shippingFee || 0));
+  const bepPrice = Math.ceil(totalCost / netFactor);
+  const expectedNetProfit = Math.floor(Math.max(0, sellingPrice || 0) * netFactor - totalCost);
+  const marginRate = sellingPrice > 0 ? Math.round((expectedNetProfit / sellingPrice) * 1000) / 10 : 0;
+  return { bepPrice, expectedNetProfit, totalCost, totalRate, marginRate };
+}
+
+export async function getAiSourcingConfig(): Promise<AiSourcingConfig> {
+  const res = await api.get('/admin/ai-staff/sourcing/config');
+  return res.data?.data ?? res.data;
+}
+
+export async function updateAiSourcingConfig(dto: Partial<AiSourcingConfig>): Promise<AiSourcingConfig> {
+  const res = await api.post('/admin/ai-staff/sourcing/config', dto);
+  return res.data?.data ?? res.data;
+}
+
+export async function analyzeAiSourcing(dto: {
+  vendorCode: 'DOMAEMAE' | 'ONCHANNEL';
+  keyword?: string;
+  category?: string;
+  limit?: number;
+}): Promise<{
+  ok: boolean;
+  analyzedCount: number;
+  createdProposalCount: number;
+  skippedDuplicateCount: number;
+  proposals: AiSourcingProposal[];
+  config: AiSourcingConfig;
+}> {
+  const res = await api.post('/admin/ai-staff/sourcing/analyze', dto);
+  return res.data;
+}
+
+export async function getAiSourcingProposals(status?: string): Promise<{
+  ok: boolean;
+  proposals: AiSourcingProposal[];
+  counts: { pendingCount: number; approvedCount: number; rejectedCount: number };
+  config: AiSourcingConfig;
+}> {
+  const res = await api.get('/admin/ai-staff/sourcing/proposals', {
+    params: status ? { status } : {},
+  });
+  return res.data;
+}
+
+export async function approveAiSourcingProposal(
+  id: string,
+  dto: {
+    finalTitle?: string;
+    finalPrice: number;
+    finalSalesType: 'GENERAL' | 'GROUP_BUY' | 'PARTY_100';
+    category?: string;
+    isPriceLocked?: boolean;
+  },
+): Promise<{ ok: boolean; proposal: AiSourcingProposal; registeredProductId?: string | null }> {
+  const res = await api.post(`/admin/ai-staff/sourcing/proposals/${id}/approve`, dto);
+  return res.data;
+}
+
+export async function rejectAiSourcingProposal(id: string): Promise<{ ok: boolean; proposal: AiSourcingProposal }> {
+  const res = await api.post(`/admin/ai-staff/sourcing/proposals/${id}/reject`);
   return res.data;
 }
 

@@ -71,6 +71,7 @@ export class WholesaleController {
       party100Stock?: number;
       category?: string;
       isAutoSync?: boolean;
+      isPriceLocked?: boolean;
       items: Array<{
         vendorProductId: string;
         vendorOptionId?: string;

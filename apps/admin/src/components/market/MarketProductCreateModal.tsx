@@ -24,8 +24,12 @@ import {
   Trash2,
   Eye,
   Plus,
+  Calculator,
+  Lock,
+  AlertTriangle,
 } from 'lucide-react'
 import { uploadMultipleImageFiles } from '@/lib/uploadHelper'
+import { calculateTaxProfitMetrics, getAiSourcingConfig, type AiSourcingConfig } from '@/lib/api'
 import { type UserRole } from '@/lib/auth-context'
 import type { MarketProductDetail } from './MarketProductDetailModal'
 
@@ -51,6 +55,7 @@ export interface CreateProductPayload {
   party100Price?: number
   party100Stock?: number
   supplyPrice?: number
+  isPriceLocked?: boolean
   detailHtml?: string
   options?: Array<{
     name: string
@@ -132,8 +137,24 @@ export function MarketProductCreateModal({
   const [price, setPrice] = useState('')
   const [originalPrice, setOriginalPrice] = useState('')
   const [supplyPrice, setSupplyPrice] = useState('')
+  const [isPriceLocked, setIsPriceLocked] = useState(true)
+  const [taxConfig, setTaxConfig] = useState<AiSourcingConfig>({
+    pgFeeRate: 3.3,
+    taxReserveRate: 10.0,
+    csReserveRate: 2.0,
+    minNetProfit: 1500,
+    party100MaxCost: 10000,
+  })
   const [salesType, setSalesType] = useState<'GENERAL' | 'GROUP_BUY' | 'EVENT_ONLY'>('GENERAL')
   const [isParty100Event, setIsParty100Event] = useState(false)
+
+  useEffect(() => {
+    void getAiSourcingConfig()
+      .then((cfg) => {
+        if (cfg) setTaxConfig(cfg)
+      })
+      .catch(() => {})
+  }, [])
   const [party100Stock, setParty100Stock] = useState('50')
   const [detailHtml, setDetailHtml] = useState('')
   const [optionsList, setOptionsList] = useState<
@@ -333,6 +354,7 @@ export function MarketProductCreateModal({
           ? Number(party100Stock)
           : undefined,
       supplyPrice: supplyPrice ? Number(supplyPrice) : undefined,
+      isPriceLocked,
       detailHtml: detailHtml.trim() || undefined,
       options: optionsList.length > 0 ? optionsList : undefined,
       vendorCode: null,
@@ -1077,6 +1099,50 @@ export function MarketProductCreateModal({
                 />
               </div>
             </div>
+
+            {(() => {
+              const numSupply = Number(supplyPrice) || 0
+              const numShipping = isFreeShipping ? 0 : Number(shippingFee) || 0
+              const numPrice = Number(price) || 0
+              const profit = calculateTaxProfitMetrics(numSupply, numShipping, numPrice, taxConfig)
+              const isLoss = numPrice > 0 && profit.expectedNetProfit < 0
+              return (
+                <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-700 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-slate-200">
+                      <Calculator className="w-3.5 h-3.5 text-[#FF3B6B]" />
+                      <span>실시간 세무·손익 계산기 (공제 {profit.totalRate}%)</span>
+                    </div>
+                    {isLoss ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[11px] font-bold">
+                        <AlertTriangle className="w-3 h-3" />
+                        적자 경고 ({profit.expectedNetProfit.toLocaleString()}원)
+                      </span>
+                    ) : (
+                      <span className="text-xs font-bold font-mono text-emerald-400">
+                        예상 세후 순이익: +{profit.expectedNetProfit.toLocaleString()}원 ({profit.marginRate}%)
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                    <span>
+                      원가+배송비 {profit.totalCost.toLocaleString()}원 · 손익분기 판매가(BEP){' '}
+                      <strong className="text-indigo-300 font-mono">{profit.bepPrice.toLocaleString()}원</strong>
+                    </span>
+                    <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={isPriceLocked}
+                        onChange={(e) => setIsPriceLocked(e.target.checked)}
+                        className="rounded border-slate-600 text-[#FF3B6B] focus:ring-[#FF3B6B]"
+                      />
+                      <Lock className="w-3 h-3 text-slate-400" />
+                      <span>가격 수동 고정 (AI 자동 변경 잠금)</span>
+                    </label>
+                  </div>
+                </div>
+              )
+            })()}
 
             <div className="flex flex-wrap items-center gap-4 pt-1 border-t border-slate-700/70">
               <label className="flex items-center gap-2 text-xs font-semibold text-slate-200 cursor-pointer pt-2">
