@@ -167,6 +167,8 @@ export class AiSourcingService implements OnModuleInit {
    */
   async analyzeSourcing(dto: {
     vendorCode: 'DOMAEMAE' | 'ONCHANNEL';
+    mode?: 'ALL_RECOMMEND' | 'KEYWORD';
+    targetChannel?: 'ALL' | 'GENERAL' | 'GROUP_BUY' | 'PARTY_100';
     keyword?: string;
     category?: string;
     limit?: number;
@@ -174,21 +176,45 @@ export class AiSourcingService implements OnModuleInit {
     await this.ensureSourcingTable();
 
     const vendorCode = dto.vendorCode === 'ONCHANNEL' ? 'ONCHANNEL' : 'DOMAEMAE';
+    const mode = dto.mode === 'KEYWORD' ? 'KEYWORD' : 'ALL_RECOMMEND';
+    const targetChannel = dto.targetChannel || 'ALL';
     const limit = Math.min(30, Math.max(1, Number(dto.limit || 20)));
     const cfg = await this.getSourcingConfig();
 
-    // 1. 도매처 어댑터에서 상품 조회
-    const searchRes = await this.wholesaleService.searchProducts(vendorCode, {
-      query: dto.keyword?.trim() || undefined,
-      category: dto.category?.trim() || 'ALL',
-      sort: 'popular',
-      page: 1,
-    });
+    if (mode === 'KEYWORD' && !dto.keyword?.trim()) {
+      throw new BadRequestException('키워드 지정 탐색 모드에서는 검색어를 입력해주세요.');
+    }
 
-    const rawItems = searchRes.items || [];
+    // 1단계: 대량 후보 수집 (ALL_RECOMMEND 모드 시 인기/가격순 등 복수 페이지에서 넉넉히 수집)
+    const candidateMap = new Map<string, WholesaleSearchItem>();
+    const pagesToFetch = mode === 'ALL_RECOMMEND' ? [1, 2] : [1];
+    const sortsToFetch: Array<'popular' | 'price_asc'> =
+      mode === 'ALL_RECOMMEND' && targetChannel === 'PARTY_100'
+        ? ['price_asc', 'popular']
+        : ['popular'];
 
-    // 2. 기등록 상품(NormalProduct, MarketProduct) 및 기존 대기 제안(AiSourcingProposal PENDING) 조회 후 사전 제외
-    const [existingNormal, existingMarket, pendingProposals] = await Promise.all([
+    for (const sort of sortsToFetch) {
+      for (const page of pagesToFetch) {
+        const searchRes = await this.wholesaleService.searchProducts(vendorCode, {
+          query: mode === 'KEYWORD' ? dto.keyword?.trim() : undefined,
+          category: dto.category?.trim() || 'ALL',
+          sort,
+          page,
+        });
+        for (const item of searchRes.items || []) {
+          if (!candidateMap.has(item.vendorProductId)) {
+            candidateMap.set(item.vendorProductId, item);
+          }
+        }
+        if (candidateMap.size >= limit * 4) break;
+      }
+      if (candidateMap.size >= limit * 4) break;
+    }
+
+    const rawItems = Array.from(candidateMap.values());
+
+    // 기등록 상품(NormalProduct, MarketProduct) 및 기존 제안(AiSourcingProposal) 조회 후 사전 제외
+    const [existingNormal, existingMarket, existingProposals] = await Promise.all([
       this.prisma.normalProduct.findMany({
         where: {
           vendorCode,
@@ -208,7 +234,7 @@ export class AiSourcingService implements OnModuleInit {
       this.prisma.aiSourcingProposal.findMany({
         where: {
           vendorCode,
-          status: 'PENDING',
+          status: { in: ['PENDING', 'APPROVED'] },
         },
         select: { vendorProductId: true },
       }),
@@ -217,7 +243,7 @@ export class AiSourcingService implements OnModuleInit {
     const excludedVendorIds = new Set<string>();
     for (const r of existingNormal) if (r.vendorProductId) excludedVendorIds.add(r.vendorProductId);
     for (const r of existingMarket) if (r.vendorProductId) excludedVendorIds.add(r.vendorProductId);
-    for (const r of pendingProposals) if (r.vendorProductId) excludedVendorIds.add(r.vendorProductId);
+    for (const r of existingProposals) if (r.vendorProductId) excludedVendorIds.add(r.vendorProductId);
 
     let skippedDuplicateCount = 0;
     const freshCandidates: WholesaleSearchItem[] = [];
@@ -227,11 +253,23 @@ export class AiSourcingService implements OnModuleInit {
         continue;
       }
       freshCandidates.push(item);
-      if (freshCandidates.length >= limit) break;
+      if (freshCandidates.length >= limit * 3) break;
     }
 
-    // 3. 미등록 신규 상품에 대해서만 시중 최저가 비교 + 세후 손익 계산 + 구좌 추천
-    const createdProposals: any[] = [];
+    // 2단계: 종합 적합도 점수(fitScore 0~100) 산출 및 상위 limit건 선별
+    const scoredCandidates: Array<{
+      item: WholesaleSearchItem;
+      supplyPrice: number;
+      shippingFee: number;
+      marketLowestPrice: number;
+      bepPrice: number;
+      recommendedPrice: number;
+      expectedNetProfit: number;
+      recommendedChannel: 'GENERAL' | 'GROUP_BUY' | 'PARTY_100';
+      fitScore: number;
+      discountPct: number;
+      aiReason: string;
+    }> = [];
 
     for (const item of freshCandidates) {
       const supplyPrice = Math.max(0, Math.round(item.supplyPrice || 0));
@@ -242,11 +280,14 @@ export class AiSourcingService implements OnModuleInit {
       const marketLowestPrice = await this.estimateMarketLowestPrice(item, bepPrice);
 
       let recommendedChannel: 'GENERAL' | 'GROUP_BUY' | 'PARTY_100' = 'GENERAL';
-      let recommendedPrice = Math.ceil((bepPrice + Math.max(cfg.minNetProfit, Math.round(totalCost * 0.18))) / 100) * 100;
+      let recommendedPrice =
+        Math.ceil((bepPrice + Math.max(cfg.minNetProfit, Math.round(totalCost * 0.18))) / 100) * 100;
 
-      // 시중 최저가 대비 가격 경쟁력 조정
       if (marketLowestPrice > bepPrice + cfg.minNetProfit && recommendedPrice > marketLowestPrice) {
-        recommendedPrice = Math.max(bepPrice + cfg.minNetProfit, Math.floor((marketLowestPrice * 0.95) / 100) * 100);
+        recommendedPrice = Math.max(
+          bepPrice + cfg.minNetProfit,
+          Math.floor((marketLowestPrice * 0.95) / 100) * 100,
+        );
       }
 
       if (totalCost <= cfg.party100MaxCost) {
@@ -264,44 +305,94 @@ export class AiSourcingService implements OnModuleInit {
         cfg,
       );
 
-      const discountGap = marketLowestPrice > recommendedPrice
-        ? Math.round(((marketLowestPrice - recommendedPrice) / marketLowestPrice) * 100)
-        : 0;
+      const discountPct =
+        marketLowestPrice > recommendedPrice
+          ? Math.round(((marketLowestPrice - recommendedPrice) / marketLowestPrice) * 100)
+          : 0;
 
-      const aiReason =
+      // 종합 적합도 점수 (순이익 40점 + 시중가 할인 메리트 35점 + 목표 구좌 적합도 25점)
+      const profitScore =
+        expectedNetProfit < 0
+          ? 0
+          : Math.min(
+              40,
+              Math.round((expectedNetProfit / Math.max(1000, cfg.minNetProfit * 2.5)) * 40),
+            );
+      const discountScore = Math.min(35, Math.max(0, Math.round(discountPct * 1.4)));
+      const channelScore =
+        targetChannel === 'ALL'
+          ? recommendedChannel === 'GROUP_BUY' || recommendedChannel === 'PARTY_100'
+            ? 25
+            : 18
+          : recommendedChannel === targetChannel
+          ? 25
+          : targetChannel === 'PARTY_100' && totalCost <= cfg.party100MaxCost * 1.2
+          ? 15
+          : 5;
+
+      const fitScore = Math.min(100, Math.max(1, profitScore + discountScore + channelScore));
+      const channelLabel =
         recommendedChannel === 'PARTY_100'
-          ? `총 원가 ${totalCost.toLocaleString()}원으로 100원 공구 한도(${cfg.party100MaxCost.toLocaleString()}원) 이하 생필품입니다. 바이럴 3인 파티 구좌 추천 (정상가 기준 예상 순이익 ${expectedNetProfit.toLocaleString()}원).`
+          ? '100원 공구'
           : recommendedChannel === 'GROUP_BUY'
-          ? `시중 최저가(${marketLowestPrice.toLocaleString()}원) 대비 약 ${discountGap}% 저렴한 ${recommendedPrice.toLocaleString()}원 책정 시 세후 순이익 ${expectedNetProfit.toLocaleString()}원 확보 가능하여 공동구매 구좌 추천.`
-          : `손익분기점(${bepPrice.toLocaleString()}원) 이상 안정 마진 확보(세후 순이익 ${expectedNetProfit.toLocaleString()}원). 일반 마켓 상시 판매 추천.`;
+          ? '공동구매'
+          : '일반마켓';
 
-      const normalizedThumb = item.imageUrl?.startsWith('http://')
-        ? `https://${item.imageUrl.slice(7)}`
-        : item.imageUrl || null;
+      const aiReason = `[추천도 ${fitScore}점] 시중 최저가(${marketLowestPrice.toLocaleString()}원) 대비 ${discountPct}% 저렴 · 세후 순이익 ${expectedNetProfit.toLocaleString()}원 · ${channelLabel} 적합`;
+
+      scoredCandidates.push({
+        item,
+        supplyPrice,
+        shippingFee,
+        marketLowestPrice,
+        bepPrice,
+        recommendedPrice,
+        expectedNetProfit,
+        recommendedChannel,
+        fitScore,
+        discountPct,
+        aiReason,
+      });
+    }
+
+    scoredCandidates.sort((a, b) => b.fitScore - a.fitScore);
+    const topCandidates = scoredCandidates.slice(0, limit);
+
+    const createdProposals: any[] = [];
+    for (const c of topCandidates) {
+      const normalizedThumb = c.item.imageUrl?.startsWith('http://')
+        ? `https://${c.item.imageUrl.slice(7)}`
+        : c.item.imageUrl || null;
 
       const created = await this.prisma.aiSourcingProposal.create({
         data: {
           vendorCode,
-          vendorProductId: item.vendorProductId,
-          title: item.name,
+          vendorProductId: c.item.vendorProductId,
+          title: c.item.name,
           thumbnailUrl: normalizedThumb,
-          category: item.category || 'GENERAL',
-          supplyPrice,
-          shippingFee,
-          marketLowestPrice,
-          bepPrice,
-          recommendedPrice,
-          expectedNetProfit,
-          recommendedChannel,
-          aiReason,
+          category: c.item.category || 'GENERAL',
+          supplyPrice: c.supplyPrice,
+          shippingFee: c.shippingFee,
+          marketLowestPrice: c.marketLowestPrice,
+          bepPrice: c.bepPrice,
+          recommendedPrice: c.recommendedPrice,
+          expectedNetProfit: c.expectedNetProfit,
+          recommendedChannel: c.recommendedChannel,
+          aiReason: c.aiReason,
           status: 'PENDING',
         },
       });
-      createdProposals.push(created);
+      createdProposals.push({
+        ...created,
+        fitScore: c.fitScore,
+        discountPct: c.discountPct,
+      });
     }
 
     return {
       ok: true,
+      mode,
+      targetChannel,
       analyzedCount: rawItems.length,
       createdProposalCount: createdProposals.length,
       skippedDuplicateCount,
@@ -330,9 +421,31 @@ export class AiSourcingService implements OnModuleInit {
       this.getSourcingConfig(),
     ]);
 
+    const enriched = proposals.map((p) => {
+      const match = p.aiReason?.match(/추천도\s+(\d+)점/);
+      const discountPct =
+        p.marketLowestPrice > p.recommendedPrice
+          ? Math.round(((p.marketLowestPrice - p.recommendedPrice) / p.marketLowestPrice) * 100)
+          : 0;
+      const fallbackScore = Math.min(
+        100,
+        Math.max(
+          1,
+          (p.expectedNetProfit > 0 ? Math.min(40, Math.round((p.expectedNetProfit / Math.max(1000, config.minNetProfit * 2.5)) * 40)) : 0) +
+            Math.min(35, Math.max(0, Math.round(discountPct * 1.4))) +
+            (p.recommendedChannel === 'GROUP_BUY' || p.recommendedChannel === 'PARTY_100' ? 25 : 18),
+        ),
+      );
+      return {
+        ...p,
+        fitScore: match ? Number(match[1]) : fallbackScore,
+        discountPct,
+      };
+    });
+
     return {
       ok: true,
-      proposals,
+      proposals: enriched,
       counts: { pendingCount, approvedCount, rejectedCount },
       config,
     };

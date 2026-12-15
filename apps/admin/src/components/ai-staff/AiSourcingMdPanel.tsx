@@ -56,6 +56,8 @@ export function AiSourcingMdPanel() {
 
   // 온디맨드 실행 바 상태
   const [vendorCode, setVendorCode] = useState<'DOMAEMAE' | 'ONCHANNEL'>('DOMAEMAE')
+  const [searchMode, setSearchMode] = useState<'ALL_RECOMMEND' | 'KEYWORD'>('ALL_RECOMMEND')
+  const [targetChannel, setTargetChannel] = useState<'ALL' | 'GENERAL' | 'GROUP_BUY' | 'PARTY_100'>('ALL')
   const [keyword, setKeyword] = useState('')
   const [limit, setLimit] = useState<number>(20)
   const [analyzing, setAnalyzing] = useState(false)
@@ -140,11 +142,21 @@ export function AiSourcingMdPanel() {
   }
 
   const handleRunAnalyze = async () => {
+    if (searchMode === 'KEYWORD' && !keyword.trim()) {
+      toast({
+        title: '검색어 입력 필요',
+        description: '특정 키워드 지정 탐색 모드에서는 키워드를 입력해주세요.',
+        variant: 'destructive',
+      })
+      return
+    }
     setAnalyzing(true)
     try {
       const res = await analyzeAiSourcing({
         vendorCode,
-        keyword: keyword.trim() || undefined,
+        mode: searchMode,
+        targetChannel: searchMode === 'ALL_RECOMMEND' ? targetChannel : 'ALL',
+        keyword: searchMode === 'KEYWORD' ? keyword.trim() : undefined,
         limit,
       })
       setLastAnalyzeSummary({
@@ -318,6 +330,39 @@ export function AiSourcingMdPanel() {
       {/* 2. 온디맨드 소싱 실행 바 */}
       <Card className="border-slate-200 dark:border-slate-800 shadow-2xs">
         <CardContent className="p-4 space-y-3">
+          {/* 탐색 모드 전환 토글 */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <div className="inline-flex rounded-lg bg-slate-100 p-1 gap-1">
+              <button
+                type="button"
+                onClick={() => setSearchMode('ALL_RECOMMEND')}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${
+                  searchMode === 'ALL_RECOMMEND'
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                전체 상품 AI 추천 (키워드 불필요)
+              </button>
+              <button
+                type="button"
+                onClick={() => setSearchMode('KEYWORD')}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${
+                  searchMode === 'KEYWORD'
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                특정 키워드 지정 탐색
+              </button>
+            </div>
+            <span className="text-[11px] text-slate-500">
+              {searchMode === 'ALL_RECOMMEND'
+                ? '도매처 베스트·인기 상품군을 AI가 비교해 수익성·할인율 상위 상품을 자동 선별합니다.'
+                : '지정한 키워드로 도매처 상품을 검색해 손익·시중가를 분석합니다.'}
+            </span>
+          </div>
+
           <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-1 w-40">
               <Label className="text-[11px] font-semibold text-slate-600">도매처</Label>
@@ -331,18 +376,36 @@ export function AiSourcingMdPanel() {
               </select>
             </div>
 
-            <div className="space-y-1 flex-1 min-w-[200px]">
-              <Label className="text-[11px] font-semibold text-slate-600">탐색 키워드 (선택)</Label>
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <Input
-                  value={keyword}
-                  onChange={(e) => setKeyword(e.target.value)}
-                  placeholder="예: 텀블러, 무선충전기, 생필품 (비워두면 인기순 탐색)"
-                  className="h-9 pl-8 text-xs"
-                />
+            {searchMode === 'ALL_RECOMMEND' ? (
+              <div className="space-y-1 flex-1 min-w-[220px]">
+                <Label className="text-[11px] font-semibold text-slate-600">추천 목표 구좌</Label>
+                <select
+                  value={targetChannel}
+                  onChange={(e) =>
+                    setTargetChannel(e.target.value as 'ALL' | 'GENERAL' | 'GROUP_BUY' | 'PARTY_100')
+                  }
+                  className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800"
+                >
+                  <option value="ALL">전체 균형 추천 (공동구매 · 100원 공구 · 일반마켓)</option>
+                  <option value="GROUP_BUY">공동구매 고마진 위주</option>
+                  <option value="PARTY_100">100원 공구 미끼상품 위주</option>
+                  <option value="GENERAL">일반 마켓 상시 판매 위주</option>
+                </select>
               </div>
-            </div>
+            ) : (
+              <div className="space-y-1 flex-1 min-w-[200px]">
+                <Label className="text-[11px] font-semibold text-slate-600">탐색 키워드</Label>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Input
+                    value={keyword}
+                    onChange={(e) => setKeyword(e.target.value)}
+                    placeholder="예: 텀블러, 무선충전기, 생필품"
+                    className="h-9 pl-8 text-xs"
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="space-y-1 w-28">
               <Label className="text-[11px] font-semibold text-slate-600">탐색 건수</Label>
@@ -500,11 +563,33 @@ export function AiSourcingMdPanel() {
                             ) : (
                               <div className="text-xs font-bold text-slate-900">{p.title}</div>
                             )}
-                            <div className="flex items-center gap-1.5 text-[10px] text-slate-500 font-mono">
+                            <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500 font-mono">
                               <Badge variant="outline" className="text-[10px] px-1.5 py-0">
                                 {p.vendorCode}
                               </Badge>
                               <span>{p.vendorProductId}</span>
+                              {typeof p.fitScore === 'number' && (
+                                <Badge
+                                  variant="outline"
+                                  className={`text-[10px] font-bold px-1.5 py-0 ${
+                                    p.fitScore >= 80
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : p.fitScore >= 60
+                                      ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                      : 'bg-slate-100 text-slate-600 border-slate-200'
+                                  }`}
+                                >
+                                  추천도 {p.fitScore}점
+                                </Badge>
+                              )}
+                              {typeof p.discountPct === 'number' && p.discountPct > 0 && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] font-bold px-1.5 py-0 bg-rose-50 text-[#FF3B6B] border-rose-200"
+                                >
+                                  시중가 대비 -{p.discountPct}%
+                                </Badge>
+                              )}
                             </div>
                             <p className="text-[11px] text-slate-600 leading-snug bg-slate-50 border border-slate-100 rounded-md px-2 py-1">
                               {p.aiReason}

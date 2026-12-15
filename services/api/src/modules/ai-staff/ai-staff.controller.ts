@@ -91,6 +91,16 @@ export class AnalyzeSourcingDto {
 
   @IsOptional()
   @IsString()
+  @IsIn(['ALL_RECOMMEND', 'KEYWORD'])
+  mode?: 'ALL_RECOMMEND' | 'KEYWORD';
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['ALL', 'GENERAL', 'GROUP_BUY', 'PARTY_100'])
+  targetChannel?: 'ALL' | 'GENERAL' | 'GROUP_BUY' | 'PARTY_100';
+
+  @IsOptional()
+  @IsString()
   keyword?: string;
 
   @IsOptional()

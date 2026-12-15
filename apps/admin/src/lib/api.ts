@@ -4569,6 +4569,8 @@ export interface AiSourcingProposal {
   expectedNetProfit: number;
   recommendedChannel: 'GENERAL' | 'GROUP_BUY' | 'PARTY_100';
   aiReason: string;
+  fitScore?: number;
+  discountPct?: number;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
   registeredProductId?: string | null;
   createdAt: string;
@@ -4605,11 +4607,15 @@ export async function updateAiSourcingConfig(dto: Partial<AiSourcingConfig>): Pr
 
 export async function analyzeAiSourcing(dto: {
   vendorCode: 'DOMAEMAE' | 'ONCHANNEL';
+  mode?: 'ALL_RECOMMEND' | 'KEYWORD';
+  targetChannel?: 'ALL' | 'GENERAL' | 'GROUP_BUY' | 'PARTY_100';
   keyword?: string;
   category?: string;
   limit?: number;
 }): Promise<{
   ok: boolean;
+  mode?: 'ALL_RECOMMEND' | 'KEYWORD';
+  targetChannel?: string;
   analyzedCount: number;
   createdProposalCount: number;
   skippedDuplicateCount: number;
