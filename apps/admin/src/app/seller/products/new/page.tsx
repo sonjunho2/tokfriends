@@ -82,6 +82,19 @@ const NOTICE_TEMPLATES: Record<string, { [key: string]: string }> = {
   },
 }
 
+const DEFAULT_NOTICE_TEMPLATE: { [key: string]: string } = {
+  itemModelName: '상품 상세페이지 별도 표기',
+  certification: '관련 법령에 따른 안전/품질 기준 적합 확인',
+  origin: '대한민국 (상세페이지 별도 표기)',
+  manufacturer: '모꼬 파트너스 / 공식 제조사',
+  expirationDate: '상품 별도 표기 또는 해당 없음',
+  asContact: '입점사 고객센터 또는 1:1 안심상담톡',
+}
+
+function getNoticeTemplate(catCode: string): { [key: string]: string } {
+  return { ...(NOTICE_TEMPLATES[catCode] || DEFAULT_NOTICE_TEMPLATE) }
+}
+
 export interface ProductOption {
   id: string
   name: string
@@ -331,7 +344,7 @@ function SellerProductRegisterForm() {
   }
 
   // Fair Trade Commission Mandatory Notice
-  const [notice, setNotice] = useState(NOTICE_TEMPLATES['식품/신선'])
+  const [notice, setNotice] = useState<{ [key: string]: string }>(() => getNoticeTemplate('FOOD'))
 
   // Shipping & Return
   const [courierName, setCourierName] = useState('CJ대한통운')
@@ -356,9 +369,7 @@ function SellerProductRegisterForm() {
   // Handle Category Change
   const handleCategoryChange = (newCat: string) => {
     setCategory(newCat)
-    if (NOTICE_TEMPLATES[newCat]) {
-      setNotice(NOTICE_TEMPLATES[newCat])
-    }
+    setNotice(getNoticeTemplate(newCat))
   }
 
   // Load Product Details if in Edit Mode
@@ -1612,8 +1623,8 @@ function SellerProductRegisterForm() {
                 </label>
                 <input
                   type="text"
-                  value={notice.itemModelName || ''}
-                  onChange={(e) => setNotice({ ...notice, itemModelName: e.target.value })}
+                  value={notice?.itemModelName || ''}
+                  onChange={(e) => setNotice({ ...(notice || DEFAULT_NOTICE_TEMPLATE), itemModelName: e.target.value })}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-medium focus:bg-white"
                 />
               </div>
@@ -1624,8 +1635,8 @@ function SellerProductRegisterForm() {
                 </label>
                 <input
                   type="text"
-                  value={notice.certification || ''}
-                  onChange={(e) => setNotice({ ...notice, certification: e.target.value })}
+                  value={notice?.certification || ''}
+                  onChange={(e) => setNotice({ ...(notice || DEFAULT_NOTICE_TEMPLATE), certification: e.target.value })}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-medium focus:bg-white"
                 />
               </div>
@@ -1636,8 +1647,8 @@ function SellerProductRegisterForm() {
                 </label>
                 <input
                   type="text"
-                  value={notice.origin || ''}
-                  onChange={(e) => setNotice({ ...notice, origin: e.target.value })}
+                  value={notice?.origin || ''}
+                  onChange={(e) => setNotice({ ...(notice || DEFAULT_NOTICE_TEMPLATE), origin: e.target.value })}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-medium focus:bg-white"
                 />
               </div>
@@ -1648,8 +1659,8 @@ function SellerProductRegisterForm() {
                 </label>
                 <input
                   type="text"
-                  value={notice.manufacturer || ''}
-                  onChange={(e) => setNotice({ ...notice, manufacturer: e.target.value })}
+                  value={notice?.manufacturer || ''}
+                  onChange={(e) => setNotice({ ...(notice || DEFAULT_NOTICE_TEMPLATE), manufacturer: e.target.value })}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-medium focus:bg-white"
                 />
               </div>
@@ -1660,8 +1671,8 @@ function SellerProductRegisterForm() {
                 </label>
                 <input
                   type="text"
-                  value={notice.expirationDate || ''}
-                  onChange={(e) => setNotice({ ...notice, expirationDate: e.target.value })}
+                  value={notice?.expirationDate || ''}
+                  onChange={(e) => setNotice({ ...(notice || DEFAULT_NOTICE_TEMPLATE), expirationDate: e.target.value })}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-medium focus:bg-white"
                 />
               </div>
@@ -1672,8 +1683,8 @@ function SellerProductRegisterForm() {
                 </label>
                 <input
                   type="text"
-                  value={notice.asContact || ''}
-                  onChange={(e) => setNotice({ ...notice, asContact: e.target.value })}
+                  value={notice?.asContact || ''}
+                  onChange={(e) => setNotice({ ...(notice || DEFAULT_NOTICE_TEMPLATE), asContact: e.target.value })}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-medium focus:bg-white"
                 />
               </div>
