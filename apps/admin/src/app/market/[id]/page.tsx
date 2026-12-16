@@ -33,12 +33,13 @@ import {
   Plus,
   Minus,
   X,
+  Radio,
 } from 'lucide-react'
 import { useWebAuth } from '@/lib/auth-context'
 import { useToast } from '@/components/ui/use-toast'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { fetchProductDetailUnified, getMarketPreviewCache } from '@/lib/api'
+import { api, createAffiliateProposal, fetchProductDetailUnified, getMarketPreviewCache } from '@/lib/api'
 import { resolveDisplayImageUrl, getCategoryFallbackImage } from '@/lib/normalize'
 
 // Sample product database for mock fallback & real match
@@ -276,6 +277,87 @@ export default function MarketProductDetailPage() {
   const [isGroupJoinedModalOpen, setIsGroupJoinedModalOpen] = useState(false)
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
   const [selectedOptionId, setSelectedOptionId] = useState<string>('')
+
+  // 권한 판별: 관리자 또는 해당 상품의 등록 판매자(입점사)만 [상품 수정] 가능
+  const isCreatorUser = isAuthenticated && (role === 'CREATOR' || Boolean(user?.creatorInfo))
+  const canEditProduct = Boolean(
+    isAuthenticated &&
+      (role === 'ADMIN' ||
+        (role === 'MERCHANT' &&
+          product &&
+          ((product.sellerId && user?.id && product.sellerId === user.id) ||
+            (user?.merchantInfo?.businessName &&
+              product.merchantInfo?.businessName === user.merchantInfo.businessName))))
+  )
+
+  // 크리에이터/스트리머 제휴 신청 상태 & 모달
+  const [affiliateStatus, setAffiliateStatus] = useState<'NONE' | 'PENDING' | 'COUNTER_OFFERED' | 'ACCEPTED' | 'REJECTED'>('NONE')
+  const [affiliateAgreedRate, setAffiliateAgreedRate] = useState<number | null>(null)
+  const [isAffiliateModalOpen, setIsAffiliateModalOpen] = useState(false)
+  const [affiliateRateInput, setAffiliateRateInput] = useState<string>('10')
+  const [affiliateNoteInput, setAffiliateNoteInput] = useState<string>('')
+  const [affiliateSubmitting, setAffiliateSubmitting] = useState(false)
+
+  useEffect(() => {
+    if (!isCreatorUser || !productId) return
+    let mounted = true
+    api
+      .get(`/affiliate/proposals/product/${productId}/my-status`, {
+        params: { streamerId: user?.id },
+      })
+      .then((res: any) => {
+        if (!mounted) return
+        const d = res?.data
+        if (d?.status) setAffiliateStatus(d.status)
+        if (d?.agreedCommissionRate !== null && d?.agreedCommissionRate !== undefined) {
+          setAffiliateAgreedRate(Number(d.agreedCommissionRate))
+        }
+        if (d?.defaultCommissionRate) {
+          setAffiliateRateInput(String(d.defaultCommissionRate))
+        }
+      })
+      .catch(() => {})
+    return () => {
+      mounted = false
+    }
+  }, [isCreatorUser, productId, user?.id])
+
+  const handleSubmitCreatorAffiliate = async () => {
+    if (!productId) return
+    const rate = Math.max(0, Math.min(60, Number(affiliateRateInput) || 10))
+    setAffiliateSubmitting(true)
+    try {
+      const res: any = await createAffiliateProposal({
+        productId,
+        streamerId: user?.id,
+        initiator: 'STREAMER',
+        proposedCommissionRate: rate,
+        note: affiliateNoteInput.trim() || '라이브 방송 제휴 판매를 신청합니다.',
+      })
+      const data = res?.data || res
+      const nextStatus = data?.status || (res?.instantAccepted ? 'ACCEPTED' : 'PENDING')
+      setAffiliateStatus(nextStatus)
+      if (nextStatus === 'ACCEPTED') {
+        setAffiliateAgreedRate(Number(data?.agreedCommissionRate ?? rate))
+      }
+      setIsAffiliateModalOpen(false)
+      toast({
+        title: nextStatus === 'ACCEPTED' ? '내 제휴 상품함에 등록 완료' : '라이브 제휴 신청 완료',
+        description:
+          nextStatus === 'ACCEPTED'
+            ? `커미션 ${rate}%로 즉시 승인되어 스트리머 스튜디오에 등록되었습니다.`
+            : `희망 커미션 ${rate}%로 제휴 제안을 발송했습니다.`,
+      })
+    } catch (err: any) {
+      toast({
+        title: '제휴 신청 실패',
+        description: err?.response?.data?.message || '제휴 신청 중 오류가 발생했습니다.',
+        variant: 'destructive',
+      })
+    } finally {
+      setAffiliateSubmitting(false)
+    }
+  }
 
   // 장바구니 Drawer 상태 및 아이템 목록
   const [isCartOpen, setIsCartOpen] = useState(false)
@@ -796,14 +878,16 @@ export default function MarketProductDetailPage() {
               </button>
             )}
 
-            <button
-              onClick={() => setIsEditModalOpen(true)}
-              className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs font-bold transition flex items-center gap-1 border border-amber-200 shadow-2xs"
-              title="상품 정보 수정"
-            >
-              <Edit3 className="w-3.5 h-3.5" />
-              <span>상품 수정</span>
-            </button>
+            {canEditProduct && (
+              <button
+                onClick={() => setIsEditModalOpen(true)}
+                className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs font-bold transition flex items-center gap-1 border border-amber-200 shadow-2xs"
+                title="상품 정보 수정"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>상품 수정</span>
+              </button>
+            )}
 
             <button
               onClick={handleShare}
@@ -1166,6 +1250,47 @@ export default function MarketProductDetailPage() {
                 </div>
               )}
             </div>
+
+            {/* 크리에이터/스트리머 전용 라이브 제휴 신청 카드 (일반 구매자에게는 미노출) */}
+            {isCreatorUser && (
+              <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                    <Radio className="w-4 h-4 text-[#FF3B6B]" />
+                    크리에이터 라이브 제휴
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-500">
+                    판매가 {Number(product.price || 0).toLocaleString()}원
+                  </span>
+                </div>
+                {affiliateStatus === 'ACCEPTED' ? (
+                  <Link
+                    href="/streamer"
+                    className="w-full h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    내 제휴 상품 (확정 {affiliateAgreedRate ?? affiliateRateInput}%) · 스튜디오에서 핀 설정
+                  </Link>
+                ) : affiliateStatus === 'PENDING' || affiliateStatus === 'COUNTER_OFFERED' ? (
+                  <Link
+                    href="/streamer"
+                    className="w-full h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                  >
+                    <Clock className="w-4 h-4" />
+                    제휴 협상 중 · 스튜디오 협상함 확인
+                  </Link>
+                ) : (
+                  <Button
+                    type="button"
+                    onClick={() => setIsAffiliateModalOpen(true)}
+                    className="w-full h-10 rounded-xl bg-[#FF3B6B] hover:bg-[#e62e5c] text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    라이브 제휴 신청
+                  </Button>
+                )}
+              </div>
+            )}
 
             {/* 라이브 판매 연동 뱃지 */}
             {product.isLiveSellLinked && (
@@ -1746,8 +1871,85 @@ export default function MarketProductDetailPage() {
       )}
 
       
-      {/* ✏️ 상품 정보 실시간 수정 모달 */}
-      {product && (
+      {/* 크리에이터 라이브 제휴 신청 모달 */}
+      {isAffiliateModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 border border-slate-200">
+            <div className="flex items-center justify-between border-b pb-3">
+              <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <Radio className="w-4 h-4 text-[#FF3B6B]" />
+                라이브 커머스 제휴 신청
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsAffiliateModalOpen(false)}
+                className="text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+              <p className="text-xs font-bold text-slate-900 line-clamp-1">{product.name}</p>
+              <p className="text-xs text-slate-500">판매가 {Number(product.price || 0).toLocaleString()}원</p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700 block">희망 커미션율 (%)</label>
+              <input
+                type="number"
+                step="0.5"
+                min={0}
+                max={60}
+                value={affiliateRateInput}
+                onChange={(e) => setAffiliateRateInput(e.target.value)}
+                className="w-full h-10 rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-900"
+              />
+              <p className="text-xs font-bold text-[#FF3B6B]">
+                1개 판매당 예상 정산 수익:{' '}
+                {Math.round(
+                  (Number(product.price || 0) * Math.max(0, Math.min(60, Number(affiliateRateInput) || 0))) / 100
+                ).toLocaleString()}
+                원
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700 block">한 줄 제안 메시지 (선택)</label>
+              <input
+                type="text"
+                value={affiliateNoteInput}
+                onChange={(e) => setAffiliateNoteInput(e.target.value)}
+                placeholder="예: 이번 주 라이브 방송에서 집중 소개하고 싶습니다."
+                className="w-full h-10 rounded-xl border border-slate-300 px-3 text-xs text-slate-900"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsAffiliateModalOpen(false)}
+              >
+                취소
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={affiliateSubmitting}
+                onClick={handleSubmitCreatorAffiliate}
+                className="bg-[#FF3B6B] hover:bg-[#e62e5c] text-white font-bold"
+              >
+                {affiliateSubmitting ? '신청 중...' : '제휴 신청 발송'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ✏️ 상품 정보 실시간 수정 모달 (관리자 또는 등록 판매자 전용) */}
+      {canEditProduct && product && (
         <MarketProductCreateModal
           isOpen={isEditModalOpen}
           onClose={() => setIsEditModalOpen(false)}
