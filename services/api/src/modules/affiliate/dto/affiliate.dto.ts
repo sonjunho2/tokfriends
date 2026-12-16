@@ -1,4 +1,5 @@
-import { IsNotEmpty, IsOptional, IsString, IsNumber, Min, Max } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, IsNumber, IsIn, Min, Max } from 'class-validator';
+import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class PickAffiliateProductDto {
@@ -13,6 +14,7 @@ export class PickAffiliateProductDto {
   streamerId?: string;
 
   @ApiPropertyOptional({ description: '커미션 요율 (기본 상품 설정 요율)' })
+  @Type(() => Number)
   @IsNumber()
   @IsOptional()
   @Min(0)
@@ -43,4 +45,74 @@ export class QueryAffiliateProductsDto {
   @ApiPropertyOptional({ description: '오프셋', default: 0 })
   @IsOptional()
   offset?: number;
+}
+
+export class CreateAffiliateProposalDto {
+  @IsString()
+  @IsNotEmpty()
+  productId: string;
+
+  @IsOptional()
+  @IsString()
+  streamerId?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['STREAMER', 'PARTNER'])
+  initiator?: 'STREAMER' | 'PARTNER';
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(80)
+  proposedCommissionRate?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  specialPrice?: number;
+
+  @IsOptional()
+  @IsString()
+  note?: string;
+
+  @IsOptional()
+  @IsString()
+  sellerId?: string;
+}
+
+export class CounterAffiliateProposalDto {
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(80)
+  proposedCommissionRate: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  specialPrice?: number;
+
+  @IsOptional()
+  @IsString()
+  note?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['STREAMER', 'PARTNER'])
+  actorRole?: 'STREAMER' | 'PARTNER';
+}
+
+export class ActionAffiliateProposalDto {
+  @IsOptional()
+  @IsString()
+  @IsIn(['STREAMER', 'PARTNER'])
+  actorRole?: 'STREAMER' | 'PARTNER';
+
+  @IsOptional()
+  @IsString()
+  note?: string;
 }

@@ -43,6 +43,8 @@ import { useToast } from '@/components/ui/use-toast'
 import { api } from '@/lib/api'
 import { uploadMultipleImageFiles } from '@/lib/uploadHelper'
 import { ProductPreviewModal } from '@/components/market/ProductPreviewModal'
+import { AffiliateOutreachModal, type OutreachProductTarget } from '@/components/affiliate/AffiliateOutreachModal'
+import { AffiliateNegotiationPanel } from '@/components/affiliate/AffiliateNegotiationPanel'
 import { STANDARD_CATEGORIES, resolveStandardCategory, type StandardCategoryCode } from '@/lib/categories'
 
 export interface HqDirectProduct {
@@ -199,6 +201,8 @@ export default function HqProductsPage() {
   const [categoryFilter, setCategoryFilter] = useState('ALL')
   const [planTypeFilter, setPlanTypeFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState('ALL')
+  const [activeViewTab, setActiveViewTab] = useState<'catalog' | 'affiliate'>('catalog')
+  const [outreachProduct, setOutreachProduct] = useState<OutreachProductTarget | null>(null)
 
   // Register / Edit Modal State
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
@@ -694,6 +698,39 @@ export default function HqProductsPage() {
         </Card>
       </div>
 
+      {/* 뷰 탭 전환: 본사 상품 카탈로그 vs 본사 제휴 협상 관리 */}
+      <div className="flex flex-wrap items-center gap-2 border-b pb-3">
+        <Button
+          size="sm"
+          variant={activeViewTab === 'catalog' ? 'default' : 'outline'}
+          onClick={() => setActiveViewTab('catalog')}
+          className={activeViewTab === 'catalog' ? 'bg-slate-900 text-white' : ''}
+        >
+          본사 직영 · 소싱 상품 목록
+        </Button>
+        <Button
+          size="sm"
+          variant={activeViewTab === 'affiliate' ? 'default' : 'outline'}
+          onClick={() => setActiveViewTab('affiliate')}
+          className={
+            activeViewTab === 'affiliate'
+              ? 'bg-[#FF3B6B] hover:bg-[#e62e5c] text-white font-semibold'
+              : 'border-[#FF3B6B]/40 text-[#FF3B6B] hover:bg-rose-50 font-semibold'
+          }
+        >
+          본사 제휴 협상 관리
+        </Button>
+      </div>
+
+      {activeViewTab === 'affiliate' ? (
+        <AffiliateNegotiationPanel
+          scope="HQ"
+          actorRole="PARTNER"
+          title="본사 제휴 협상 관리 (직영 · 도매매 · 온채널)"
+          description="스트리머가 신청하거나 본사가 섭외 제안한 상품의 커미션율·특가 협상을 관리하고 최종 합의 수락합니다."
+        />
+      ) : (
+        <>
       {/* 3. Search & Filter Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-card border border-border rounded-xl">
         <div className="relative flex-1 max-w-sm">
@@ -968,6 +1005,22 @@ export default function HqProductsPage() {
                       {/* 8. 통제 액션 */}
                       <td className="px-5 py-3.5 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setOutreachProduct({
+                                id: p.id,
+                                name: p.name,
+                                price: p.salePriceKrw || p.priceKrw,
+                                supplyPrice: p.costPriceKrw,
+                                defaultCommissionRate: p.affiliateCommissionRate || 10,
+                              })
+                            }
+                            className="h-8 text-xs gap-1 border-rose-200 text-[#FF3B6B] hover:bg-rose-50 font-semibold"
+                          >
+                            스트리머 제휴 제안
+                          </Button>
                           <Button
                             size="sm"
                             variant="outline"
@@ -1581,6 +1634,15 @@ export default function HqProductsPage() {
             </>
           ) : null
         }
+      />
+        </>
+      )}
+
+      <AffiliateOutreachModal
+        open={Boolean(outreachProduct)}
+        onOpenChange={(open) => !open && setOutreachProduct(null)}
+        product={outreachProduct}
+        ownerLabel="모꼬 공식(본사)"
       />
     </div>
   )

@@ -978,3 +978,27 @@ model LegalEvidenceArchive {
   @@index([occurredAt])
 }
 
+model AffiliateProposal {
+  id                     String   @id @default(uuid())
+  productId              String
+  ownerType              String   @default("HQ") // HQ | SELLER
+  sellerId               String?
+  streamerId             String
+  initiator              String   @default("STREAMER") // STREAMER | PARTNER
+  currentTurn            String   @default("PARTNER") // STREAMER | PARTNER
+  proposedCommissionRate Float    @default(10)
+  agreedCommissionRate   Float?
+  specialPrice           Int?
+  note                   String?  @db.Text
+  negotiationCount       Int      @default(0)
+  history                Json     @default("[]")
+  status                 String   @default("PENDING") // PENDING | COUNTER_OFFERED | ACCEPTED | REJECTED | EXPIRED
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@index([productId])
+  @@index([streamerId])
+  @@index([sellerId])
+  @@index([ownerType, status])
+}
+

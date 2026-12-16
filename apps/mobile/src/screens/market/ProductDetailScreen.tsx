@@ -12,11 +12,14 @@ import {
   Dimensions,
   Share,
   Modal,
+  TextInput,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { tokens } from '../../theme/tokens';
+import { useAuth } from '../../context/AuthContext';
+import { http } from '../../api/http';
 import {
   MarketProduct,
   NormalProduct,
@@ -47,7 +50,17 @@ const { width } = Dimensions.get('window');
 
 export default function ProductDetailScreen({ route, navigation }: any) {
   const insets = useSafeAreaInsets();
+  const { user: authUser } = useAuth();
   const { productId, isNormalProduct: paramIsNormal, normalProduct: paramNormal } = route.params || {};
+
+  const isStreamerUser = Boolean(
+    authUser &&
+      (['CREATOR', 'STREAMER', 'HOST', 'ADMIN', 'SUPER_ADMIN'].includes(
+        String((authUser as any)?.role || '').toUpperCase()
+      ) ||
+        Boolean((authUser as any)?.creatorInfo) ||
+        Boolean((authUser as any)?.isStreamer))
+  );
 
   const [product, setProduct] = useState<MarketProduct | null>(null);
   const [normalProduct, setNormalProduct] = useState<NormalProduct | null>(paramNormal || null);
@@ -67,6 +80,209 @@ export default function ProductDetailScreen({ route, navigation }: any) {
   const [cartItems, setCartItems] = useState<any[]>([]);
   const [optionSheetVisible, setOptionSheetVisible] = useState<boolean>(false);
   const [selectedOption, setSelectedOption] = useState<any>(null);
+
+  // 스트리머 제휴 상태 및 신청 모달
+  const [affiliateStatus, setAffiliateStatus] = useState<'NONE' | 'PENDING' | 'COUNTER_OFFERED' | 'ACCEPTED' | 'REJECTED'>('NONE');
+  const [affiliateAgreedRate, setAffiliateAgreedRate] = useState<number | null>(null);
+  const [affiliateModalVisible, setAffiliateModalVisible] = useState<boolean>(false);
+  const [affiliateRateInput, setAffiliateRateInput] = useState<string>('10');
+  const [affiliateNoteInput, setAffiliateNoteInput] = useState<string>('');
+  const [affiliateSubmitting, setAffiliateSubmitting] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!isStreamerUser || !productId) return;
+    let mounted = true;
+    http
+      .get(`/affiliate/proposals/product/${productId}/my-status`, {
+        params: { streamerId: (authUser as any)?.id },
+      })
+      .then((res: any) => {
+        if (!mounted) return;
+        const d = res?.data;
+        if (d?.status) setAffiliateStatus(d.status);
+        if (d?.agreedCommissionRate !== null && d?.agreedCommissionRate !== undefined) {
+          setAffiliateAgreedRate(Number(d.agreedCommissionRate));
+        }
+        if (d?.defaultCommissionRate) {
+          setAffiliateRateInput(String(d.defaultCommissionRate));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [isStreamerUser, productId, authUser]);
+
+  const handleSubmitAffiliateProposal = async () => {
+    if (!productId) return;
+    const rate = Math.max(0, Math.min(60, Number(affiliateRateInput) || 10));
+    setAffiliateSubmitting(true);
+    try {
+      const res: any = await http.post('/affiliate/proposals', {
+        productId,
+        streamerId: (authUser as any)?.id,
+        initiator: 'STREAMER',
+        proposedCommissionRate: rate,
+        note: affiliateNoteInput.trim() || '라이브 방송 제휴 판매를 신청합니다.',
+      });
+      const data = res?.data?.data || res?.data;
+      const nextStatus = data?.status || (res?.data?.instantAccepted ? 'ACCEPTED' : 'PENDING');
+      setAffiliateStatus(nextStatus);
+      if (nextStatus === 'ACCEPTED') {
+        setAffiliateAgreedRate(Number(data?.agreedCommissionRate ?? rate));
+      }
+      setAffiliateModalVisible(false);
+      Alert.alert(
+        nextStatus === 'ACCEPTED' ? '제휴 등록 완료' : '라이브 제휴 신청 완료',
+        nextStatus === 'ACCEPTED'
+          ? `커미션 ${rate}%로 내 제휴 상품함에 즉시 등록되었습니다.`
+          : `희망 커미션 ${rate}%로 제휴 제안을 보냈습니다.`
+      );
+    } catch (e: any) {
+      Alert.alert('신청 실패', e?.message || '제휴 신청 중 오류가 발생했습니다.');
+    } finally {
+      setAffiliateSubmitting(false);
+    }
+  };
+
+  const renderStreamerAffiliateBanner = (targetPrice: number, targetName: string) => {
+    if (!isStreamerUser) return null;
+    const isNegotiating = affiliateStatus === 'PENDING' || affiliateStatus === 'COUNTER_OFFERED';
+    const isAccepted = affiliateStatus === 'ACCEPTED';
+    const btnLabel = isAccepted
+      ? `내 제휴 상품 (확정 ${affiliateAgreedRate ?? affiliateRateInput}%) · 방송 핀 설정`
+      : isNegotiating
+      ? '제휴 협상 중 · 상태 확인'
+      : '라이브 제휴 신청';
+
+    return (
+      <View style={styles.affiliateCard}>
+        <View style={styles.affiliateCardHeader}>
+          <View style={styles.affiliateBadgeRow}>
+            <Ionicons name="radio" size={14} color="#FF3B6B" />
+            <Text style={styles.affiliateCardTitle}>스트리머 라이브 커머스 제휴</Text>
+          </View>
+          <Text style={styles.affiliateSubText}>판매가 ₩{targetPrice.toLocaleString()}</Text>
+        </View>
+        <TouchableOpacity
+          style={[
+            styles.affiliateActionBtn,
+            isAccepted && styles.affiliateActionBtnAccepted,
+            isNegotiating && styles.affiliateActionBtnPending,
+          ]}
+          onPress={() => {
+            if (isAccepted) {
+              Alert.alert(
+                '방송 핀 설정 완료',
+                `[${targetName}] 상품(커미션 ${affiliateAgreedRate ?? affiliateRateInput}%)을 다음 라이브 방송에서 바로 핀으로 고정할 수 있습니다.`
+              );
+              return;
+            }
+            setAffiliateModalVisible(true);
+          }}
+        >
+          <Ionicons
+            name={isAccepted ? 'checkmark-circle' : isNegotiating ? 'time-outline' : 'pricetag-outline'}
+            size={16}
+            color="#FFFFFF"
+          />
+          <Text style={styles.affiliateActionBtnText}>{btnLabel}</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  };
+
+  const renderAffiliateApplyModal = (targetPrice: number, targetName: string) => {
+    const rateNum = Math.max(0, Math.min(60, Number(affiliateRateInput) || 0));
+    const estProfit = Math.round((targetPrice * rateNum) / 100);
+    return (
+      <Modal
+        visible={affiliateModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setAffiliateModalVisible(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'flex-end' }}>
+          <View style={{ backgroundColor: '#FFFFFF', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, gap: 14 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <Text style={{ fontSize: 16, fontWeight: '800', color: '#0F172A' }}>라이브 커머스 제휴 신청</Text>
+              <TouchableOpacity onPress={() => setAffiliateModalVisible(false)}>
+                <Ionicons name="close" size={22} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={{ padding: 12, borderRadius: 10, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0' }}>
+              <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A' }} numberOfLines={1}>
+                {targetName}
+              </Text>
+              <Text style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+                판매가 ₩{targetPrice.toLocaleString()}
+              </Text>
+            </View>
+
+            <View style={{ gap: 6 }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155' }}>희망 커미션율 (%)</Text>
+              <TextInput
+                value={affiliateRateInput}
+                onChangeText={setAffiliateRateInput}
+                keyboardType="decimal-pad"
+                placeholder="10"
+                style={{
+                  borderWidth: 1,
+                  borderColor: '#CBD5E1',
+                  borderRadius: 10,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  fontSize: 14,
+                  fontWeight: '700',
+                  color: '#0F172A',
+                }}
+              />
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#FF3B6B' }}>
+                1개 판매당 예상 정산 수익: ₩{estProfit.toLocaleString()}
+              </Text>
+            </View>
+
+            <View style={{ gap: 6 }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155' }}>한 줄 제안 메시지 (선택)</Text>
+              <TextInput
+                value={affiliateNoteInput}
+                onChangeText={setAffiliateNoteInput}
+                placeholder="예: 오늘 밤 라이브 방송에서 집중 소개하고 싶습니다."
+                style={{
+                  borderWidth: 1,
+                  borderColor: '#CBD5E1',
+                  borderRadius: 10,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  fontSize: 13,
+                  color: '#0F172A',
+                }}
+              />
+            </View>
+
+            <TouchableOpacity
+              disabled={affiliateSubmitting}
+              onPress={handleSubmitAffiliateProposal}
+              style={{
+                backgroundColor: '#FF3B6B',
+                paddingVertical: 13,
+                borderRadius: 12,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              {affiliateSubmitting ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '800' }}>제휴 신청 발송</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    );
+  };
 
   const loadCartCount = async () => {
     try {
@@ -402,6 +618,11 @@ export default function ProductDetailScreen({ route, navigation }: any) {
             </View>
 
             <Text style={styles.productTitle}>{normalProduct.name}</Text>
+
+            {renderStreamerAffiliateBanner(
+              Number(normalProduct.salePriceKrw || normalProduct.priceKrw || 0),
+              normalProduct.name
+            )}
 
             {/* 가격 정보 */}
             <View style={styles.b2cPriceContainer}>
@@ -760,6 +981,10 @@ export default function ProductDetailScreen({ route, navigation }: any) {
             );
           }}
         />
+        {renderAffiliateApplyModal(
+          Number((normalProduct as any)?.salePriceKrw || (normalProduct as any)?.priceKrw || 0),
+          (normalProduct as any)?.name || '상품'
+        )}
       </View>
     );
   }
@@ -889,6 +1114,8 @@ export default function ProductDetailScreen({ route, navigation }: any) {
           </View>
 
           <Text style={styles.productTitle}>{product.title}</Text>
+
+          {isB2C && renderStreamerAffiliateBanner(Number(product.price || 0), product.title)}
 
           {/* B2C 공구 달성률 프로그레스 카드 */}
           {isB2C && (
@@ -1118,6 +1345,7 @@ export default function ProductDetailScreen({ route, navigation }: any) {
           </View>
         </View>
       </Modal>
+      {renderAffiliateApplyModal(Number(product?.price || 0), product?.title || '상품')}
     </View>
   );
 }
@@ -1745,5 +1973,55 @@ const styles = StyleSheet.create({
     backgroundColor: '#EEF2FF',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  affiliateCard: {
+    marginTop: 12,
+    marginBottom: 8,
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    backgroundColor: '#F8FAFC',
+    gap: 10,
+  },
+  affiliateCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  affiliateBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  affiliateCardTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  affiliateSubText: {
+    fontSize: 12,
+    color: '#64748B',
+    fontWeight: '600',
+  },
+  affiliateActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#FF3B6B',
+    paddingVertical: 11,
+    borderRadius: 10,
+  },
+  affiliateActionBtnPending: {
+    backgroundColor: '#4F46E5',
+  },
+  affiliateActionBtnAccepted: {
+    backgroundColor: '#059669',
+  },
+  affiliateActionBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

@@ -29,6 +29,8 @@ import { SellerNav } from '../SellerNav'
 import { api } from '@/lib/api'
 import { resolveSellerMerchant } from '../sellerContext'
 import { ProductPreviewModal } from '@/components/market/ProductPreviewModal'
+import { AffiliateOutreachModal, type OutreachProductTarget } from '@/components/affiliate/AffiliateOutreachModal'
+import { AffiliateNegotiationPanel } from '@/components/affiliate/AffiliateNegotiationPanel'
 
 interface ProductItem {
   id: string
@@ -54,6 +56,8 @@ export default function SellerProductsPage() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('ALL')
+  const [sellerTab, setSellerTab] = useState<'products' | 'affiliate'>('products')
+  const [outreachProduct, setOutreachProduct] = useState<OutreachProductTarget | null>(null)
 
   // Register Modal State
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -347,6 +351,40 @@ export default function SellerProductsPage() {
         </div>
       </div>
 
+      {/* 탭 전환: 상품 목록 vs 제휴 제안 & 커미션 협상함 */}
+      <div className="flex flex-wrap items-center gap-2 border-b pb-3">
+        <Button
+          size="sm"
+          variant={sellerTab === 'products' ? 'default' : 'outline'}
+          onClick={() => setSellerTab('products')}
+          className={sellerTab === 'products' ? 'bg-slate-900 text-white' : ''}
+        >
+          내 상품 목록
+        </Button>
+        <Button
+          size="sm"
+          variant={sellerTab === 'affiliate' ? 'default' : 'outline'}
+          onClick={() => setSellerTab('affiliate')}
+          className={
+            sellerTab === 'affiliate'
+              ? 'bg-[#FF3B6B] hover:bg-[#e62e5c] text-white font-semibold'
+              : 'border-[#FF3B6B]/40 text-[#FF3B6B] hover:bg-rose-50 font-semibold'
+          }
+        >
+          제휴 제안 &amp; 커미션 협상함
+        </Button>
+      </div>
+
+      {sellerTab === 'affiliate' ? (
+        <AffiliateNegotiationPanel
+          scope="SELLER"
+          actorRole="PARTNER"
+          sellerId={merchantId || undefined}
+          title="입점사 제휴 제안 & 커미션 협상함"
+          description="스트리머에게 판매 제안했거나 신청받은 상품의 커미션을 재제안하고 최종 합의 수락합니다."
+        />
+      ) : (
+        <>
       {/* Filter and Search Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <div className="relative flex-1">
@@ -517,6 +555,22 @@ export default function SellerProductsPage() {
 
                       <td className="px-5 py-3.5 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setOutreachProduct({
+                                id: p.id,
+                                name: p.name,
+                                price: p.salePriceKrw || p.priceKrw,
+                                defaultCommissionRate: 10,
+                                sellerId: merchantId || undefined,
+                              })
+                            }
+                            className="h-7 text-xs gap-1 border-rose-200 text-[#FF3B6B] hover:bg-rose-50 font-semibold"
+                          >
+                            스트리머에게 판매 제안
+                          </Button>
                           <Link href={`/seller/products/new?edit=${p.id}`}>
                             <Button
                               size="sm"
@@ -737,6 +791,15 @@ export default function SellerProductsPage() {
             </>
           ) : null
         }
+      />
+        </>
+      )}
+
+      <AffiliateOutreachModal
+        open={Boolean(outreachProduct)}
+        onOpenChange={(open) => !open && setOutreachProduct(null)}
+        product={outreachProduct}
+        ownerLabel="입점사 파트너"
       />
     </div>
   )

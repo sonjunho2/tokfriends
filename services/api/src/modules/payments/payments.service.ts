@@ -139,17 +139,48 @@ export class PaymentsService {
     const feeAmount = Math.round(itemTotal * feeRate);
     const totalAmount = itemTotal + feeAmount;
 
-    // 스트리머 제휴 커미션 계산 (streamerId가 존재할 경우)
+    // 스트리머 제휴 커미션 계산 (streamerId가 존재할 경우: 개별 합의 agreedCommissionRate 최우선)
     let streamerCommissionAmount = 0;
     if (dto.streamerId) {
       if (dto.streamerCommissionAmount && dto.streamerCommissionAmount > 0) {
         streamerCommissionAmount = dto.streamerCommissionAmount;
       } else {
-        const normalProduct = await this.prisma.normalProduct.findFirst({
-          where: { OR: [{ id: dto.productId }, { name: product.title }] },
-          select: { affiliateCommissionRate: true, allowAffiliate: true },
-        });
-        const rate = Number(normalProduct?.affiliateCommissionRate || 10.0);
+        let rate: number | null = null;
+        try {
+          const acceptedProposal = await this.prisma.affiliateProposal.findFirst({
+            where: {
+              productId: dto.productId,
+              streamerId: dto.streamerId,
+              status: 'ACCEPTED',
+            },
+            orderBy: { updatedAt: 'desc' },
+            select: { agreedCommissionRate: true, proposedCommissionRate: true },
+          });
+          if (acceptedProposal) {
+            rate = Number(acceptedProposal.agreedCommissionRate ?? acceptedProposal.proposedCommissionRate);
+          }
+        } catch {}
+
+        if (rate === null) {
+          try {
+            const basket = await this.prisma.streamerAffiliateProduct.findUnique({
+              where: {
+                streamerId_productId: { streamerId: dto.streamerId, productId: dto.productId },
+              },
+              select: { commissionRate: true },
+            });
+            if (basket) rate = Number(basket.commissionRate);
+          } catch {}
+        }
+
+        if (rate === null) {
+          const normalProduct = await this.prisma.normalProduct.findFirst({
+            where: { OR: [{ id: dto.productId }, { name: product.title }] },
+            select: { affiliateCommissionRate: true, allowAffiliate: true },
+          });
+          rate = Number(normalProduct?.affiliateCommissionRate || 10.0);
+        }
+
         streamerCommissionAmount = Math.floor((itemTotal * rate) / 100);
       }
     }

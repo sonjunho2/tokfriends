@@ -5006,6 +5006,108 @@ export async function exportLegalEvidencePackage(id: string): Promise<LegalEvide
   return res.data?.data ?? res.data;
 }
 
+export interface AffiliateStreamerProfile {
+  id: string;
+  nickname: string;
+  avatarUrl?: string | null;
+  category: string;
+  followersCount: number;
+  avgViewers: number;
+  totalAffiliateSalesKrw: number;
+}
+
+export interface AffiliateProposalItem {
+  id: string;
+  productId: string;
+  ownerType: 'HQ' | 'SELLER';
+  sellerId?: string | null;
+  streamerId: string;
+  initiator: 'STREAMER' | 'PARTNER';
+  currentTurn: 'STREAMER' | 'PARTNER';
+  proposedCommissionRate: number;
+  agreedCommissionRate?: number | null;
+  specialPrice?: number | null;
+  note?: string | null;
+  negotiationCount: number;
+  history: Array<{
+    actor: string;
+    commissionRate: number;
+    specialPrice?: number | null;
+    note?: string | null;
+    createdAt: string;
+  }>;
+  status: 'PENDING' | 'COUNTER_OFFERED' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED';
+  createdAt: string;
+  updatedAt: string;
+  product?: {
+    id: string;
+    title: string;
+    thumbnailUrl?: string | null;
+    price: number;
+    originalPrice: number;
+    supplyPrice: number;
+    allowAffiliate: boolean;
+    defaultCommissionRate: number;
+    ownerType: 'HQ' | 'SELLER';
+    sellerId?: string | null;
+    sellerName: string;
+  };
+  streamer?: AffiliateStreamerProfile;
+}
+
+export async function getAffiliateStreamers(search?: string): Promise<AffiliateStreamerProfile[]> {
+  const res = await api.get('/affiliate/streamers', { params: search ? { search } : {} });
+  return Array.isArray(res.data?.data) ? res.data.data : [];
+}
+
+export async function getAffiliateProposals(params: {
+  scope?: 'HQ' | 'SELLER' | 'STREAMER' | 'ALL';
+  status?: string;
+  productId?: string;
+  streamerId?: string;
+  sellerId?: string;
+} = {}): Promise<AffiliateProposalItem[]> {
+  const res = await api.get('/affiliate/proposals', { params });
+  return Array.isArray(res.data?.data) ? res.data.data : [];
+}
+
+export async function createAffiliateProposal(payload: {
+  productId: string;
+  streamerId?: string;
+  initiator?: 'STREAMER' | 'PARTNER';
+  proposedCommissionRate?: number;
+  specialPrice?: number;
+  note?: string;
+  sellerId?: string;
+}) {
+  const res = await api.post('/affiliate/proposals', payload);
+  return res.data;
+}
+
+export async function counterAffiliateProposal(
+  id: string,
+  payload: { proposedCommissionRate: number; specialPrice?: number; note?: string; actorRole?: 'STREAMER' | 'PARTNER' },
+) {
+  const res = await api.patch(`/affiliate/proposals/${id}/counter`, payload);
+  return res.data;
+}
+
+export async function acceptAffiliateProposal(
+  id: string,
+  payload: { actorRole?: 'STREAMER' | 'PARTNER'; note?: string } = {},
+) {
+  const res = await api.patch(`/affiliate/proposals/${id}/accept`, payload);
+  return res.data;
+}
+
+export async function rejectAffiliateProposal(
+  id: string,
+  payload: { actorRole?: 'STREAMER' | 'PARTNER'; note?: string } = {},
+) {
+  const res = await api.patch(`/affiliate/proposals/${id}/reject`, payload);
+  return res.data;
+}
+
 export async function getPublicCompanyInfo(): Promise<CompanyInfo> {
   const res = await api.get('/public/company-info');
   return res.data?.data ?? res.data ?? DEFAULT_COMPANY_INFO;

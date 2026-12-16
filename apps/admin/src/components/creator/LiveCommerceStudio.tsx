@@ -42,6 +42,7 @@ import { useToast } from '@/components/ui/use-toast'
 import { useWebAuth } from '@/lib/auth-context'
 import { api } from '@/lib/api'
 import { ProductPreviewModal } from '@/components/market/ProductPreviewModal'
+import { AffiliateNegotiationPanel } from '@/components/affiliate/AffiliateNegotiationPanel'
 
 interface AffiliateProductItem {
   id: string
@@ -153,7 +154,7 @@ const INITIAL_AFFILIATE_PRODUCTS: AffiliateProductItem[] = [
 export function LiveCommerceStudio({ embedded = false }: { embedded?: boolean }) {
   const { toast } = useToast()
   const { user, role, openCreatorModal } = useWebAuth()
-  const [activeTab, setActiveTab] = useState<'MY_PICKS' | 'EXPLORE' | 'REVENUE'>('MY_PICKS')
+  const [activeTab, setActiveTab] = useState<'MY_PICKS' | 'PROPOSALS' | 'EXPLORE' | 'REVENUE'>('MY_PICKS')
 
   // Creator Bank & Settlement States
   const [creatorBank, setCreatorBank] = useState({
@@ -566,7 +567,18 @@ export function LiveCommerceStudio({ embedded = false }: { embedded?: boolean })
               }`}
             >
               <Package className="w-4 h-4" />
-              내 방송 판매 바구니 ({myPicks.length})
+              내 제휴 상품함 ({myPicks.length})
+            </button>
+            <button
+              onClick={() => setActiveTab('PROPOSALS')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+                activeTab === 'PROPOSALS'
+                  ? 'bg-[#FF3B6B] text-white shadow-sm'
+                  : 'bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground'
+              }`}
+            >
+              <Sparkles className="w-4 h-4" />
+              제휴 제안 &amp; 커미션 협상함
             </button>
             <button
               onClick={() => setActiveTab('EXPLORE')}
@@ -701,6 +713,18 @@ export function LiveCommerceStudio({ embedded = false }: { embedded?: boolean })
               </div>
             )}
           </div>
+        )}
+
+        {/* Tab 1.5: Affiliate Proposals & Commission Negotiation */}
+        {activeTab === 'PROPOSALS' && (
+          <AffiliateNegotiationPanel
+            scope="STREAMER"
+            actorRole="STREAMER"
+            streamerId={user?.id || 'streamer-default'}
+            title="제휴 제안 & 커미션 협상함"
+            description="본사(모꼬 공식)·입점사가 보낸 섭외 제안을 수락하거나 커미션 재제안을 보내고, 합의 완료된 상품을 내 제휴 상품함에 담습니다."
+            onAccepted={fetchAffiliateData}
+          />
         )}
 
         {/* Tab 2: Explore Available Affiliate Products */}
