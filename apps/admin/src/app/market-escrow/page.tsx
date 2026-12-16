@@ -24,7 +24,6 @@ import {
   Layers,
   Scale,
   X,
-  Crown,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -33,6 +32,7 @@ import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/use-toast'
 import { api } from '@/lib/api'
+import { STANDARD_CATEGORIES, resolveStandardCategory, getCategoryLabel } from '@/lib/categories'
 import { ProductPreviewModal } from '@/components/market/ProductPreviewModal'
 
 interface MockEscrowOrder {
@@ -445,112 +445,10 @@ export default function MarketEscrowAdminPage() {
     setArbitrationModalOrder(null)
   }
 
-  // HQ Direct Product Modal State
-  const [isHqModalOpen, setIsHqModalOpen] = useState(false)
-  const [hqImageError, setHqImageError] = useState(false)
+  // Product Detail & Preview Modal States
   const [selectedGroupProduct, setSelectedGroupProduct] = useState<GroupBuyProductItem | null>(null)
   const [previewNormalProduct, setPreviewNormalProduct] = useState<NormalProductItem | null>(null)
   const [previewC2cProduct, setPreviewC2cProduct] = useState<C2CProductItem | null>(null)
-  const [hqForm, setHqForm] = useState({
-    name: '',
-    priceKrw: 39000,
-    salePriceKrw: 32900,
-    stock: 100,
-    shippingFee: 0,
-    category: 'FOOD',
-    imageUrl: '',
-    isHqDirect: true,
-    ownerType: 'HEADQUARTERS' as const,
-    allowAffiliate: true,
-    affiliateCommissionRate: 10.0,
-  })
-
-  const handleRegisterHqProduct = async () => {
-    if (!hqForm.name.trim()) {
-      toast({
-        title: '상품명 입력 필요',
-        description: '본사 공식 직영 상품명을 입력해주세요.',
-        variant: 'destructive',
-      })
-      return
-    }
-
-    try {
-      const imgUrl = hqForm.imageUrl.trim() || 'https://images.unsplash.com/photo-1514756331096-242fdeb7004a?w=300&auto=format&fit=crop&q=80'
-      const payload = {
-        name: hqForm.name.trim(),
-        priceKrw: Number(hqForm.priceKrw),
-        salePriceKrw: Number(hqForm.salePriceKrw || hqForm.priceKrw),
-        stock: Number(hqForm.stock),
-        shippingFee: Number(hqForm.shippingFee),
-        category: hqForm.category,
-        images: [imgUrl],
-        imageUrl: imgUrl,
-        isHqDirect: hqForm.isHqDirect,
-        ownerType: hqForm.ownerType,
-        allowAffiliate: hqForm.allowAffiliate,
-        affiliateCommissionRate: Number(hqForm.affiliateCommissionRate),
-        status: 'ACTIVE',
-      }
-
-      const apiRes = await api.post('/market/admin/normal-products', payload).catch(() => null)
-      const createdFromApi = (apiRes?.data as any)?.id ? (apiRes?.data as any) : null
-
-      const newProduct: NormalProductItem = {
-        id: createdFromApi?.id || `np-hq-${Date.now().toString().slice(-6)}`,
-        merchantId: createdFromApi?.merchantId || 'mer-hq',
-        merchantName: createdFromApi?.merchantName || '모꼬(MOCCO) 본사 공식 직영관',
-        name: payload.name,
-        priceKrw: payload.priceKrw,
-        salePriceKrw: payload.salePriceKrw,
-        stock: payload.stock,
-        shippingFee: payload.shippingFee,
-        category: payload.category,
-        images: createdFromApi?.images || [imgUrl],
-        imageUrl: imgUrl,
-        status: 'ACTIVE',
-        createdAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
-        isHqDirect: payload.isHqDirect,
-        ownerType: payload.ownerType,
-        allowAffiliate: payload.allowAffiliate,
-        affiliateCommissionRate: payload.affiliateCommissionRate,
-      }
-
-      if (typeof window !== 'undefined') {
-        try {
-          const existingHq = JSON.parse(localStorage.getItem('mocco_hq_direct_products') || '[]')
-          localStorage.setItem('mocco_hq_direct_products', JSON.stringify([newProduct, ...existingHq]))
-        } catch {}
-      }
-
-      setNormalProducts([newProduct, ...normalProducts])
-      setIsHqModalOpen(false)
-      setHqForm({
-        name: '',
-        priceKrw: 39000,
-        salePriceKrw: 32900,
-        stock: 100,
-        shippingFee: 0,
-        category: 'FOOD',
-        imageUrl: '',
-        isHqDirect: true,
-        ownerType: 'HEADQUARTERS',
-        allowAffiliate: true,
-        affiliateCommissionRate: 10.0,
-      })
-
-      toast({
-        title: '본사 공식 직영 상품 등록 완료',
-        description: `'${payload.name}' 상품이 골드 메탈릭 뱃지와 함께 마켓 및 스트리머 제휴 센터에 즉시 노출됩니다.`,
-      })
-    } catch {
-      toast({
-        title: '등록 실패',
-        description: '상품 등록 중 오류가 발생했습니다.',
-        variant: 'destructive',
-      })
-    }
-  }
 
 
   // Load backend data if available
@@ -747,14 +645,6 @@ export default function MarketEscrowAdminPage() {
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }))
   }, [normalProducts, groupProducts])
 
-  const categoryOptions = useMemo(() => {
-    const set = new Set<string>(['FOOD', 'LIVING', 'DIGITAL', 'BEAUTY', 'FASHION', 'GENERAL'])
-    normalProducts.forEach((p) => p.category && set.add(p.category.toUpperCase()))
-    c2cProducts.forEach((p) => p.category && set.add(p.category.toUpperCase()))
-    groupProducts.forEach((p) => p.category && set.add(p.category.toUpperCase()))
-    return Array.from(set)
-  }, [normalProducts, c2cProducts, groupProducts])
-
   const filteredNormalProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     const list = normalProducts.filter((p) => {
@@ -765,10 +655,10 @@ export default function MarketEscrowAdminPage() {
           return false
         }
       }
-      if (categoryFilter !== 'ALL' && (p.category || '').toUpperCase() !== categoryFilter) return false
+      if (categoryFilter !== 'ALL' && resolveStandardCategory(p.category, p.name) !== categoryFilter) return false
       if (statusFilter !== 'ALL' && p.status !== statusFilter) return false
       if (q) {
-        const hay = `${p.name} ${p.merchantName} ${p.category} ${p.description || ''}`.toLowerCase()
+        const hay = `${p.name} ${p.merchantName} ${getCategoryLabel(p.category)} ${p.category} ${p.description || ''}`.toLowerCase()
         if (!hay.includes(q)) return false
       }
       return true
@@ -785,10 +675,10 @@ export default function MarketEscrowAdminPage() {
   const filteredC2cProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     const list = c2cProducts.filter((p) => {
-      if (categoryFilter !== 'ALL' && (p.category || '').toUpperCase() !== categoryFilter) return false
+      if (categoryFilter !== 'ALL' && resolveStandardCategory(p.category, p.title) !== categoryFilter) return false
       if (statusFilter !== 'ALL' && p.status !== statusFilter) return false
       if (q) {
-        const hay = `${p.title} ${p.sellerName} ${p.locationName} ${p.category}`.toLowerCase()
+        const hay = `${p.title} ${p.sellerName} ${p.locationName} ${getCategoryLabel(p.category, { context: 'USED' })} ${p.category}`.toLowerCase()
         if (!hay.includes(q)) return false
       }
       return true
@@ -805,10 +695,10 @@ export default function MarketEscrowAdminPage() {
     const q = searchQuery.trim().toLowerCase()
     const list = groupProducts.filter((p) => {
       if (merchantFilter !== 'ALL' && merchantFilter !== 'HQ' && p.merchantName !== merchantFilter) return false
-      if (categoryFilter !== 'ALL' && (p.category || 'GENERAL').toUpperCase() !== categoryFilter) return false
+      if (categoryFilter !== 'ALL' && resolveStandardCategory(p.category, p.title) !== categoryFilter) return false
       if (statusFilter !== 'ALL' && p.status !== statusFilter) return false
       if (q) {
-        const hay = `${p.title} ${p.merchantName}`.toLowerCase()
+        const hay = `${p.title} ${p.merchantName} ${getCategoryLabel(p.category)}`.toLowerCase()
         if (!hay.includes(q)) return false
       }
       return true
@@ -1023,9 +913,9 @@ export default function MarketEscrowAdminPage() {
                   className="h-9 rounded-md border border-input bg-background px-3 text-xs font-medium"
                 >
                   <option value="ALL">전체 분류</option>
-                  {categoryOptions.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
+                  {STANDARD_CATEGORIES.map((cat) => (
+                    <option key={cat.code} value={cat.code}>
+                      {cat.label}
                     </option>
                   ))}
                 </select>
@@ -1126,7 +1016,7 @@ export default function MarketEscrowAdminPage() {
                             <div>
                               <div>{p.title}</div>
                               <div className="text-xs text-muted-foreground mt-0.5">
-                                분류: {p.category} | 등록: {p.createdAt}
+                                분류: {getCategoryLabel(p.category, { context: 'USED' })} | 등록: {p.createdAt}
                               </div>
                             </div>
                           </div>
@@ -1190,20 +1080,11 @@ export default function MarketEscrowAdminPage() {
         {/* ======================================================== */}
         <TabsContent value="b2c_normal" className="space-y-4">
           <Card className="border-border">
-            <CardHeader className="pb-3 flex flex-row items-center justify-between">
-              <div>
-                <CardTitle className="text-lg">B2C 입점사 & 본사 직영 일반 상품(NormalProduct) 검수</CardTitle>
-                <CardDescription>
-                  본사 공식 직영 상품 등록 및 입점사 상시 상품의 가격, 재고, 배송비, 제휴 위탁 설정과 노출 상태를 관리합니다.
-                </CardDescription>
-              </div>
-              <Button
-                onClick={() => setIsHqModalOpen(true)}
-                className="bg-amber-600 hover:bg-amber-700 text-white gap-1.5 font-bold shadow-sm"
-              >
-                <Crown className="w-4 h-4 text-amber-200" />
-                본사 공식 직영 상품 등록
-              </Button>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-lg">B2C 입점사 & 본사 직영 일반 상품(NormalProduct) 검수</CardTitle>
+              <CardDescription>
+                입점사 및 본사 직영 상시 상품의 가격, 재고, 배송비, 제휴 위탁 설정과 노출 상태를 검수·관리합니다.
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto rounded-lg border border-border">
@@ -1262,7 +1143,7 @@ export default function MarketEscrowAdminPage() {
                                 <Store className="w-3.5 h-3.5 text-primary shrink-0" />
                                 <span>{p.merchantName}</span>
                                 <span>|</span>
-                                <span>분류: {p.category}</span>
+                                <span>분류: {getCategoryLabel(p.category)}</span>
                                 <span>|</span>
                                 <span>등록: {p.createdAt?.slice(0, 16).replace('T', ' ')}</span>
                               </div>
@@ -1388,7 +1269,7 @@ export default function MarketEscrowAdminPage() {
                               <div>
                                 <div>{p.title}</div>
                                 <div className="text-xs text-muted-foreground mt-0.5">
-                                  분류: {p.category || 'GENERAL'} | 등록: {p.createdAt}
+                                  분류: {getCategoryLabel(p.category)} | 등록: {p.createdAt}
                                 </div>
                               </div>
                             </div>
@@ -1571,214 +1452,6 @@ export default function MarketEscrowAdminPage() {
         </TabsContent>
       </Tabs>
 
-      {/* 👑 본사 공식 직영 상품 등록 모달 */}
-      {isHqModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-card border border-border rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-5 animate-in fade-in-50 zoom-in-95">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-amber-500 to-yellow-400 flex items-center justify-center text-black shadow">
-                  <Crown className="w-4 h-4 font-black" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold">본사 공식 직영(HQ Direct) 상품 등록</h3>
-                  <p className="text-xs text-muted-foreground">
-                    골드 메탈릭 뱃지와 함께 마켓 직영관 및 스트리머 제휴 센터에 등록됩니다.
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsHqModalOpen(false)}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-4 text-sm">
-              <div className="grid grid-cols-3 gap-3">
-                <div className="col-span-2">
-                  <label className="text-xs font-semibold block mb-1">상품명 *</label>
-                  <Input
-                    placeholder="예: [본사직영] 프리미엄 나주 특등급 햇배 5kg 세트"
-                    value={hqForm.name}
-                    onChange={(e) => setHqForm({ ...hqForm, name: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold block mb-1">분류 *</label>
-                  <select
-                    value={hqForm.category}
-                    onChange={(e) => setHqForm({ ...hqForm, category: e.target.value })}
-                    className="w-full h-10 rounded-md border border-input bg-background px-3 text-xs font-medium"
-                  >
-                    <option value="FOOD">식품 (FOOD)</option>
-                    <option value="LIVING">리빙/생활 (LIVING)</option>
-                    <option value="DIGITAL">디지털/가전 (DIGITAL)</option>
-                    <option value="BEAUTY">뷰티 (BEAUTY)</option>
-                    <option value="FASHION">패션 (FASHION)</option>
-                    <option value="GENERAL">기타 (GENERAL)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold block mb-1">대표 이미지 (파일 선택 또는 URL 입력)</label>
-                <div className="flex items-start gap-3">
-                  <div className="w-16 h-16 rounded-lg border border-border bg-muted/60 flex items-center justify-center overflow-hidden shrink-0">
-                    {hqForm.imageUrl.trim() && !hqImageError ? (
-                      <img
-                        src={hqForm.imageUrl.trim()}
-                        alt="미리보기"
-                        onError={() => setHqImageError(true)}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <Package className="w-6 h-6 text-muted-foreground" />
-                    )}
-                  </div>
-                  <div className="flex-1 space-y-2">
-                    <Input
-                      placeholder="이미지 URL 입력 (https://...)"
-                      value={hqForm.imageUrl}
-                      onChange={(e) => {
-                        setHqImageError(false)
-                        setHqForm({ ...hqForm, imageUrl: e.target.value })
-                      }}
-                      className="text-xs"
-                    />
-                    <div className="flex items-center gap-2">
-                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-input bg-background hover:bg-muted text-xs font-medium cursor-pointer">
-                        <span>내 PC에서 이미지 선택</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0]
-                            if (!file) return
-                            const reader = new FileReader()
-                            reader.onload = () => {
-                              if (typeof reader.result === 'string') {
-                                setHqImageError(false)
-                                setHqForm((prev) => ({ ...prev, imageUrl: reader.result as string }))
-                              }
-                            }
-                            reader.readAsDataURL(file)
-                          }}
-                        />
-                      </label>
-                      {hqImageError && (
-                        <span className="text-[11px] text-rose-500">이미지를 불러올 수 없는 URL입니다.</span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-semibold block mb-1">정상가 (KRW) *</label>
-                  <Input
-                    type="number"
-                    value={hqForm.priceKrw}
-                    onChange={(e) => setHqForm({ ...hqForm, priceKrw: Number(e.target.value) })}
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold block mb-1">판매가 (할인가) *</label>
-                  <Input
-                    type="number"
-                    value={hqForm.salePriceKrw}
-                    onChange={(e) => setHqForm({ ...hqForm, salePriceKrw: Number(e.target.value) })}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-semibold block mb-1">초기 재고 수량 *</label>
-                  <Input
-                    type="number"
-                    value={hqForm.stock}
-                    onChange={(e) => setHqForm({ ...hqForm, stock: Number(e.target.value) })}
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold block mb-1">기본 배송비 (0원=무료)</label>
-                  <Input
-                    type="number"
-                    value={hqForm.shippingFee}
-                    onChange={(e) => setHqForm({ ...hqForm, shippingFee: Number(e.target.value) })}
-                  />
-                </div>
-              </div>
-
-              <div className="p-3.5 bg-amber-500/10 border border-amber-500/20 rounded-xl space-y-3">
-                <label className="flex items-center gap-2 cursor-pointer font-bold text-amber-500 text-xs">
-                  <input
-                    type="checkbox"
-                    checked={hqForm.isHqDirect}
-                    onChange={(e) => setHqForm({ ...hqForm, isHqDirect: e.target.checked })}
-                    className="rounded border-amber-500 text-amber-600 focus:ring-amber-500 w-4 h-4"
-                  />
-                  <span>본사 공식 직영 상품으로 지정 (골드 뱃지 부착)</span>
-                </label>
-
-                <label className="flex items-center gap-2 cursor-pointer font-bold text-rose-500 text-xs">
-                  <input
-                    type="checkbox"
-                    checked={hqForm.allowAffiliate}
-                    onChange={(e) => setHqForm({ ...hqForm, allowAffiliate: e.target.checked })}
-                    className="rounded border-rose-500 text-rose-600 focus:ring-rose-500 w-4 h-4"
-                  />
-                  <span>스트리머 LIVE 제휴 위탁 판매 허용 (수익 쉐어)</span>
-                </label>
-
-                {hqForm.allowAffiliate && (
-                  <div className="pl-6 pt-1">
-                    <label className="text-xs font-semibold block mb-1 text-muted-foreground">
-                      스트리머 지급 커미션율 (%)
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <Input
-                        type="number"
-                        step="0.5"
-                        value={hqForm.affiliateCommissionRate}
-                        onChange={(e) =>
-                          setHqForm({ ...hqForm, affiliateCommissionRate: Number(e.target.value) })
-                        }
-                        className="w-28 text-right font-bold"
-                      />
-                      <span className="text-xs font-semibold">%</span>
-                      <span className="text-xs text-muted-foreground ml-auto">
-                        건당 예상 수수료: ₩
-                        {Math.floor(
-                          (hqForm.salePriceKrw * hqForm.affiliateCommissionRate) / 100
-                        ).toLocaleString()}
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-              <Button variant="outline" onClick={() => setIsHqModalOpen(false)}>
-                취소
-              </Button>
-              <Button
-                onClick={handleRegisterHqProduct}
-                className="bg-amber-600 hover:bg-amber-700 text-white font-bold gap-1.5 shadow-sm"
-              >
-                <Crown className="w-4 h-4 text-amber-200" />
-                직영 상품 등록 승인
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* 공동구매 상세 모니터링 모달 */}
       {selectedGroupProduct && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
@@ -1814,7 +1487,7 @@ export default function MarketEscrowAdminPage() {
               <div className="min-w-0">
                 <div className="font-semibold text-sm">{selectedGroupProduct.title}</div>
                 <div className="text-xs text-muted-foreground mt-1">
-                  제공사: {selectedGroupProduct.merchantName} · 분류: {selectedGroupProduct.category || 'GENERAL'}
+                  제공사: {selectedGroupProduct.merchantName} · 분류: {getCategoryLabel(selectedGroupProduct.category)}
                 </div>
                 <div className="text-xs text-muted-foreground">등록일: {selectedGroupProduct.createdAt}</div>
               </div>
