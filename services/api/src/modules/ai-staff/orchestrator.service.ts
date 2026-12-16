@@ -28,11 +28,66 @@ export interface TimelineLogEntry {
   status: string;
 }
 
+export interface AiModelPresetItem {
+  id: string;
+  label: string;
+  tier?: 'AUTO_FAST' | 'AUTO_PRO' | 'AUTO_MULTIMODAL';
+  description?: string;
+  isAutoTier?: boolean;
+}
+
+const DEFAULT_TIER_PRESETS: AiModelPresetItem[] = [
+  {
+    id: 'AUTO_FAST',
+    label: '[추천 자동 티어] 초가성비 고속 분석 (AUTO_FAST)',
+    tier: 'AUTO_FAST',
+    description: '최신 경량 고속 모델(gemini-3.5-flash-lite / 2.5-flash 계열) 자동 매핑',
+    isAutoTier: true,
+  },
+  {
+    id: 'AUTO_PRO',
+    label: '[추천 자동 티어] 고성능 추론·법률·정산 (AUTO_PRO)',
+    tier: 'AUTO_PRO',
+    description: '최신 고성능 추론 모델(gemini-3.8-flash / 2.5-pro 계열) 자동 매핑',
+    isAutoTier: true,
+  },
+  {
+    id: 'AUTO_MULTIMODAL',
+    label: '[추천 자동 티어] 영상·이미지 멀티모달 (AUTO_MULTIMODAL)',
+    tier: 'AUTO_MULTIMODAL',
+    description: '라이브 영상 및 이미지 채증 분석 전용 멀티모달 모델 자동 매핑',
+    isAutoTier: true,
+  },
+];
+
+const DEFAULT_CONCRETE_MODELS: AiModelPresetItem[] = [
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (초가성비 고속)' },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (최신 고성능 추론)' },
+  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (표준 멀티모달)' },
+  { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (정밀 법률·재무 분석)' },
+];
+
+const ACTION_LABEL_KO: Record<string, string> = {
+  WARNING: '주의 경고 보내기',
+  SUSPEND_7D: '계정 7일 정지',
+  SUSPEND_30D: '계정 30일 정지',
+  BAN_USER: '계정 영구 차단',
+  BAN_PERMANENT: '계정 영구 차단',
+  HOLD_SETTLEMENT: '정산 출금 일시 보류',
+  HIDE_PRODUCT: '상품 노출 숨김',
+  TERMINATE_CALL: '방송/통화 즉시 종료',
+  DISMISS: '문제없음 (무혐의)',
+};
+
 @Injectable()
 export class OrchestratorService {
   private readonly logger = new Logger(OrchestratorService.name);
   private cachedAiClient: GoogleGenAI | null = null;
   private cachedApiKey: string | null = null;
+  private dailyCallDate = '';
+  private dailyCallCount = 0;
+  private consecutiveAiFailures = 0;
+  private circuitOpenUntil = 0;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -107,16 +162,18 @@ export class OrchestratorService {
   }
 
   /**
-   * 직원별 지정 LLM 모델 조회
+   * 8인 직원별 지정 LLM 모델/티어 조회
    */
   async getStaffModels(): Promise<Record<string, string>> {
     const defaults = {
-      director: 'gemini-2.5-flash',
-      zev: 'gemini-2.5-flash',
-      safety: 'gemini-1.5-flash',
-      settlement: 'gemini-1.5-flash',
-      happiness: 'gemini-1.5-flash',
-      curator: 'gemini-1.5-flash',
+      director: 'AUTO_PRO',
+      safety: 'AUTO_MULTIMODAL',
+      zev: 'AUTO_PRO',
+      commerce_md: 'AUTO_PRO',
+      auditor: 'AUTO_PRO',
+      cs: 'AUTO_FAST',
+      growth: 'AUTO_FAST',
+      ops_guard: 'AUTO_FAST',
     };
     try {
       const setting = await this.prisma.adminIntegrationSetting.findUnique({
@@ -131,16 +188,18 @@ export class OrchestratorService {
   }
 
   /**
-   * 직원별 ON/OFF 활성화 상태 조회
+   * 8인 직원별 ON/OFF 활성화 상태 조회
    */
   async getStaffToggles(): Promise<Record<string, boolean>> {
     const defaults = {
       director: true,
-      zev: true,
       safety: true,
-      settlement: true,
-      happiness: true,
-      curator: true,
+      zev: true,
+      commerce_md: true,
+      auditor: true,
+      cs: true,
+      growth: true,
+      ops_guard: true,
     };
     try {
       const setting = await this.prisma.adminIntegrationSetting.findUnique({
@@ -154,14 +213,271 @@ export class OrchestratorService {
     return defaults;
   }
 
+  private getKstDateString(): string {
+    return new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  }
+
+  private async getDailyCallLimit(): Promise<number> {
+    try {
+      const setting = await this.prisma.adminIntegrationSetting.findUnique({
+        where: { id: 'ai_staff_daily_limit' },
+      });
+      if (setting?.encryptedValue) {
+        const val = decryptAdminSettingValue(setting.encryptedValue, 'ai_staff_daily_limit');
+        const num = parseInt(val || '', 10);
+        if (!isNaN(num) && num >= 0) return num;
+      }
+    } catch {}
+    return 1000;
+  }
+
+  private async getDailyUsageCount(): Promise<number> {
+    const today = this.getKstDateString();
+    if (this.dailyCallDate === today) return this.dailyCallCount;
+    try {
+      const setting = await this.prisma.adminIntegrationSetting.findUnique({
+        where: { id: 'ai_staff_daily_usage' },
+      });
+      if (setting?.encryptedValue) {
+        const raw = decryptAdminSettingValue(setting.encryptedValue, 'ai_staff_daily_usage');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.date === today && typeof parsed.count === 'number') {
+            this.dailyCallDate = today;
+            this.dailyCallCount = parsed.count;
+            return this.dailyCallCount;
+          }
+        }
+      }
+    } catch {}
+    this.dailyCallDate = today;
+    this.dailyCallCount = 0;
+    return 0;
+  }
+
+  private async recordAiCallUsage(): Promise<void> {
+    const today = this.getKstDateString();
+    if (this.dailyCallDate !== today) {
+      this.dailyCallDate = today;
+      this.dailyCallCount = 0;
+    }
+    this.dailyCallCount += 1;
+    try {
+      const encrypted = encryptAdminSettingValue(
+        JSON.stringify({ date: today, count: this.dailyCallCount }),
+        'ai_staff_daily_usage',
+      );
+      await this.prisma.adminIntegrationSetting.upsert({
+        where: { id: 'ai_staff_daily_usage' },
+        update: { encryptedValue: encrypted },
+        create: {
+          id: 'ai_staff_daily_usage',
+          label: '일일 AI 호출 사용량',
+          encryptedValue: encrypted,
+        },
+      });
+    } catch {}
+  }
+
+  private async canCallExternalAi(staffId: string): Promise<boolean> {
+    if (Date.now() < this.circuitOpenUntil) {
+      this.logger.warn(`[CircuitBreaker] Gemini API 서킷 오픈 중 — ${staffId} 외부 호출 자동 우회`);
+      return false;
+    }
+    const limit = await this.getDailyCallLimit();
+    const count = await this.getDailyUsageCount();
+    if (limit > 0 && count >= limit && staffId !== 'safety' && staffId !== 'auditor') {
+      this.logger.warn(`[BudgetGuard] 일일 AI 호출 한도(${limit}) 도달 — 비필수 직원(${staffId}) 호출 유예`);
+      return false;
+    }
+    return true;
+  }
+
+  private runLocalRegexPreFilter(text: string): {
+    matched: boolean;
+    category?: string;
+    recommendedAction?: string;
+    reason?: string;
+  } {
+    const s = String(text || '').trim();
+    if (!s) return { matched: false };
+    if (/01[016789][-.\s]?\d{3,4}[-.\s]?\d{4}/.test(s) || /(카톡|카카오톡|텔레그램|오픈채팅|라인\s*아이디)/i.test(s)) {
+      return {
+        matched: true,
+        category: 'DIRECT_TRADE',
+        recommendedAction: 'SUSPEND_30D',
+        reason: '연락처 또는 외부 메신저(카톡·텔레그램 등)로 대화를 유도하는 표현이 감지되었습니다.',
+      };
+    }
+    if (/(\b\d{3,6}[-\s]\d{2,6}[-\s]\d{3,8}\b|계좌\s*이체|선입금|무통장\s*입금)/.test(s)) {
+      return {
+        matched: true,
+        category: 'DIRECT_TRADE',
+        recommendedAction: 'SUSPEND_30D',
+        reason: '직거래 계좌번호 또는 외부 송금 유도 표현이 감지되었습니다.',
+      };
+    }
+    if (/(조건만남|성매매|음란물|불법\s*도박|토토\s*사이트|마약)/.test(s)) {
+      return {
+        matched: true,
+        category: 'ADULT_CONTENT',
+        recommendedAction: 'BAN_PERMANENT',
+        reason: '심각한 불법·유해 금지 키워드가 감지되었습니다.',
+      };
+    }
+    return { matched: false };
+  }
+
   /**
-   * AI 정책 및 설정 조회 (API Key 보유 여부, 민감도, 모델, 온/오프 상태)
+   * 동적 모델 레지스트리 조회 (3단계 자동 티어 + 동기화된 최신 모델 목록)
+   */
+  async getModelsRegistry() {
+    let syncedModels: AiModelPresetItem[] = DEFAULT_CONCRETE_MODELS;
+    let syncedAt: string | null = null;
+    let source = 'PRESET_DEFAULT';
+    try {
+      const setting = await this.prisma.adminIntegrationSetting.findUnique({
+        where: { id: 'ai_staff_synced_models' },
+      });
+      if (setting?.encryptedValue) {
+        const raw = decryptAdminSettingValue(setting.encryptedValue, 'ai_staff_synced_models');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed?.models) && parsed.models.length > 0) {
+            syncedModels = parsed.models;
+            syncedAt = parsed.syncedAt || null;
+            source = parsed.source || 'GOOGLE_API';
+          }
+        }
+      }
+    } catch {}
+
+    const tierMappings = await this.resolveAllTierMappings(syncedModels);
+    return {
+      tierPresets: DEFAULT_TIER_PRESETS,
+      models: syncedModels,
+      tierMappings,
+      syncedAt,
+      source,
+    };
+  }
+
+  private async resolveAllTierMappings(models: AiModelPresetItem[]) {
+    const ids = models.map((m) => m.id);
+    const pick = (candidates: string[], fallback: string) =>
+      candidates.find((c) => ids.includes(c)) || fallback;
+
+    return {
+      AUTO_FAST: pick(['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash'], 'gemini-2.5-flash'),
+      AUTO_PRO: pick(['gemini-3.8-flash', 'gemini-2.5-pro', 'gemini-2.5-flash'], 'gemini-2.5-flash'),
+      AUTO_MULTIMODAL: pick(['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-2.5-pro'], 'gemini-2.5-flash'),
+    };
+  }
+
+  private async resolveTierToConcreteModel(tierOrModel?: string): Promise<string> {
+    const val = (tierOrModel || 'AUTO_FAST').trim();
+    if (!val.startsWith('AUTO_')) return val;
+    const reg = await this.getModelsRegistry();
+    return (reg.tierMappings as Record<string, string>)[val] || 'gemini-2.5-flash';
+  }
+
+  /**
+   * Google Gemini API(v1beta/models) 조회로 최신 사용 가능 모델 동기화
+   */
+  async syncGeminiModels() {
+    const apiKey = await this.getGeminiApiKey();
+    let syncedModels: AiModelPresetItem[] = [...DEFAULT_CONCRETE_MODELS];
+    let source = 'PRESET_FALLBACK';
+
+    if (apiKey) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 6000);
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+          { signal: controller.signal },
+        );
+        clearTimeout(timer);
+        if (res.ok) {
+          const json: any = await res.json();
+          const list: any[] = Array.isArray(json?.models) ? json.models : [];
+          const geminiModels = list
+            .filter(
+              (m) =>
+                typeof m?.name === 'string' &&
+                m.name.includes('gemini') &&
+                (!Array.isArray(m.supportedGenerationMethods) ||
+                  m.supportedGenerationMethods.includes('generateContent')),
+            )
+            .map((m) => {
+              const id = String(m.name).replace(/^models\//, '');
+              return {
+                id,
+                label: m.displayName ? `${m.displayName} (${id})` : id,
+                description: m.description ? String(m.description).slice(0, 80) : undefined,
+              } as AiModelPresetItem;
+            });
+
+          if (geminiModels.length > 0) {
+            // 최신/고성능 순으로 정렬
+            geminiModels.sort((a, b) => b.id.localeCompare(a.id));
+            syncedModels = geminiModels.slice(0, 20);
+            source = 'GOOGLE_API';
+          }
+        }
+      } catch (err: any) {
+        this.logger.warn(`Gemini models sync fallback to presets: ${err?.message}`);
+      }
+    }
+
+    const syncedAt = new Date().toISOString();
+    try {
+      const encrypted = encryptAdminSettingValue(
+        JSON.stringify({ models: syncedModels, syncedAt, source }),
+        'ai_staff_synced_models',
+      );
+      await this.prisma.adminIntegrationSetting.upsert({
+        where: { id: 'ai_staff_synced_models' },
+        update: { encryptedValue: encrypted },
+        create: {
+          id: 'ai_staff_synced_models',
+          label: '동기화된 최신 Gemini 모델 목록',
+          encryptedValue: encrypted,
+        },
+      });
+    } catch {}
+
+    const tierMappings = await this.resolveAllTierMappings(syncedModels);
+    return {
+      tierPresets: DEFAULT_TIER_PRESETS,
+      models: syncedModels,
+      tierMappings,
+      syncedAt,
+      source,
+    };
+  }
+
+  /**
+   * AI 정책 및 설정 조회 (API Key 보유 여부, 민감도, 모델, 온/오프, 법률지침, 일일 한도/사용량)
    */
   async getPolicyConfig() {
     const apiKey = await this.getGeminiApiKey();
     const sensitivity = await this.getSensitivityThreshold();
     const models = await this.getStaffModels();
     const toggles = await this.getStaffToggles();
+    const dailyCallLimit = await this.getDailyCallLimit();
+    const dailyCallCount = await this.getDailyUsageCount();
+
+    let legalPromptPolicy = '정보통신망법 제44조의7 및 모꼬 운영원칙 준용';
+    try {
+      const policySetting = await this.prisma.adminIntegrationSetting.findUnique({
+        where: { id: 'zev_ai_prompt_policy' },
+      });
+      if (policySetting?.encryptedValue) {
+        const val = decryptAdminSettingValue(policySetting.encryptedValue, 'zev_ai_prompt_policy');
+        if (val && val.trim()) legalPromptPolicy = val.trim();
+      }
+    } catch {}
 
     return {
       hasApiKey: Boolean(apiKey),
@@ -169,17 +485,25 @@ export class OrchestratorService {
       sensitivity,
       models,
       toggles,
+      legalPromptPolicy,
+      zevAiPromptPolicy: legalPromptPolicy,
+      dailyCallLimit,
+      dailyCallCount,
+      circuitOpen: Date.now() < this.circuitOpenUntil,
     };
   }
 
   /**
-   * AI 정책 및 설정 업데이트 (API Key, 민감도, 모델, 온/오프 상태)
+   * AI 정책 및 설정 업데이트 (API Key, 민감도, 모델, 온/오프 상태, 법률지침, 일일 한도)
    */
   async updatePolicyConfig(dto: {
     apiKey?: string;
     sensitivity?: number;
     models?: Record<string, string>;
     toggles?: Record<string, boolean>;
+    legalPromptPolicy?: string;
+    zevAiPromptPolicy?: string;
+    dailyCallLimit?: number;
   }) {
     if (dto.apiKey !== undefined) {
       const val = dto.apiKey.trim();
@@ -236,6 +560,34 @@ export class OrchestratorService {
       });
     }
 
+    const promptVal = dto.legalPromptPolicy ?? dto.zevAiPromptPolicy;
+    if (promptVal !== undefined) {
+      const encrypted = encryptAdminSettingValue(promptVal.trim(), 'zev_ai_prompt_policy');
+      await this.prisma.adminIntegrationSetting.upsert({
+        where: { id: 'zev_ai_prompt_policy' },
+        update: { encryptedValue: encrypted },
+        create: {
+          id: 'zev_ai_prompt_policy',
+          label: '제브 AI 법률/약관 대조 기준 지침',
+          encryptedValue: encrypted,
+        },
+      });
+    }
+
+    if (dto.dailyCallLimit !== undefined) {
+      const limitNum = Math.max(0, Math.floor(Number(dto.dailyCallLimit) || 0));
+      const encrypted = encryptAdminSettingValue(String(limitNum), 'ai_staff_daily_limit');
+      await this.prisma.adminIntegrationSetting.upsert({
+        where: { id: 'ai_staff_daily_limit' },
+        update: { encryptedValue: encrypted },
+        create: {
+          id: 'ai_staff_daily_limit',
+          label: '일일 AI 호출 예산 한도',
+          encryptedValue: encrypted,
+        },
+      });
+    }
+
     return this.getPolicyConfig();
   }
 
@@ -280,60 +632,61 @@ export class OrchestratorService {
     this.adminGateway.incrementProcessed('director');
     const directorReview = await this.runDirectorCrossCheck(params, zevJudgement, userHistorySummary);
 
-    // 4. 6인 AI 직원 간 협업/소통 타임라인 대화 로그 생성
+    // 4. 8인 AI 직원 간 협업/소통 타임라인 대화 로그 생성 (쉬운 구어체 한국어)
     const now = new Date();
     const formatTime = (offsetSec: number) => {
       const d = new Date(now.getTime() + offsetSec * 1000);
       return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
     };
+    const actionLabelKo = ACTION_LABEL_KO[zevJudgement.recommendedAction] || '계정 30일 정지';
 
     const timelineLog: TimelineLogEntry[] = [
       {
         timestamp: formatTime(0),
-        sender: '안전 심사관',
-        role: 'SAFETY',
+        sender: '라이브 안전관 AI',
+        role: '안전 감시',
         avatar: '🛡️',
-        message: `유저 위반 행위 감지 (위험도 ${params.riskScore}점, 태그: ${(params.violationTags || []).join(', ') || '유해 콘텐츠'}) → 제브 AI 이관`,
+        message: `문제가 되는 행동이 발견되어(위험도 ${params.riskScore}점) 수석 판정관 제브에게 검토를 넘겼습니다.`,
         status: 'DETECTED',
       },
       {
         timestamp: formatTime(1),
-        sender: '제브 AI',
-        role: 'ZEV',
+        sender: '수석 판정관 제브 AI',
+        role: '규정 검토',
         avatar: '⚖️',
-        message: `정산 감사관, 대상 유저 최근 환전/꿀떡·머니 이상 여부 및 충전 내역 즉시 조회 요청`,
+        message: `재무 감사관님, 이 회원의 최근 꿀떡 충전·출금 기록에 이상한 점이 있는지 확인 부탁드려요.`,
         status: 'INVESTIGATING',
       },
       {
         timestamp: formatTime(2),
-        sender: '정산 감사관',
-        role: 'SETTLEMENT',
+        sender: '재무·에스크로 감사관 AI',
+        role: '거래 확인',
         avatar: '💰',
-        message: `유저 이력 확인: ${userHistorySummary}. 최근 충전 건 있음. 즉시 영구 차단보다 꿀떡·머니 자산 동결 후 계정 정지(30일) 권고`,
+        message: `기록을 살펴보니 ${userHistorySummary}. 바로 영구 차단하기보다는 출금을 잠시 보류하고 이용을 정지하는 편이 안전해 보여요.`,
         status: 'CROSS_CHECKED',
       },
       {
         timestamp: formatTime(3),
-        sender: '고객행복관',
-        role: 'HAPPINESS',
+        sender: '고객행복·분쟁 중재관 AI',
+        role: '고객 보호',
         avatar: '🤝',
-        message: `소명 기회 보장 필요. 제재 통보 시 원클릭 이의신청 창구 안내 링크 동봉 권고`,
+        message: `혹시 억울한 상황일 수도 있으니, 안내 메시지에 이의신청 버튼을 꼭 함께 넣어드리면 좋겠습니다.`,
         status: 'FEEDBACK',
       },
       {
         timestamp: formatTime(4),
-        sender: '제브 AI',
-        role: 'ZEV',
+        sender: '수석 판정관 제브 AI',
+        role: '규정 검토',
         avatar: '⚖️',
-        message: `정보통신망법 제44조의7 및 모꼬(MOCCO) 운영약관 대조 완료. 최종 권고: '${zevJudgement.recommendedAction}' 확정`,
+        message: `모꼬 이용약관과 관련 법규를 확인해 보니 '${actionLabelKo}' 조치가 가장 알맞습니다.`,
         status: 'RESOLVED',
       },
       {
         timestamp: formatTime(5),
         sender: '총괄 팀장 AI',
-        role: 'DIRECTOR',
+        role: '최종 요약',
         avatar: '👔',
-        message: `전체 직원 교차 검증 완료 → 대표님 3초 결재 대기열(HITL) 등록 완료`,
+        message: `직원들의 의견을 모두 모아 대표님 결재 대기함에 쉬운 결재서로 올려두었습니다.`,
         status: 'PENDING_APPROVAL',
       },
     ];
@@ -380,18 +733,22 @@ export class OrchestratorService {
     params: EscalateViolationParams,
     userHistory: string,
   ): Promise<{ zevRiskScore: number; recommendedAction: string; legalRationale: string }> {
+    // 1차 로컬 정규식 프리필터 (명백한 건은 외부 API 호출 없이 비용 0원 처리)
+    const preFilter = this.runLocalRegexPreFilter(params.preliminaryRationale || '');
+    if (preFilter.matched) {
+      return {
+        zevRiskScore: Math.max(params.riskScore, 85),
+        recommendedAction: preFilter.recommendedAction || 'SUSPEND_30D',
+        legalRationale: preFilter.reason || '모꼬 안전 규정에 어긋나는 표현이 확인되었습니다.',
+      };
+    }
+
     const aiClient = await this.getAiClient();
     const models = await this.getStaffModels();
+    const canCall = await this.canCallExternalAi('zev');
 
-    let dynamicZevModel = '';
     let dynamicPolicy = '';
     try {
-      const modelSetting = await this.prisma.adminIntegrationSetting.findUnique({
-        where: { id: 'zev_ai_model' },
-      });
-      if (modelSetting?.encryptedValue) {
-        dynamicZevModel = decryptAdminSettingValue(modelSetting.encryptedValue, 'zev_ai_model') || '';
-      }
       const policySetting = await this.prisma.adminIntegrationSetting.findUnique({
         where: { id: 'zev_ai_prompt_policy' },
       });
@@ -400,69 +757,77 @@ export class OrchestratorService {
       }
     } catch (e) {}
 
-    const zevModel = dynamicZevModel?.trim() || models.zev || 'gemini-2.5-flash';
+    const zevModel = await this.resolveTierToConcreteModel(models.zev || 'AUTO_PRO');
 
-    if (!aiClient) {
+    if (!aiClient || !canCall) {
       return {
         zevRiskScore: Math.max(params.riskScore, 75),
         recommendedAction: 'SUSPEND_30D',
-        legalRationale: `[정보통신망법 제44조의7 제1항 위반 의심] 감지된 사유: ${(params.violationTags || []).join(', ') || '불법/유해 행위'}`,
+        legalRationale: `모꼬 안전 규정에 위반되는 행동(${(params.violationTags || []).join(', ') || '유해 행위'})이 확인되어 이용 정지를 권고합니다.`,
       };
     }
 
     try {
       const prompt = `
-[SYSTEM: ZEV AI - SYSTEM ONE PROMPT]
-당신은 대한민국 정보통신망 이용촉진 및 정보보호 등에 관한 법률 제44조의7 및 모꼬(MOCCO) 운영원칙을 기계적으로 적용하는 '제브 AI'입니다.
-감정이나 온정주의를 100% 배제하고, 사실관계와 규정에 입각하여 냉정하고 단호하게 판정하십시오.
+[SYSTEM: ZEV AI]
+당신은 대한민국 정보통신망법 및 모꼬(MOCCO) 운영원칙을 기준으로 판단하는 수석 판정관 '제브 AI'입니다.
+대표님이 3초 만에 이해할 수 있도록 어려운 법률 용어나 영어 코드 대신 쉬운 일상 한국어로 이유를 설명하십시오.
 ${dynamicPolicy ? `\n[관리자 특별 대조 지침]\n${dynamicPolicy}\n` : ''}
 [사건 개요]
-- 도메인: ${params.domain}
-- 채증 식별자: ${params.targetId}
-- 안전관 감지 태그: ${(params.violationTags || []).join(', ')}
-- 안전관 위험도 점수: ${params.riskScore}점
-- 감사관 유저 이력: ${userHistory}
-- 사실관계 요약: ${params.preliminaryRationale || 'N/A'}
+- 영역: ${params.domain}
+- 대상 채널: ${params.targetId}
+- 감지 내용: ${(params.violationTags || []).join(', ')}
+- 위험도 점수: ${params.riskScore}점
+- 과거 이력: ${userHistory}
+- 상황 설명: ${params.preliminaryRationale || 'N/A'}
 
-[처벌 규정 선택지]
-1. "TERMINATE_CALL" (통화/방송 즉각 강제 종료)
-2. "SUSPEND_30D" (30일 서비스 이용 정지 및 방송 종료)
-3. "BAN_USER" (영구 계정 제재 및 플랫폼 퇴출)
-4. "DISMISS" (위반 사실 불충분으로 기각)
+[조치 선택지]
+1. "WARNING" (주의 경고 보내기)
+2. "SUSPEND_7D" (계정 7일 정지)
+3. "SUSPEND_30D" (계정 30일 정지)
+4. "BAN_PERMANENT" (계정 영구 차단)
+5. "TERMINATE_CALL" (방송/통화 즉시 종료)
+6. "DISMISS" (문제없음 / 무혐의)
 
 아래 JSON으로만 응답하십시오:
 {
   "zevRiskScore": number (0~100 정수),
-  "recommendedAction": "TERMINATE_CALL" | "SUSPEND_30D" | "BAN_USER" | "DISMISS",
-  "legalRationale": string (법조항 및 약관 근거를 포함한 명확한 기계적 판정문)
+  "recommendedAction": "WARNING" | "SUSPEND_7D" | "SUSPEND_30D" | "BAN_PERMANENT" | "TERMINATE_CALL" | "DISMISS",
+  "legalRationale": string (왜 이 조치를 추천하는지 쉬운 한국어 1~2문장)
 }
 `;
 
+      await this.recordAiCallUsage();
       const res = await aiClient.models.generateContent({
         model: zevModel,
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
       });
+      this.consecutiveAiFailures = 0;
 
       const cleanJson = (res.text || '').replace(/```json/g, '').replace(/```/g, '').trim();
       const parsed = JSON.parse(cleanJson);
       return {
         zevRiskScore: typeof parsed.zevRiskScore === 'number' ? parsed.zevRiskScore : params.riskScore,
         recommendedAction: parsed.recommendedAction || 'SUSPEND_30D',
-        legalRationale: parsed.legalRationale || '정보통신망법 제44조의7 규정에 따른 처분 권고',
+        legalRationale: parsed.legalRationale || '모꼬 안전 규정에 따라 30일 이용 정지를 권고합니다.',
       };
     } catch (err) {
+      this.consecutiveAiFailures += 1;
+      if (this.consecutiveAiFailures >= 3) {
+        this.circuitOpenUntil = Date.now() + 60_000;
+        this.logger.warn('[CircuitBreaker] Gemini API 연속 오류로 60초간 서킷 브레이커가 작동합니다.');
+      }
       this.logger.error('Zev AI evaluation error', err);
       return {
         zevRiskScore: params.riskScore,
         recommendedAction: 'SUSPEND_30D',
-        legalRationale: `[제브 AI 자동 규정 대조] 안전관 채증 태그: ${(params.violationTags || []).join(', ')}`,
+        legalRationale: '운영 원칙에 어긋나는 행동이 확인되어 이용 정지를 권고합니다.',
       };
     }
   }
 
   /**
-   * 총괄 팀장 AI (Director Agent - 지정 LLM 모델)
-   * 대표님이 3초 만에 검토할 수 있는 '핵심 증거 + 3줄 요약 결재안' 작성
+   * 총괄 팀장 AI (Director Agent)
    */
   private async runDirectorCrossCheck(
     params: EscalateViolationParams,
@@ -471,63 +836,69 @@ ${dynamicPolicy ? `\n[관리자 특별 대조 지침]\n${dynamicPolicy}\n` : ''}
   ): Promise<{ summary3Lines: string; directorReviewNote: string }> {
     const aiClient = await this.getAiClient();
     const models = await this.getStaffModels();
-    const directorModel = models.director || 'gemini-2.5-flash';
+    const directorModel = await this.resolveTierToConcreteModel(models.director || 'AUTO_PRO');
+    const canCall = await this.canCallExternalAi('director');
+    const actionLabel = ACTION_LABEL_KO[zevJudgement.recommendedAction] || '계정 30일 정지';
 
-    if (!aiClient) {
+    if (!aiClient || !canCall) {
       const lines = [
-        `1. [위반 감지] 채널 ${params.targetId}에서 ${(params.violationTags || []).join(', ') || '유해 요소'} 확인 (위험도 ${zevJudgement.zevRiskScore}점)`,
-        `2. [규정 판정] 제브 AI 검토 결과 정보통신망법 위반 소지 명백 -> '${zevJudgement.recommendedAction}' 권고`,
-        `3. [조치 건의] 추가 피해 확산 방지를 위해 즉시 승인 및 방송 강제 종료 집행 필요`,
+        `• 발견 내용: ${params.preliminaryRationale || '안전 규정에 어긋나는 행동이 확인되었습니다.'}`,
+        `• 회원 이력: ${userHistory}`,
+        `• 추천 결정: ${actionLabel}`,
       ].join('\n');
       return {
         summary3Lines: lines,
-        directorReviewNote: '제브 AI 판정 결과와 실시간 캡처 채증 결과에 모순이 없음을 최종 확인하였습니다.',
+        directorReviewNote: zevJudgement.legalRationale,
       };
     }
 
     try {
       const prompt = `
-[총괄 팀장 AI - DIRECTOR AGENT PROMPT]
-당신은 모꼬(MOCCO) 운영 총괄 팀장 AI입니다.
-안전관 채증 보고서와 제브 AI의 법적 판정을 교차 검증하여 모순을 점검하고,
-바쁜 대표님이 '3초 만에 핵심 증거를 확인하고 즉시 결재(원클릭 승인)'할 수 있도록
-'정확한 3줄 요약'과 '팀장 종합 소견'을 작성하십시오.
+[총괄 팀장 AI]
+당신은 모꼬(MOCCO) 총괄 팀장 AI입니다.
+바쁜 대표님이 3초 만에 이해하고 결정할 수 있도록 어려운 용어 없이 쉬운 한국어로 요약해 주세요.
 
 [안건 정보]
-- 위반 영역: ${params.domain}
-- 안전관 채증 태그: ${(params.violationTags || []).join(', ')}
-- 제브 AI 판정: 위험도 ${zevJudgement.zevRiskScore}점, 처벌 권고: ${zevJudgement.recommendedAction}
-- 제브 AI 판정문: ${zevJudgement.legalRationale}
-- 유저 이력: ${userHistory}
+- 상황: ${params.preliminaryRationale || '규정 위반 의심'}
+- 위험도: ${zevJudgement.zevRiskScore}점
+- 추천 조치: ${actionLabel}
+- 판단 이유: ${zevJudgement.legalRationale}
+- 과거 이력: ${userHistory}
 
 반드시 아래 JSON 형식으로 응답하십시오:
 {
-  "summary3Lines": "1. [채증 요약]\\n2. [제브AI 법적 판정]\\n3. [팀장 최종 조치 건의]",
-  "directorReviewNote": "실무 보고서 교차 검증 및 사실관계 일치 여부 소견"
+  "summary3Lines": "• 발견 내용: ...\\n• 회원 이력: ...\\n• 추천 결정: ${actionLabel}",
+  "directorReviewNote": "왜 이 조치를 추천하는지 쉬운 1~2문장"
 }
 `;
 
+      await this.recordAiCallUsage();
       const res = await aiClient.models.generateContent({
         model: directorModel,
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
       });
+      this.consecutiveAiFailures = 0;
 
       const cleanJson = (res.text || '').replace(/```json/g, '').replace(/```/g, '').trim();
       const parsed = JSON.parse(cleanJson);
       return {
-        summary3Lines: parsed.summary3Lines || '1. [채증] 유해 요소 포착\n2. [판정] 규정 위반 소지 확인\n3. [건의] 이용 정지 권고',
-        directorReviewNote: parsed.directorReviewNote || '실시간 채증 데이터와 제브 AI 판정에 근거하여 작성되었습니다.',
+        summary3Lines: parsed.summary3Lines || `• 발견 내용: ${params.preliminaryRationale || '위반 의심'}\n• 추천 결정: ${actionLabel}`,
+        directorReviewNote: parsed.directorReviewNote || zevJudgement.legalRationale,
       };
     } catch (err) {
+      this.consecutiveAiFailures += 1;
+      if (this.consecutiveAiFailures >= 3) {
+        this.circuitOpenUntil = Date.now() + 60_000;
+      }
       this.logger.error('Director Agent cross-check error', err);
       const lines = [
-        `1. [위반 감지] 채널 ${params.targetId}에서 ${(params.violationTags || []).join(', ') || '유해 요소'} 감지 (위험도 ${zevJudgement.zevRiskScore}점)`,
-        `2. [규정 판정] 제브 AI 검토 결과 정보통신망법 위반 소지 -> '${zevJudgement.recommendedAction}' 권고`,
-        `3. [조치 건의] 추가 피해 방지를 위해 즉시 승인 필요`,
+        `• 발견 내용: ${params.preliminaryRationale || '안전 규정에 어긋나는 행동이 확인되었습니다.'}`,
+        `• 회원 이력: ${userHistory}`,
+        `• 추천 결정: ${actionLabel}`,
       ].join('\n');
       return {
         summary3Lines: lines,
-        directorReviewNote: '제브 AI 판정 결과에 근거하여 작성되었습니다.',
+        directorReviewNote: zevJudgement.legalRationale,
       };
     }
   }
@@ -575,12 +946,12 @@ ${dynamicPolicy ? `\n[관리자 특별 대조 지침]\n${dynamicPolicy}\n` : ''}
     // 2. 승인된 경우 실서비스 즉시 제재 집행
     if (newStatus === AiDecisionStatus.APPROVED || newStatus === AiDecisionStatus.MODIFIED) {
       if (decision.targetUserId) {
-        if (finalAction === 'BAN_USER') {
+        if (finalAction === 'BAN_USER' || finalAction === 'BAN_PERMANENT') {
           await this.prisma.user.update({
             where: { id: decision.targetUserId },
             data: { status: UserStatus.BANNED },
           });
-        } else if (finalAction === 'SUSPEND_30D') {
+        } else if (finalAction === 'SUSPEND_30D' || finalAction === 'SUSPEND_7D') {
           await this.prisma.user.update({
             where: { id: decision.targetUserId },
             data: { status: UserStatus.SUSPENDED },

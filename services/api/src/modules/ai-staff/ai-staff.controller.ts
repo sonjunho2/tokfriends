@@ -146,7 +146,7 @@ export class AiStaffController {
   ) {}
 
   /**
-   * 5인 AI 직원 실시간 현황 및 처리 건수 조회
+   * 8인 AI 직원 실시간 현황 및 처리 건수 조회
    */
   @Get('metrics')
   getMetrics() {
@@ -157,7 +157,31 @@ export class AiStaffController {
   }
 
   /**
-   * AI 직원 업무 정책 및 모델/민감도 설정 조회
+   * 동적 AI 모델 레지스트리 및 3단계 지능 티어 조회
+   */
+  @Get('models')
+  async getModels() {
+    const data = await this.orchestratorService.getModelsRegistry();
+    return {
+      ok: true,
+      data,
+    };
+  }
+
+  /**
+   * Google Gemini API v1beta/models 실시간 동기화
+   */
+  @Post('models/sync')
+  async syncModels() {
+    const data = await this.orchestratorService.syncGeminiModels();
+    return {
+      ok: true,
+      data,
+    };
+  }
+
+  /**
+   * AI 직원 업무 정책 및 모델/민감도/일일 한도 설정 조회
    */
   @Get('policy')
   async getPolicy() {
@@ -169,7 +193,7 @@ export class AiStaffController {
   }
 
   /**
-   * AI 직원 업무 정책 및 모델/민감도 설정 업데이트
+   * AI 직원 업무 정책 및 모델/민감도/일일 한도 설정 업데이트
    */
   @Post('policy')
   async updatePolicy(
@@ -179,6 +203,9 @@ export class AiStaffController {
       sensitivity?: number;
       models?: Record<string, string>;
       toggles?: Record<string, boolean>;
+      legalPromptPolicy?: string;
+      zevAiPromptPolicy?: string;
+      dailyCallLimit?: number;
     },
   ) {
     const data = await this.orchestratorService.updatePolicyConfig(dto);
