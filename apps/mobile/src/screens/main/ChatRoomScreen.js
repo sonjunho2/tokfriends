@@ -361,6 +361,11 @@ export default function ChatRoomScreen({ route, navigation }) {
   const [tradeStatus, setTradeStatus] = useState(
     marketOrder?.escrowStatus === 'PAID_ESCROW' ? 'PAID' : 'ACTIVE',
   );
+  const [tradeRole, setTradeRole] = useState(
+    marketOrder?.sellerId && currentActivityAccountId
+      ? (marketOrder.sellerId === currentActivityAccountId ? 'SELLER' : 'BUYER')
+      : 'NONE',
+  );
   const [escrowRequestModalVisible, setEscrowRequestModalVisible] = useState(false);
   const [shipmentModalVisible, setShipmentModalVisible] = useState(false);
   const [reviewModalVisible, setReviewModalVisible] = useState(false);
@@ -1396,10 +1401,14 @@ export default function ChatRoomScreen({ route, navigation }) {
     if (!isUsedTradeRoom || !chatId) return;
     let mounted = true;
     apiClient
-      .getRoomTradeState(chatId)
+      .getRoomTradeState(chatId, currentActivityAccountId)
       .then((res) => {
-        if (mounted && res?.tradeStatus) {
-          setTradeStatus(res.tradeStatus);
+        if (mounted && res) {
+          if (res.tradeStatus) setTradeStatus(res.tradeStatus);
+          if (res.role && res.role !== 'NONE') setTradeRole(res.role);
+          else if (res.sellerId && currentActivityAccountId) {
+            setTradeRole(res.sellerId === currentActivityAccountId ? 'SELLER' : 'BUYER');
+          }
         }
       })
       .catch(() => {});
@@ -1734,6 +1743,7 @@ export default function ChatRoomScreen({ route, navigation }) {
             meta={item.meta || {}}
             isMe={isMe}
             tradeStatus={tradeStatus}
+            tradeRole={tradeRole}
             busy={tradeActionBusy}
             onPayEscrow={handlePayEscrow}
             onOpenShipment={() => setShipmentModalVisible(true)}
@@ -1975,27 +1985,61 @@ export default function ChatRoomScreen({ route, navigation }) {
                 {(marketOrder?.price || 0).toLocaleString()}원
               </Text>
             </View>
-            <TouchableOpacity
-              style={styles.marketOrderBadge}
-              activeOpacity={0.85}
-              onPress={() => {
-                if (tradeStatus === 'PAID') setShipmentModalVisible(true);
-                else if (tradeStatus === 'SHIPPED') handleConfirmPurchase({});
-                else if (tradeStatus === 'CONFIRMED') setReviewModalVisible(true);
-                else setEscrowRequestModalVisible(true);
-              }}
-            >
-              <Ionicons name="shield-checkmark" size={12} color="#FFFFFF" />
-              <Text style={styles.marketOrderBadgeText}>
-                {tradeStatus === 'PAID'
-                  ? '송장등록'
-                  : tradeStatus === 'SHIPPED'
-                  ? '구매확정'
-                  : tradeStatus === 'CONFIRMED'
-                  ? '거래후기'
-                  : '안전결제'}
-              </Text>
-            </TouchableOpacity>
+            {tradeRole === 'SELLER' ? (
+              <TouchableOpacity
+                style={[styles.marketOrderBadge, tradeStatus === 'SHIPPED' && { backgroundColor: '#64748B' }]}
+                activeOpacity={0.85}
+                disabled={tradeStatus === 'SHIPPED'}
+                onPress={() => {
+                  if (tradeStatus === 'PAID') setShipmentModalVisible(true);
+                  else if (tradeStatus === 'CONFIRMED') setReviewModalVisible(true);
+                  else setEscrowRequestModalVisible(true);
+                }}
+              >
+                <Ionicons name="shield-checkmark" size={12} color="#FFFFFF" />
+                <Text style={styles.marketOrderBadgeText}>
+                  {tradeStatus === 'PAID'
+                    ? '송장등록'
+                    : tradeStatus === 'SHIPPED'
+                    ? '구매확정 대기'
+                    : tradeStatus === 'CONFIRMED'
+                    ? '구매자 후기'
+                    : '안전결제 요청'}
+                </Text>
+              </TouchableOpacity>
+            ) : tradeRole === 'BUYER' ? (
+              <TouchableOpacity
+                style={[
+                  styles.marketOrderBadge,
+                  (tradeStatus === 'ACTIVE' || tradeStatus === 'PAID') && { backgroundColor: '#64748B' },
+                ]}
+                activeOpacity={0.85}
+                disabled={tradeStatus === 'ACTIVE' || tradeStatus === 'PAID'}
+                onPress={() => {
+                  if (tradeStatus === 'REQUESTED') handlePayEscrow({});
+                  else if (tradeStatus === 'SHIPPED') handleConfirmPurchase({});
+                  else if (tradeStatus === 'CONFIRMED') setReviewModalVisible(true);
+                }}
+              >
+                <Ionicons name="shield-checkmark" size={12} color="#FFFFFF" />
+                <Text style={styles.marketOrderBadgeText}>
+                  {tradeStatus === 'REQUESTED'
+                    ? '에스크로 결제'
+                    : tradeStatus === 'PAID'
+                    ? '발송 준비중'
+                    : tradeStatus === 'SHIPPED'
+                    ? '구매확정'
+                    : tradeStatus === 'CONFIRMED'
+                    ? '판매자 후기'
+                    : '결제 대기'}
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <View style={[styles.marketOrderBadge, { backgroundColor: '#64748B' }]}>
+                <Ionicons name="shield-checkmark" size={12} color="#FFFFFF" />
+                <Text style={styles.marketOrderBadgeText}>안전결제</Text>
+              </View>
+            )}
           </View>
         )}
 
@@ -2248,42 +2292,50 @@ export default function ChatRoomScreen({ route, navigation }) {
                   </TouchableOpacity>
                   {isUsedTradeRoom && (
                     <>
-                      <TouchableOpacity
-                        style={styles.sheetActionButton}
-                        onPress={() => {
-                          setAttachSheetVisible(false);
-                          setEscrowRequestModalVisible(true);
-                        }}
-                      >
-                        <View style={styles.sheetActionIcon}>
-                          <Ionicons name="shield-checkmark-outline" size={22} color="#FF3B6B" />
-                        </View>
-                        <Text style={styles.sheetActionLabel}>안전결제 요청</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={styles.sheetActionButton}
-                        onPress={() => {
-                          setAttachSheetVisible(false);
-                          setShipmentModalVisible(true);
-                        }}
-                      >
-                        <View style={styles.sheetActionIcon}>
-                          <Ionicons name="cube-outline" size={22} color="#2563EB" />
-                        </View>
-                        <Text style={styles.sheetActionLabel}>송장 등록</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={styles.sheetActionButton}
-                        onPress={() => {
-                          setAttachSheetVisible(false);
-                          setReviewModalVisible(true);
-                        }}
-                      >
-                        <View style={styles.sheetActionIcon}>
-                          <Ionicons name="star-outline" size={22} color="#D97706" />
-                        </View>
-                        <Text style={styles.sheetActionLabel}>거래후기</Text>
-                      </TouchableOpacity>
+                      {tradeRole === 'SELLER' && (
+                        <>
+                          <TouchableOpacity
+                            style={styles.sheetActionButton}
+                            onPress={() => {
+                              setAttachSheetVisible(false);
+                              setEscrowRequestModalVisible(true);
+                            }}
+                          >
+                            <View style={styles.sheetActionIcon}>
+                              <Ionicons name="shield-checkmark-outline" size={22} color="#FF3B6B" />
+                            </View>
+                            <Text style={styles.sheetActionLabel}>안전결제 요청</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.sheetActionButton}
+                            onPress={() => {
+                              setAttachSheetVisible(false);
+                              setShipmentModalVisible(true);
+                            }}
+                          >
+                            <View style={styles.sheetActionIcon}>
+                              <Ionicons name="cube-outline" size={22} color="#2563EB" />
+                            </View>
+                            <Text style={styles.sheetActionLabel}>송장 등록</Text>
+                          </TouchableOpacity>
+                        </>
+                      )}
+                      {tradeStatus === 'CONFIRMED' && (tradeRole === 'SELLER' || tradeRole === 'BUYER') && (
+                        <TouchableOpacity
+                          style={styles.sheetActionButton}
+                          onPress={() => {
+                            setAttachSheetVisible(false);
+                            setReviewModalVisible(true);
+                          }}
+                        >
+                          <View style={styles.sheetActionIcon}>
+                            <Ionicons name="star-outline" size={22} color="#D97706" />
+                          </View>
+                          <Text style={styles.sheetActionLabel}>
+                            {tradeRole === 'SELLER' ? '구매자 후기' : '판매자 후기'}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
                     </>
                   )}
                 </View>

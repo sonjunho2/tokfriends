@@ -130,8 +130,13 @@ export class ChatController {
 
   @Public()
   @Get('rooms/:roomId/trade-state')
-  async getRoomTradeState(@Param('roomId') roomId: string) {
-    return this.chatService.getRoomTradeState(roomId);
+  async getRoomTradeState(
+    @CurrentUser() user: any,
+    @Param('roomId') roomId: string,
+    @Query('userId') queryUserId?: string,
+  ) {
+    const userId = user?.id || user?.sub || queryUserId || '';
+    return this.chatService.getRoomTradeState(roomId, userId);
   }
 
   @Public()

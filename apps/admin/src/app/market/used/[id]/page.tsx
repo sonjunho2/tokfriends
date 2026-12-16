@@ -380,6 +380,7 @@ export default function UsedProductDetailPage() {
       try {
         const tradeInfo = {
           id: product.id,
+          sellerId: product.sellerId,
           title: product.title,
           price: product.price,
           image: product.images[0],
@@ -813,24 +814,35 @@ export default function UsedProductDetailPage() {
               <Heart className={`w-5 h-5 ${isLiked ? 'fill-rose-500 text-rose-500' : ''}`} />
             </button>
 
-            {/* 2) 거래톡 버튼 (실제 판매자 채팅 연결) */}
-            <Button
-              onClick={handleStartTradeChat}
-              variant="outline"
-              className="flex-1 h-11 sm:h-12 rounded-2xl border-slate-200 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs sm:text-sm shadow-xs transition flex items-center justify-center gap-1.5"
-            >
-              <MessageCircle className="w-4 h-4 text-[#FF3B6B]" />
-              <span>거래톡</span>
-            </Button>
+            {/* 2) 본인 상품이면 내 판매 상품 관리 / 타인 상품이면 거래톡 + 안전구매 */}
+            {user?.id && product.sellerId && user.id === product.sellerId ? (
+              <Button
+                onClick={() => router.push('/?tab=MY')}
+                className="flex-1 h-11 sm:h-12 rounded-2xl bg-[#FF3B6B] hover:bg-[#E02956] text-white font-bold text-xs sm:text-sm shadow-sm transition flex items-center justify-center gap-1.5"
+              >
+                <Store className="w-4 h-4" />
+                <span>내 판매 상품 관리</span>
+              </Button>
+            ) : (
+              <>
+                <Button
+                  onClick={handleStartTradeChat}
+                  variant="outline"
+                  className="flex-1 h-11 sm:h-12 rounded-2xl border-slate-200 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs sm:text-sm shadow-xs transition flex items-center justify-center gap-1.5"
+                >
+                  <MessageCircle className="w-4 h-4 text-[#FF3B6B]" />
+                  <span>거래톡</span>
+                </Button>
 
-            {/* 3) 안전구매 버튼 (토스 에스크로 안전결제) */}
-            <Button
-              onClick={handleSafeBuy}
-              className="flex-1 h-11 sm:h-12 rounded-2xl bg-[#FF3B6B] hover:bg-[#E02956] text-white font-bold text-xs sm:text-sm shadow-sm active:scale-98 transition flex items-center justify-center gap-1.5"
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>안전구매</span>
-            </Button>
+                <Button
+                  onClick={handleSafeBuy}
+                  className="flex-1 h-11 sm:h-12 rounded-2xl bg-[#FF3B6B] hover:bg-[#E02956] text-white font-bold text-xs sm:text-sm shadow-sm active:scale-98 transition flex items-center justify-center gap-1.5"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>안전구매</span>
+                </Button>
+              </>
+            )}
           </div>
 
         </div>

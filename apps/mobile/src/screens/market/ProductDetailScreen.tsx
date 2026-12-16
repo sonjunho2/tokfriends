@@ -1292,33 +1292,48 @@ export default function ProductDetailScreen({ route, navigation }: any) {
         </View>
 
         <View style={styles.bottomBtnGroup}>
-          <TouchableOpacity
-            style={styles.chatBtn}
-            onPress={() => {
-              navigation.navigate('ChatRoom', {
-                peerId: product.seller.id,
-                peerName: product.seller.nickname,
-                marketOrder: {
-                  productId: product.id,
-                  title: product.title,
-                  price: product.price,
-                },
-              });
-            }}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="chatbubble-outline" size={16} color="#0F172A" />
-            <Text style={styles.chatBtnText}>거래톡</Text>
-          </TouchableOpacity>
+          {product.seller?.id && (authUser as any)?.id && product.seller.id === (authUser as any).id ? (
+            <TouchableOpacity
+              style={[styles.buyBtn, { flex: 1 }]}
+              onPress={() => (navigation as any).navigate('MarketCreate', { editProduct: product })}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="settings-outline" size={16} color="#FFFFFF" />
+              <Text style={styles.buyBtnText}>내 판매 상품 관리</Text>
+            </TouchableOpacity>
+          ) : (
+            <>
+              <TouchableOpacity
+                style={styles.chatBtn}
+                onPress={() => {
+                  navigation.navigate('ChatRoom', {
+                    peerId: product.seller.id,
+                    peerName: product.seller.nickname,
+                    marketOrder: {
+                      productId: product.id,
+                      sellerId: product.seller.id,
+                      title: product.title,
+                      price: product.price,
+                      productImage: product.thumbnailUrl || product.images?.[0] || null,
+                    },
+                  });
+                }}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="chatbubble-outline" size={16} color="#0F172A" />
+                <Text style={styles.chatBtnText}>거래톡</Text>
+              </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.buyBtn}
-            onPress={() => setShowPgBottomSheet(true)}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="shield-checkmark" size={16} color="#FFFFFF" />
-            <Text style={styles.buyBtnText}>안전구매</Text>
-          </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.buyBtn}
+                onPress={() => setShowPgBottomSheet(true)}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="shield-checkmark" size={16} color="#FFFFFF" />
+                <Text style={styles.buyBtnText}>안전구매</Text>
+              </TouchableOpacity>
+            </>
+          )}
         </View>
       </View>
 

@@ -3267,10 +3267,11 @@ export async function sendChatGift(payload: {
   }
 }
 
-export async function getRoomTradeState(roomId: string): Promise<any> {
+export async function getRoomTradeState(roomId: string, userId?: string): Promise<any> {
   if (!roomId) return null
   try {
-    const res = await api.get(`/chats/rooms/${encodeURIComponent(roomId)}/trade-state`)
+    const qs = userId ? `?userId=${encodeURIComponent(userId)}` : ''
+    const res = await api.get(`/chats/rooms/${encodeURIComponent(roomId)}/trade-state${qs}`)
     return res?.data ?? res
   } catch {
     return null

@@ -69,6 +69,7 @@ interface TradeBubbleCardProps {
   meta: any;
   isMe: boolean;
   tradeStatus?: string | null;
+  tradeRole?: 'SELLER' | 'BUYER' | 'NONE';
   onPayEscrow?: (meta: any) => void;
   onOpenShipment?: () => void;
   onConfirmPurchase?: (meta: any) => void;
@@ -80,6 +81,7 @@ export function TradeBubbleCard({
   type,
   meta = {},
   tradeStatus,
+  tradeRole = 'NONE',
   onPayEscrow,
   onOpenShipment,
   onConfirmPurchase,
@@ -130,21 +132,28 @@ export function TradeBubbleCard({
           </View>
         </View>
         {!isPaid ? (
-          <TouchableOpacity
-            style={styles.primaryBtn}
-            onPress={() => onPayEscrow?.(meta)}
-            disabled={busy}
-            activeOpacity={0.85}
-          >
-            {busy ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
-            ) : (
-              <>
-                <Ionicons name="lock-closed" size={14} color="#FFFFFF" />
-                <Text style={styles.primaryBtnText}>에스크로 안전결제하기</Text>
-              </>
-            )}
-          </TouchableOpacity>
+          tradeRole === 'BUYER' ? (
+            <TouchableOpacity
+              style={styles.primaryBtn}
+              onPress={() => onPayEscrow?.(meta)}
+              disabled={busy}
+              activeOpacity={0.85}
+            >
+              {busy ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <>
+                  <Ionicons name="lock-closed" size={14} color="#FFFFFF" />
+                  <Text style={styles.primaryBtnText}>에스크로 안전결제하기</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          ) : (
+            <View style={[styles.doneBadge, { backgroundColor: '#FFF1F2' }]}>
+              <Ionicons name="time-outline" size={14} color="#FF3B6B" />
+              <Text style={[styles.doneBadgeText, { color: '#FF3B6B' }]}>구매자 결제 대기 중</Text>
+            </View>
+          )
         ) : (
           <View style={styles.doneBadge}>
             <Ionicons name="checkmark-circle" size={14} color="#059669" />
@@ -171,12 +180,18 @@ export function TradeBubbleCard({
             안전하게 보관되었습니다. 판매자님께서는 물품 발송 후 송장을 등록해 주세요.
           </Text>
         </View>
-        {String(tradeStatus || '').toUpperCase() === 'PAID' && onOpenShipment && (
-          <TouchableOpacity style={styles.outlineBtn} onPress={onOpenShipment} activeOpacity={0.85}>
-            <Ionicons name="cube-outline" size={14} color="#0F172A" />
-            <Text style={styles.outlineBtnText}>택배 송장 등록하기</Text>
-          </TouchableOpacity>
-        )}
+        {String(tradeStatus || '').toUpperCase() === 'PAID' &&
+          (tradeRole === 'SELLER' && onOpenShipment ? (
+            <TouchableOpacity style={styles.outlineBtn} onPress={onOpenShipment} activeOpacity={0.85}>
+              <Ionicons name="cube-outline" size={14} color="#0F172A" />
+              <Text style={styles.outlineBtnText}>택배 송장 등록하기</Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={[styles.doneBadge, { backgroundColor: '#EFF6FF' }]}>
+              <Ionicons name="cube-outline" size={14} color="#2563EB" />
+              <Text style={[styles.doneBadgeText, { color: '#2563EB' }]}>판매자 발송 준비 중</Text>
+            </View>
+          ))}
       </View>
     );
   }
@@ -218,17 +233,23 @@ export function TradeBubbleCard({
               <Text style={styles.outlineBtnText}>실시간 배송조회</Text>
             </TouchableOpacity>
           )}
-          {!isConfirmed && onConfirmPurchase && (
-            <TouchableOpacity
-              style={styles.primaryBtn}
-              onPress={() => onConfirmPurchase(meta)}
-              disabled={busy}
-              activeOpacity={0.85}
-            >
-              <Ionicons name="checkmark-done" size={15} color="#FFFFFF" />
-              <Text style={styles.primaryBtnText}>물품 수령 · 구매확정</Text>
-            </TouchableOpacity>
-          )}
+          {!isConfirmed &&
+            (tradeRole === 'BUYER' && onConfirmPurchase ? (
+              <TouchableOpacity
+                style={styles.primaryBtn}
+                onPress={() => onConfirmPurchase(meta)}
+                disabled={busy}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="checkmark-done" size={15} color="#FFFFFF" />
+                <Text style={styles.primaryBtnText}>물품 수령 · 구매확정</Text>
+              </TouchableOpacity>
+            ) : (
+              <View style={[styles.doneBadge, { backgroundColor: '#F1F5F9' }]}>
+                <Ionicons name="time-outline" size={14} color="#475569" />
+                <Text style={[styles.doneBadgeText, { color: '#475569' }]}>구매자 구매확정 대기 중</Text>
+              </View>
+            ))}
         </View>
       </View>
     );
@@ -251,10 +272,12 @@ export function TradeBubbleCard({
             서로의 매너 거래후기를 남겨보세요.
           </Text>
         </View>
-        {onOpenReview && (
+        {onOpenReview && (tradeRole === 'SELLER' || tradeRole === 'BUYER') && (
           <TouchableOpacity style={styles.primaryBtn} onPress={onOpenReview} activeOpacity={0.85}>
             <Ionicons name="star-outline" size={14} color="#FFFFFF" />
-            <Text style={styles.primaryBtnText}>매너 거래후기 남기기</Text>
+            <Text style={styles.primaryBtnText}>
+              {tradeRole === 'SELLER' ? '구매자 후기 남기기' : '판매자 후기 남기기'}
+            </Text>
           </TouchableOpacity>
         )}
       </View>

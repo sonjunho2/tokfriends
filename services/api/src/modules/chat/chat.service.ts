@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, BadRequestException, OnModuleInit, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadRequestException, ForbiddenException, OnModuleInit, Inject, forwardRef } from '@nestjs/common';
 import { PrismaService } from 'nestjs-prisma';
 import { ChatGateway } from '../ws/chat.gateway';
 import { OrchestratorService } from '../ai-staff/orchestrator.service';
@@ -2475,14 +2475,79 @@ export class ChatService implements OnModuleInit {
     return map[String(courierCode || '').toUpperCase()] || String(courierCode || '일반택배');
   }
 
-  async getRoomTradeState(roomId: string) {
-    await this.ensureTradeTables();
+  private async resolveTradeParties(roomId: string, userId?: string, body?: any): Promise<{
+    room: ChatRoomItem | null;
+    escrow: any;
+    usedProductId: string;
+    product: { id: string; title: string; sellerId: string; thumbnailUrl: string | null } | null;
+    sellerId: string;
+    buyerId: string;
+    role: 'SELLER' | 'BUYER' | 'NONE';
+  }> {
     const room = this.rooms.find((r) => r.id === roomId) || null;
     let escrow: any = null;
-    let reviews: any[] = [];
     try {
       escrow = await (this.prisma as any).chatTradeEscrow.findUnique({ where: { roomId } });
     } catch {}
+
+    const usedProductId = String(
+      body?.usedProductId ||
+        body?.marketItemId ||
+        body?.productId ||
+        escrow?.usedProductId ||
+        room?.usedProductId ||
+        room?.marketItemId ||
+        '',
+    ).trim();
+
+    let product: { id: string; title: string; sellerId: string; thumbnailUrl: string | null } | null = null;
+    if (usedProductId) {
+      try {
+        product = await this.prisma.marketProduct.findUnique({
+          where: { id: usedProductId },
+          select: { id: true, title: true, sellerId: true, thumbnailUrl: true },
+        });
+      } catch {}
+    }
+
+    const sellerId = String(
+      product?.sellerId || escrow?.sellerId || room?.sellerId || body?.sellerId || '',
+    ).trim();
+
+    let buyerId = '';
+    if (escrow?.buyerId && escrow.buyerId !== sellerId) {
+      buyerId = String(escrow.buyerId).trim();
+    } else if (room) {
+      const otherParticipant = room.participantIds?.find((id) => id && id !== sellerId && id !== 'system');
+      if (otherParticipant) {
+        buyerId = String(otherParticipant).trim();
+      } else if (room.counterpart?.id && room.counterpart.id !== sellerId) {
+        buyerId = String(room.counterpart.id).trim();
+      } else if (room.creatorId && room.creatorId !== sellerId) {
+        buyerId = String(room.creatorId).trim();
+      }
+    }
+    if (!buyerId && body?.buyerId && String(body.buyerId).trim() !== sellerId) {
+      buyerId = String(body.buyerId).trim();
+    }
+    if (!buyerId && userId && userId !== 'guest' && userId !== sellerId) {
+      buyerId = userId;
+    }
+
+    const uid = String(userId || '').trim();
+    let role: 'SELLER' | 'BUYER' | 'NONE' = 'NONE';
+    if (uid && uid !== 'guest') {
+      if (sellerId && uid === sellerId) role = 'SELLER';
+      else if (buyerId && uid === buyerId) role = 'BUYER';
+    }
+
+    return { room, escrow, usedProductId, product, sellerId, buyerId, role };
+  }
+
+  async getRoomTradeState(roomId: string, userId?: string) {
+    await this.ensureTradeTables();
+    const { room, escrow, sellerId, buyerId, role } = await this.resolveTradeParties(roomId, userId);
+    let reviews: any[] = [];
     try {
       reviews = await (this.prisma as any).tradeReview.findMany({
         where: { roomId },
@@ -2493,6 +2558,9 @@ export class ChatService implements OnModuleInit {
       ok: true,
       roomId,
       tradeStatus: escrow?.status || room?.tradeStatus || 'ACTIVE',
+      role,
+      sellerId: sellerId || null,
+      buyerId: buyerId || null,
       escrow,
       reviews,
     };
@@ -2501,35 +2569,25 @@ export class ChatService implements OnModuleInit {
   async requestTradeEscrow(userId: string, roomId: string, body: any) {
     await this.ensureTradeTables();
     const room = this.resolveOrInitTradeRoom(roomId, userId, body);
-    const usedProductId = String(
-      body?.usedProductId || body?.marketItemId || body?.productId || room.usedProductId || room.marketItemId || `used-${roomId}`,
-    ).trim();
+    const resolved = await this.resolveTradeParties(roomId, userId, body);
+    const usedProductId = resolved.usedProductId || `used-${roomId}`;
+    const sellerId = resolved.sellerId || String(room.sellerId || '').trim();
+    const buyerId = resolved.buyerId;
+
+    if (sellerId && buyerId && sellerId === buyerId) {
+      throw new ForbiddenException('본인 상품에는 안전결제를 요청할 수 없습니다.');
+    }
+    if (!sellerId || userId !== sellerId) {
+      throw new ForbiddenException('판매자 본인만 안전결제를 요청할 수 있습니다.');
+    }
 
     const agreedPrice = Math.max(100, Math.floor(Number(body?.agreedPrice ?? body?.price ?? room.productPrice ?? 0)));
     const includeShipping = body?.includeShipping !== false;
     const shippingFee = includeShipping ? 0 : Math.max(0, Math.floor(Number(body?.shippingFee ?? 3000)));
     const totalAmount = agreedPrice + shippingFee;
 
-    let sellerId = String(body?.sellerId || room.sellerId || '').trim();
-    let buyerId = String(body?.buyerId || '').trim();
-    let productTitle = String(body?.productTitle || room.productTitle || '중고거래 상품').trim();
-    let productImage = body?.productImage || room.productImage || null;
-
-    try {
-      const prod = await this.prisma.marketProduct.findUnique({
-        where: { id: usedProductId },
-        select: { id: true, title: true, sellerId: true, thumbnailUrl: true },
-      });
-      if (prod) {
-        if (!sellerId) sellerId = prod.sellerId;
-        productTitle = prod.title || productTitle;
-        productImage = prod.thumbnailUrl || productImage;
-      }
-    } catch {}
-
-    const peerId = room.participantIds.find((id) => id !== userId) || room.counterpart?.id || '';
-    if (!sellerId) sellerId = userId;
-    if (!buyerId) buyerId = sellerId === userId ? (peerId || userId) : userId;
+    const productTitle = String(resolved.product?.title || body?.productTitle || room.productTitle || '중고거래 상품').trim();
+    const productImage = resolved.product?.thumbnailUrl || body?.productImage || room.productImage || null;
 
     room.usedProductId = usedProductId;
     room.marketItemId = usedProductId;
@@ -2599,14 +2657,23 @@ export class ChatService implements OnModuleInit {
   async payTradeEscrow(userId: string, roomId: string, body: any) {
     await this.ensureTradeTables();
     const room = this.resolveOrInitTradeRoom(roomId, userId, body);
-    let existing: any = null;
-    try {
-      existing = await (this.prisma as any).chatTradeEscrow.findUnique({ where: { roomId } });
-    } catch {}
+    const resolved = await this.resolveTradeParties(roomId, userId, body);
+    const existing = resolved.escrow;
 
-    const usedProductId = String(
-      body?.usedProductId || existing?.usedProductId || room.usedProductId || room.marketItemId || `used-${roomId}`,
-    ).trim();
+    const usedProductId = resolved.usedProductId || `used-${roomId}`;
+    const sellerId = resolved.sellerId;
+    const buyerId = resolved.buyerId;
+
+    if (sellerId && buyerId && sellerId === buyerId) {
+      throw new ForbiddenException('본인 상품은 결제할 수 없습니다.');
+    }
+    if (sellerId && userId === sellerId) {
+      throw new ForbiddenException('판매자 본인은 자신의 상품을 결제할 수 없습니다.');
+    }
+    if (!buyerId || userId !== buyerId) {
+      throw new ForbiddenException('구매자 본인만 에스크로 결제를 진행할 수 있습니다.');
+    }
+
     const totalAmount = Math.max(
       100,
       Math.floor(Number(body?.totalAmount ?? existing?.totalAmount ?? room.productPrice ?? 10000)),
@@ -2615,9 +2682,7 @@ export class ChatService implements OnModuleInit {
       100,
       Math.floor(Number(body?.agreedPrice ?? existing?.agreedPrice ?? totalAmount)),
     );
-    const sellerId = String(body?.sellerId || existing?.sellerId || room.sellerId || room.counterpart?.id || '').trim();
-    const buyerId = userId || existing?.buyerId || 'buyer';
-    const productTitle = String(body?.productTitle || room.productTitle || '중고거래 상품').trim();
+    const productTitle = String(resolved.product?.title || body?.productTitle || room.productTitle || '중고거래 상품').trim();
 
     if (existing?.status === 'PAID' || existing?.status === 'SHIPPED' || existing?.status === 'CONFIRMED') {
       throw new BadRequestException('이미 안전결제가 완료된 거래입니다.');
@@ -2701,6 +2766,10 @@ export class ChatService implements OnModuleInit {
   async registerTradeShipment(userId: string, roomId: string, body: any) {
     await this.ensureTradeTables();
     const room = this.resolveOrInitTradeRoom(roomId, userId, body);
+    const resolved = await this.resolveTradeParties(roomId, userId, body);
+    if (!resolved.sellerId || userId !== resolved.sellerId) {
+      throw new ForbiddenException('판매자 본인만 택배 송장을 등록할 수 있습니다.');
+    }
     const courierCode = String(body?.courierCode || 'CJ').trim().toUpperCase();
     const courierName = this.getCourierLabel(courierCode, body?.courierName);
     const trackingNumber = String(body?.trackingNumber || '').trim();
@@ -2779,16 +2848,20 @@ export class ChatService implements OnModuleInit {
   async confirmTradePurchase(userId: string, roomId: string, body: any) {
     await this.ensureTradeTables();
     const room = this.resolveOrInitTradeRoom(roomId, userId, body);
-    let existing: any = null;
-    try {
-      existing = await (this.prisma as any).chatTradeEscrow.findUnique({ where: { roomId } });
-    } catch {}
+    const resolved = await this.resolveTradeParties(roomId, userId, body);
+    const existing = resolved.escrow;
 
-    const usedProductId = String(
-      body?.usedProductId || existing?.usedProductId || room.usedProductId || room.marketItemId || `used-${roomId}`,
-    ).trim();
+    const usedProductId = resolved.usedProductId || `used-${roomId}`;
     const totalAmount = Number(existing?.totalAmount ?? room.productPrice ?? body?.totalAmount ?? 0);
-    const sellerId = String(existing?.sellerId || room.sellerId || body?.sellerId || '').trim();
+    const sellerId = resolved.sellerId;
+    const buyerId = resolved.buyerId;
+
+    if (sellerId && userId === sellerId) {
+      throw new ForbiddenException('판매자는 구매확정을 실행할 수 없습니다.');
+    }
+    if (!buyerId || userId !== buyerId) {
+      throw new ForbiddenException('구매자 본인만 구매확정을 실행할 수 있습니다.');
+    }
 
     if (existing?.status === 'CONFIRMED') {
       throw new BadRequestException('이미 구매확정이 완료된 거래입니다.');
@@ -2865,23 +2938,23 @@ export class ChatService implements OnModuleInit {
   async submitTradeReview(userId: string, roomId: string, body: any) {
     await this.ensureTradeTables();
     const room = this.resolveOrInitTradeRoom(roomId, userId, body);
+    const resolved = await this.resolveTradeParties(roomId, userId, body);
+    if (!resolved.sellerId || !resolved.buyerId || (userId !== resolved.sellerId && userId !== resolved.buyerId)) {
+      throw new ForbiddenException('해당 거래의 판매자 또는 구매자만 후기를 작성할 수 있습니다.');
+    }
+
     const rating = Math.min(5, Math.max(1, Math.round(Number(body?.rating ?? 5))));
     const tags = Array.isArray(body?.tags)
       ? body.tags.map((t: any) => String(t).trim()).filter(Boolean).slice(0, 6)
       : [];
     const comment = String(body?.comment || '').trim().slice(0, 200);
-    const usedProductId = String(body?.usedProductId || room.usedProductId || room.marketItemId || `used-${roomId}`).trim();
+    const usedProductId = resolved.usedProductId || `used-${roomId}`;
 
-    let targetUserId = String(body?.targetUserId || '').trim();
-    if (!targetUserId) {
-      targetUserId =
-        room.participantIds.find((id) => id !== userId) ||
-        (room.counterpart?.id && room.counterpart.id !== userId ? room.counterpart.id : '') ||
-        (room.sellerId && room.sellerId !== userId ? room.sellerId : '');
+    const role = userId === resolved.sellerId ? 'SELLER' : 'BUYER';
+    const targetUserId = role === 'SELLER' ? resolved.buyerId : resolved.sellerId;
+    if (!targetUserId || targetUserId === userId) {
+      throw new ForbiddenException('유효한 거래 상대방에게만 후기를 남길 수 있습니다.');
     }
-    if (!targetUserId) targetUserId = 'seller';
-
-    const role = room.sellerId && room.sellerId === userId ? 'SELLER' : 'BUYER';
 
     let reviewRecord: any = null;
     try {

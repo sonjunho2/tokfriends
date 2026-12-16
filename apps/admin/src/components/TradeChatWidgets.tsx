@@ -69,6 +69,7 @@ export function WebTradeBubbleCard({
   type,
   meta = {},
   tradeStatus,
+  tradeRole = 'NONE',
   busy,
   onPayEscrow,
   onOpenShipment,
@@ -78,6 +79,7 @@ export function WebTradeBubbleCard({
   type: string
   meta?: any
   tradeStatus?: string | null
+  tradeRole?: 'SELLER' | 'BUYER' | 'NONE'
   busy?: boolean
   onPayEscrow?: (meta: any) => void
   onOpenShipment?: () => void
@@ -121,15 +123,21 @@ export function WebTradeBubbleCard({
           </div>
         </div>
         {!isPaid ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onPayEscrow?.(meta)}
-            className="mt-2.5 w-full flex items-center justify-center gap-1.5 rounded-xl bg-[#FF3B6B] py-2 text-[12px] font-bold text-white hover:bg-[#e62e5c] disabled:opacity-50"
-          >
-            <Lock className="h-3.5 w-3.5" />
-            에스크로 안전결제하기
-          </button>
+          tradeRole === 'BUYER' ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onPayEscrow?.(meta)}
+              className="mt-2.5 w-full flex items-center justify-center gap-1.5 rounded-xl bg-[#FF3B6B] py-2 text-[12px] font-bold text-white hover:bg-[#e62e5c] disabled:opacity-50"
+            >
+              <Lock className="h-3.5 w-3.5" />
+              에스크로 안전결제하기
+            </button>
+          ) : (
+            <div className="mt-2.5 flex items-center justify-center gap-1.5 rounded-lg bg-[#FFF1F2] py-1.5 text-[11px] font-semibold text-[#FF3B6B]">
+              구매자 결제 대기 중
+            </div>
+          )
         ) : (
           <div className="mt-2.5 flex items-center justify-center gap-1.5 rounded-lg bg-emerald-50 py-1.5 text-[11px] font-semibold text-emerald-700">
             <CheckCircle2 className="h-3.5 w-3.5" />
@@ -154,16 +162,21 @@ export function WebTradeBubbleCard({
           모꼬 안심 계좌에 <strong className="text-slate-900">{total.toLocaleString()}원</strong>이 안전하게
           예치되었습니다. 판매자님께서는 물품 발송 후 송장을 등록해 주세요.
         </p>
-        {String(tradeStatus || '').toUpperCase() === 'PAID' && onOpenShipment && (
-          <button
-            type="button"
-            onClick={onOpenShipment}
-            className="mt-2.5 w-full flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white py-2 text-[12px] font-bold text-slate-900 hover:bg-slate-50"
-          >
-            <Package className="h-3.5 w-3.5" />
-            택배 송장 등록하기
-          </button>
-        )}
+        {String(tradeStatus || '').toUpperCase() === 'PAID' &&
+          (tradeRole === 'SELLER' && onOpenShipment ? (
+            <button
+              type="button"
+              onClick={onOpenShipment}
+              className="mt-2.5 w-full flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white py-2 text-[12px] font-bold text-slate-900 hover:bg-slate-50"
+            >
+              <Package className="h-3.5 w-3.5" />
+              택배 송장 등록하기
+            </button>
+          ) : (
+            <div className="mt-2.5 flex items-center justify-center gap-1.5 rounded-lg bg-blue-50 py-1.5 text-[11px] font-semibold text-blue-700">
+              판매자 발송 준비 중
+            </div>
+          ))}
       </div>
     )
   }
@@ -208,17 +221,22 @@ export function WebTradeBubbleCard({
               실시간 배송조회
             </a>
           )}
-          {!isConfirmed && onConfirmPurchase && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => onConfirmPurchase(meta)}
-              className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-[#FF3B6B] py-2 text-[12px] font-bold text-white hover:bg-[#e62e5c] disabled:opacity-50"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              물품 수령 · 구매확정
-            </button>
-          )}
+          {!isConfirmed &&
+            (tradeRole === 'BUYER' && onConfirmPurchase ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onConfirmPurchase(meta)}
+                className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-[#FF3B6B] py-2 text-[12px] font-bold text-white hover:bg-[#e62e5c] disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                물품 수령 · 구매확정
+              </button>
+            ) : (
+              <div className="flex items-center justify-center gap-1.5 rounded-lg bg-slate-100 py-1.5 text-[11px] font-semibold text-slate-600">
+                구매자 구매확정 대기 중
+              </div>
+            ))}
         </div>
       </div>
     )
@@ -238,14 +256,14 @@ export function WebTradeBubbleCard({
           구매확정이 완료되어 판매자님께 <strong className="text-slate-900">{settled.toLocaleString()}원</strong> 정산이
           완료되었습니다.
         </p>
-        {onOpenReview && (
+        {onOpenReview && (tradeRole === 'SELLER' || tradeRole === 'BUYER') && (
           <button
             type="button"
             onClick={onOpenReview}
             className="mt-2.5 w-full flex items-center justify-center gap-1.5 rounded-xl bg-[#FF3B6B] py-2 text-[12px] font-bold text-white hover:bg-[#e62e5c]"
           >
             <Star className="h-3.5 w-3.5" />
-            매너 거래후기 남기기
+            {tradeRole === 'SELLER' ? '구매자 후기 남기기' : '판매자 후기 남기기'}
           </button>
         )}
       </div>

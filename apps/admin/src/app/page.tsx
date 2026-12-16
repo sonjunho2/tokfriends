@@ -402,6 +402,7 @@ export interface ChatRoomItem {
   unreadCount: number
   productInfo?: {
     id: string
+    sellerId?: string
     title: string
     price: number
     image: string
@@ -2048,6 +2049,7 @@ export default function CustomerWebStorefrontPage() {
   const [isSubmittingReport, setIsSubmittingReport] = useState(false)
   const [isAttachSheetOpen, setIsAttachSheetOpen] = useState(false)
   const [webTradeStatus, setWebTradeStatus] = useState<string>('ACTIVE')
+  const [webTradeRole, setWebTradeRole] = useState<'SELLER' | 'BUYER' | 'NONE'>('NONE')
   const [isWebEscrowReqOpen, setIsWebEscrowReqOpen] = useState(false)
   const [isWebShipmentOpen, setIsWebShipmentOpen] = useState(false)
   const [isWebReviewOpen, setIsWebReviewOpen] = useState(false)
@@ -2513,6 +2515,7 @@ export default function CustomerWebStorefrontPage() {
             const newTradeRoom: ChatRoomItem = {
               id: `trade-${tradeIdParam}`,
               type: 'MARKET',
+              targetUserId: tradeInfo.sellerId,
               targetNickname: roomName,
               targetAvatar: tradeInfo.image || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200',
               lastMessage: `[거래톡] "${tradeInfo.title}" 중고물품 문의 및 안심거래 상담`,
@@ -2520,6 +2523,7 @@ export default function CustomerWebStorefrontPage() {
               unreadCount: 0,
               productInfo: {
                 id: tradeInfo.id,
+                sellerId: tradeInfo.sellerId,
                 title: tradeInfo.title,
                 price: Number(tradeInfo.price) || 0,
                 image: tradeInfo.image,
@@ -5042,20 +5046,27 @@ export default function CustomerWebStorefrontPage() {
     const isTrade = activeChatRoom?.type === 'MARKET' || Boolean(activeChatRoom?.productInfo)
     if (!isTrade || !activeChatRoom?.id) {
       setWebTradeStatus('ACTIVE')
+      setWebTradeRole('NONE')
       return
     }
+    const myId = user?.id || 'u-tester-02'
+    if (activeChatRoom.productInfo?.sellerId) {
+      setWebTradeRole(activeChatRoom.productInfo.sellerId === myId ? 'SELLER' : 'BUYER')
+    }
     let mounted = true
-    getRoomTradeState(activeChatRoom.id)
+    getRoomTradeState(activeChatRoom.id, myId)
       .then((res) => {
-        if (mounted && res?.tradeStatus) {
-          setWebTradeStatus(res.tradeStatus)
+        if (mounted && res) {
+          if (res.tradeStatus) setWebTradeStatus(res.tradeStatus)
+          if (res.role && res.role !== 'NONE') setWebTradeRole(res.role)
+          else if (res.sellerId) setWebTradeRole(res.sellerId === myId ? 'SELLER' : 'BUYER')
         }
       })
       .catch(() => {})
     return () => {
       mounted = false
     }
-  }, [activeChatRoom?.id, activeChatRoom?.type, activeChatRoom?.productInfo])
+  }, [activeChatRoom?.id, activeChatRoom?.type, activeChatRoom?.productInfo, user?.id])
 
   const appendWebTradeMessage = (serverMsg: any, fallbackSummary: string) => {
     if (!activeChatRoom) return
@@ -8720,24 +8731,49 @@ export default function CustomerWebStorefrontPage() {
                                   </span>
                                 </div>
                               </div>
-                              <Button
-                                onClick={() => {
-                                  if (webTradeStatus === 'PAID') setIsWebShipmentOpen(true)
-                                  else if (webTradeStatus === 'SHIPPED') handleWebConfirmPurchase({})
-                                  else if (webTradeStatus === 'CONFIRMED') setIsWebReviewOpen(true)
-                                  else setIsWebEscrowReqOpen(true)
-                                }}
-                                size="sm"
-                                className="h-7 text-[11px] px-2.5 rounded-lg bg-[#FF3B6B] hover:bg-[#e62e5c] text-white font-bold shrink-0"
-                              >
-                                {webTradeStatus === 'PAID'
-                                  ? '송장 등록'
-                                  : webTradeStatus === 'SHIPPED'
-                                  ? '구매확정'
-                                  : webTradeStatus === 'CONFIRMED'
-                                  ? '거래후기'
-                                  : '안전결제 요청'}
-                              </Button>
+                              {webTradeRole === 'SELLER' ? (
+                                <Button
+                                  disabled={webTradeStatus === 'SHIPPED'}
+                                  onClick={() => {
+                                    if (webTradeStatus === 'PAID') setIsWebShipmentOpen(true)
+                                    else if (webTradeStatus === 'CONFIRMED') setIsWebReviewOpen(true)
+                                    else setIsWebEscrowReqOpen(true)
+                                  }}
+                                  size="sm"
+                                  className="h-7 text-[11px] px-2.5 rounded-lg bg-[#FF3B6B] hover:bg-[#e62e5c] text-white font-bold shrink-0 disabled:bg-slate-400"
+                                >
+                                  {webTradeStatus === 'PAID'
+                                    ? '송장 등록'
+                                    : webTradeStatus === 'SHIPPED'
+                                    ? '구매확정 대기'
+                                    : webTradeStatus === 'CONFIRMED'
+                                    ? '구매자 후기'
+                                    : '안전결제 요청'}
+                                </Button>
+                              ) : webTradeRole === 'BUYER' ? (
+                                <Button
+                                  disabled={webTradeStatus === 'ACTIVE' || webTradeStatus === 'PAID'}
+                                  onClick={() => {
+                                    if (webTradeStatus === 'REQUESTED') handleWebPayEscrow({})
+                                    else if (webTradeStatus === 'SHIPPED') handleWebConfirmPurchase({})
+                                    else if (webTradeStatus === 'CONFIRMED') setIsWebReviewOpen(true)
+                                  }}
+                                  size="sm"
+                                  className="h-7 text-[11px] px-2.5 rounded-lg bg-[#FF3B6B] hover:bg-[#e62e5c] text-white font-bold shrink-0 disabled:bg-slate-400"
+                                >
+                                  {webTradeStatus === 'REQUESTED'
+                                    ? '에스크로 결제'
+                                    : webTradeStatus === 'PAID'
+                                    ? '발송 준비중'
+                                    : webTradeStatus === 'SHIPPED'
+                                    ? '구매확정'
+                                    : webTradeStatus === 'CONFIRMED'
+                                    ? '판매자 후기'
+                                    : '결제 대기'}
+                                </Button>
+                              ) : (
+                                <span className="text-[11px] font-bold text-slate-500 px-2">안전결제</span>
+                              )}
                             </div>
                           )}
 
@@ -8793,6 +8829,7 @@ export default function CustomerWebStorefrontPage() {
                                         type={String(msg.type)}
                                         meta={msg.meta || {}}
                                         tradeStatus={webTradeStatus}
+                                        tradeRole={webTradeRole}
                                         busy={webTradeBusy}
                                         onPayEscrow={handleWebPayEscrow}
                                         onOpenShipment={() => setIsWebShipmentOpen(true)}
@@ -8870,6 +8907,7 @@ export default function CustomerWebStorefrontPage() {
                                             type={String(msg.type)}
                                             meta={msg.meta || {}}
                                             tradeStatus={webTradeStatus}
+                                            tradeRole={webTradeRole}
                                             busy={webTradeBusy}
                                             onPayEscrow={handleWebPayEscrow}
                                             onOpenShipment={() => setIsWebShipmentOpen(true)}
@@ -9104,40 +9142,49 @@ export default function CustomerWebStorefrontPage() {
                                     <span className="text-xs font-bold text-slate-700">선물하기</span>
                                   </div>
                                 </div>
-                                {(activeChatRoom.type === 'MARKET' || Boolean(activeChatRoom.productInfo)) && (
-                                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setIsAttachSheetOpen(false)
-                                        setIsWebEscrowReqOpen(true)
-                                      }}
-                                      className="rounded-xl border border-rose-200 bg-[#FFF1F2] py-2 px-1 text-[11px] font-bold text-[#FF3B6B] hover:bg-rose-100"
-                                    >
-                                      안전결제 요청
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setIsAttachSheetOpen(false)
-                                        setIsWebShipmentOpen(true)
-                                      }}
-                                      className="rounded-xl border border-blue-200 bg-blue-50 py-2 px-1 text-[11px] font-bold text-blue-700 hover:bg-blue-100"
-                                    >
-                                      송장 등록
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setIsAttachSheetOpen(false)
-                                        setIsWebReviewOpen(true)
-                                      }}
-                                      className="rounded-xl border border-amber-200 bg-amber-50 py-2 px-1 text-[11px] font-bold text-amber-700 hover:bg-amber-100"
-                                    >
-                                      거래후기
-                                    </button>
-                                  </div>
-                                )}
+                                {(activeChatRoom.type === 'MARKET' || Boolean(activeChatRoom.productInfo)) &&
+                                  (webTradeRole === 'SELLER' ||
+                                    (webTradeStatus === 'CONFIRMED' && webTradeRole === 'BUYER')) && (
+                                    <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+                                      {webTradeRole === 'SELLER' && (
+                                        <>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setIsAttachSheetOpen(false)
+                                              setIsWebEscrowReqOpen(true)
+                                            }}
+                                            className="flex-1 rounded-xl border border-rose-200 bg-[#FFF1F2] py-2 px-2 text-[11px] font-bold text-[#FF3B6B] hover:bg-rose-100"
+                                          >
+                                            안전결제 요청
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setIsAttachSheetOpen(false)
+                                              setIsWebShipmentOpen(true)
+                                            }}
+                                            className="flex-1 rounded-xl border border-blue-200 bg-blue-50 py-2 px-2 text-[11px] font-bold text-blue-700 hover:bg-blue-100"
+                                          >
+                                            송장 등록
+                                          </button>
+                                        </>
+                                      )}
+                                      {webTradeStatus === 'CONFIRMED' &&
+                                        (webTradeRole === 'SELLER' || webTradeRole === 'BUYER') && (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setIsAttachSheetOpen(false)
+                                              setIsWebReviewOpen(true)
+                                            }}
+                                            className="flex-1 rounded-xl border border-amber-200 bg-amber-50 py-2 px-2 text-[11px] font-bold text-amber-700 hover:bg-amber-100"
+                                          >
+                                            {webTradeRole === 'SELLER' ? '구매자 후기' : '판매자 후기'}
+                                          </button>
+                                        )}
+                                    </div>
+                                  )}
                               </div>
                             </div>
                           )}

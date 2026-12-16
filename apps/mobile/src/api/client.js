@@ -2296,9 +2296,10 @@ export const apiClient = {
     };
   },
 
-  async getRoomTradeState(roomId) {
+  async getRoomTradeState(roomId, userId) {
     if (!roomId) return null;
-    const { data } = await client.get(`/chats/rooms/${encodeURIComponent(String(roomId).trim())}/trade-state`);
+    const qs = userId ? `?userId=${encodeURIComponent(String(userId).trim())}` : '';
+    const { data } = await client.get(`/chats/rooms/${encodeURIComponent(String(roomId).trim())}/trade-state${qs}`);
     return data;
   },
 
