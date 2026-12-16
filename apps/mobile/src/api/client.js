@@ -2296,6 +2296,58 @@ export const apiClient = {
     };
   },
 
+  async getRoomTradeState(roomId) {
+    if (!roomId) return null;
+    const { data } = await client.get(`/chats/rooms/${encodeURIComponent(String(roomId).trim())}/trade-state`);
+    return data;
+  },
+
+  async requestTradeEscrow(roomId, payload = {}) {
+    const { data } = await client.post(
+      `/chats/rooms/${encodeURIComponent(String(roomId).trim())}/escrow-request`,
+      payload,
+    );
+    return data;
+  },
+
+  async payTradeEscrow(roomId, payload = {}) {
+    const { data } = await client.post(
+      `/chats/rooms/${encodeURIComponent(String(roomId).trim())}/escrow-pay`,
+      payload,
+    );
+    return data;
+  },
+
+  async registerTradeShipment(roomId, payload = {}) {
+    const { data } = await client.post(
+      `/chats/rooms/${encodeURIComponent(String(roomId).trim())}/shipment`,
+      payload,
+    );
+    return data;
+  },
+
+  async confirmTradePurchase(roomId, payload = {}) {
+    const { data } = await client.post(
+      `/chats/rooms/${encodeURIComponent(String(roomId).trim())}/confirm`,
+      payload,
+    );
+    return data;
+  },
+
+  async submitTradeReview(roomId, payload = {}) {
+    const { data } = await client.post(
+      `/chats/rooms/${encodeURIComponent(String(roomId).trim())}/review`,
+      payload,
+    );
+    return data;
+  },
+
+  async getUserTradeReviews(userId) {
+    if (!userId) return { reviewCount: 0, avgMannerRating: 5.0, mannerBadges: [], recentReviews: [] };
+    const { data } = await client.get(`/chats/users/${encodeURIComponent(String(userId).trim())}/trade-reviews`);
+    return data;
+  },
+
   async followAccount(targetAccountId) {
     if (!targetAccountId) {
       throw normalizeError(new Error('팔로우 대상 계정 ID가 필요합니다.'));

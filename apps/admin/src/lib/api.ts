@@ -3267,6 +3267,51 @@ export async function sendChatGift(payload: {
   }
 }
 
+export async function getRoomTradeState(roomId: string): Promise<any> {
+  if (!roomId) return null
+  try {
+    const res = await api.get(`/chats/rooms/${encodeURIComponent(roomId)}/trade-state`)
+    return res?.data ?? res
+  } catch {
+    return null
+  }
+}
+
+export async function requestTradeEscrow(roomId: string, payload: any): Promise<any> {
+  const res = await api.post(`/chats/rooms/${encodeURIComponent(roomId)}/escrow-request`, payload)
+  return res?.data ?? res
+}
+
+export async function payTradeEscrow(roomId: string, payload: any): Promise<any> {
+  const res = await api.post(`/chats/rooms/${encodeURIComponent(roomId)}/escrow-pay`, payload)
+  return res?.data ?? res
+}
+
+export async function registerTradeShipment(roomId: string, payload: any): Promise<any> {
+  const res = await api.post(`/chats/rooms/${encodeURIComponent(roomId)}/shipment`, payload)
+  return res?.data ?? res
+}
+
+export async function confirmTradePurchase(roomId: string, payload: any): Promise<any> {
+  const res = await api.post(`/chats/rooms/${encodeURIComponent(roomId)}/confirm`, payload)
+  return res?.data ?? res
+}
+
+export async function submitTradeReview(roomId: string, payload: any): Promise<any> {
+  const res = await api.post(`/chats/rooms/${encodeURIComponent(roomId)}/review`, payload)
+  return res?.data ?? res
+}
+
+export async function getUserTradeReviews(userId: string): Promise<any> {
+  if (!userId) return { reviewCount: 0, avgMannerRating: 5.0, mannerBadges: [], recentReviews: [] }
+  try {
+    const res = await api.get(`/chats/users/${encodeURIComponent(userId)}/trade-reviews`)
+    return res?.data ?? res
+  } catch {
+    return { reviewCount: 0, avgMannerRating: 5.0, mannerBadges: [], recentReviews: [] }
+  }
+}
+
 export async function getChatMessages(chatId: string): Promise<any[]> {
   try {
     const res = await api.get(`/chats/${chatId}/messages`)

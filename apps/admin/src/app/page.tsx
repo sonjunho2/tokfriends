@@ -131,7 +131,22 @@ import {
   sendChatGift,
   getChatMessages,
   uploadChatMedia,
+  getRoomTradeState,
+  requestTradeEscrow,
+  payTradeEscrow,
+  registerTradeShipment,
+  confirmTradePurchase,
+  submitTradeReview,
 } from '@/lib/api'
+import {
+  TRADE_CARD_TYPES,
+  WebTradeBubbleCard,
+  WebEscrowRequestModal,
+  WebShipmentRegisterModal,
+  WebTradeReviewModal,
+  detectBankAccountText,
+  getTradeStatusBadge,
+} from '@/components/TradeChatWidgets'
 import { resolveDisplayImageUrl, getCategoryFallbackImage } from '@/lib/normalize'
 import { STANDARD_CATEGORIES, getCategoriesForContext, resolveStandardCategory } from '@/lib/categories'
 import { io, type Socket } from 'socket.io-client'
@@ -362,7 +377,8 @@ export interface ChatMessageItem {
   time: string
   isMe?: boolean
   unread?: boolean
-  type?: 'text' | 'media' | 'gift' | 'system'
+  type?: string
+  meta?: any
   media?: {
     uri: string
   }
@@ -2031,6 +2047,12 @@ export default function CustomerWebStorefrontPage() {
   const [reportReasonText, setReportReasonText] = useState('')
   const [isSubmittingReport, setIsSubmittingReport] = useState(false)
   const [isAttachSheetOpen, setIsAttachSheetOpen] = useState(false)
+  const [webTradeStatus, setWebTradeStatus] = useState<string>('ACTIVE')
+  const [isWebEscrowReqOpen, setIsWebEscrowReqOpen] = useState(false)
+  const [isWebShipmentOpen, setIsWebShipmentOpen] = useState(false)
+  const [isWebReviewOpen, setIsWebReviewOpen] = useState(false)
+  const [webTradeBusy, setWebTradeBusy] = useState(false)
+  const [webBankNudge, setWebBankNudge] = useState(false)
   const chatFileInputRef = useRef<HTMLInputElement>(null)
   const [sudaInputText, setSudaInputText] = useState('')
   const [isCreateSudaRoomOpen, setIsCreateSudaRoomOpen] = useState(false)
@@ -3208,6 +3230,7 @@ export default function CustomerWebStorefrontPage() {
                   isMe,
                   unread: isMe ? !m.readAt : false,
                   type: isMediaMsg ? 'media' : (m.type || 'text'),
+                  meta: m.meta || undefined,
                   media: isMediaMsg ? { uri: rawContent } : undefined,
                 }
               })
@@ -5015,6 +5038,181 @@ export default function CustomerWebStorefrontPage() {
   }
 
   // 1:1 Chat Send
+  useEffect(() => {
+    const isTrade = activeChatRoom?.type === 'MARKET' || Boolean(activeChatRoom?.productInfo)
+    if (!isTrade || !activeChatRoom?.id) {
+      setWebTradeStatus('ACTIVE')
+      return
+    }
+    let mounted = true
+    getRoomTradeState(activeChatRoom.id)
+      .then((res) => {
+        if (mounted && res?.tradeStatus) {
+          setWebTradeStatus(res.tradeStatus)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      mounted = false
+    }
+  }, [activeChatRoom?.id, activeChatRoom?.type, activeChatRoom?.productInfo])
+
+  const appendWebTradeMessage = (serverMsg: any, fallbackSummary: string) => {
+    if (!activeChatRoom) return
+    const nextMsg: ChatMessageItem = {
+      id: serverMsg?.id || `msg-trade-${Date.now()}`,
+      senderId: 'me',
+      senderNickname: user?.nickname || '나',
+      text: serverMsg?.content || fallbackSummary,
+      time: '방금',
+      isMe: true,
+      type: serverMsg?.type || 'text',
+      meta: serverMsg?.meta || undefined,
+    }
+    const updatedRoom: ChatRoomItem = {
+      ...activeChatRoom,
+      lastMessage: nextMsg.text,
+      lastTime: '방금',
+      messages: [...activeChatRoom.messages, nextMsg],
+    }
+    setActiveChatRoom(updatedRoom)
+    setChatRooms((prev) => prev.map((r) => (r.id === updatedRoom.id ? updatedRoom : r)))
+  }
+
+  const handleWebRequestEscrow = async ({
+    agreedPrice,
+    includeShipping,
+    shippingFee,
+  }: {
+    agreedPrice: number
+    includeShipping: boolean
+    shippingFee: number
+  }) => {
+    if (!activeChatRoom || webTradeBusy) return
+    try {
+      setWebTradeBusy(true)
+      const res = await requestTradeEscrow(activeChatRoom.id, {
+        userId: user?.id || 'u-tester-02',
+        peerId: activeChatRoom.targetUserId,
+        peerName: activeChatRoom.targetNickname,
+        usedProductId: activeChatRoom.productInfo?.id,
+        productTitle: activeChatRoom.productInfo?.title || activeChatRoom.targetNickname,
+        productPrice: activeChatRoom.productInfo?.price || agreedPrice,
+        productImage: activeChatRoom.productInfo?.image,
+        agreedPrice,
+        includeShipping,
+        shippingFee,
+      })
+      appendWebTradeMessage(res?.message || res?.data, `안전결제 요청서 (${agreedPrice.toLocaleString()}원)`)
+      setWebTradeStatus('REQUESTED')
+      setIsWebEscrowReqOpen(false)
+    } catch (err: any) {
+      toast({ title: '요청 실패', description: err?.message || '안전결제 요청에 실패했습니다.', variant: 'destructive' })
+    } finally {
+      setWebTradeBusy(false)
+    }
+  }
+
+  const handleWebPayEscrow = async (meta: any) => {
+    if (!activeChatRoom || webTradeBusy) return
+    try {
+      setWebTradeBusy(true)
+      const res = await payTradeEscrow(activeChatRoom.id, {
+        userId: user?.id || 'u-tester-02',
+        usedProductId: meta?.usedProductId || activeChatRoom.productInfo?.id,
+        totalAmount: meta?.totalAmount || activeChatRoom.productInfo?.price,
+        agreedPrice: meta?.agreedPrice || activeChatRoom.productInfo?.price,
+        sellerId: meta?.sellerId || activeChatRoom.targetUserId,
+        productTitle: meta?.productTitle || activeChatRoom.productInfo?.title,
+      })
+      appendWebTradeMessage(res?.message || res?.data, '에스크로 안전결제 완료')
+      setWebTradeStatus('PAID')
+    } catch (err: any) {
+      toast({ title: '결제 실패', description: err?.message || '안전결제 처리에 실패했습니다.', variant: 'destructive' })
+    } finally {
+      setWebTradeBusy(false)
+    }
+  }
+
+  const handleWebRegisterShipment = async ({
+    courierCode,
+    courierName,
+    trackingNumber,
+  }: {
+    courierCode: string
+    courierName: string
+    trackingNumber: string
+  }) => {
+    if (!activeChatRoom || webTradeBusy) return
+    try {
+      setWebTradeBusy(true)
+      const res = await registerTradeShipment(activeChatRoom.id, {
+        userId: user?.id || 'u-tester-02',
+        usedProductId: activeChatRoom.productInfo?.id,
+        productTitle: activeChatRoom.productInfo?.title,
+        courierCode,
+        courierName,
+        trackingNumber,
+      })
+      appendWebTradeMessage(res?.message || res?.data, `택배 송장 등록 (${courierName} ${trackingNumber})`)
+      setWebTradeStatus('SHIPPED')
+      setIsWebShipmentOpen(false)
+    } catch (err: any) {
+      toast({ title: '송장 등록 실패', description: err?.message || '송장을 등록하지 못했습니다.', variant: 'destructive' })
+    } finally {
+      setWebTradeBusy(false)
+    }
+  }
+
+  const handleWebConfirmPurchase = async (meta: any) => {
+    if (!activeChatRoom || webTradeBusy) return
+    try {
+      setWebTradeBusy(true)
+      const res = await confirmTradePurchase(activeChatRoom.id, {
+        userId: user?.id || 'u-tester-02',
+        usedProductId: meta?.usedProductId || activeChatRoom.productInfo?.id,
+        sellerId: meta?.sellerId || activeChatRoom.targetUserId,
+        totalAmount: meta?.totalAmount || activeChatRoom.productInfo?.price,
+        productTitle: meta?.productTitle || activeChatRoom.productInfo?.title,
+      })
+      appendWebTradeMessage(res?.message || res?.data, '구매확정 및 판매자 정산 완료')
+      setWebTradeStatus('CONFIRMED')
+    } catch (err: any) {
+      toast({ title: '구매확정 실패', description: err?.message || '구매확정 처리에 실패했습니다.', variant: 'destructive' })
+    } finally {
+      setWebTradeBusy(false)
+    }
+  }
+
+  const handleWebSubmitReview = async ({
+    rating,
+    tags,
+    comment,
+  }: {
+    rating: number
+    tags: string[]
+    comment: string
+  }) => {
+    if (!activeChatRoom || webTradeBusy) return
+    try {
+      setWebTradeBusy(true)
+      const res = await submitTradeReview(activeChatRoom.id, {
+        userId: user?.id || 'u-tester-02',
+        usedProductId: activeChatRoom.productInfo?.id,
+        targetUserId: activeChatRoom.targetUserId,
+        rating,
+        tags,
+        comment,
+      })
+      appendWebTradeMessage(res?.message || res?.data, `매너 거래후기 (${rating}.0점)`)
+      setIsWebReviewOpen(false)
+    } catch (err: any) {
+      toast({ title: '후기 등록 실패', description: err?.message || '거래후기를 등록하지 못했습니다.', variant: 'destructive' })
+    } finally {
+      setWebTradeBusy(false)
+    }
+  }
+
   const handleSendMessage = async () => {
     if (!chatInputText.trim() || !activeChatRoom) return
     const text = chatInputText.trim()
@@ -5048,6 +5246,7 @@ export default function CustomerWebStorefrontPage() {
       console.warn('Failed to save chat rooms to localStorage', e)
     }
     setChatInputText('')
+    setWebBankNudge(false)
 
     // 백엔드 REST API 및 Socket.io 실시간 전송
     try {
@@ -8252,6 +8451,7 @@ export default function CustomerWebStorefrontPage() {
                                             isMe,
                                             unread: isMe ? !m.readAt : false,
                                             type: isMediaMsg ? 'media' : (m.type || 'text'),
+                                            meta: m.meta || undefined,
                                             media: isMediaMsg ? { uri: rawContent } : undefined,
                                             gift: m.type === 'gift' ? {
                                               id: m.id || 'gift-' + Date.now(),
@@ -8494,39 +8694,63 @@ export default function CustomerWebStorefrontPage() {
                           </div>
 
                           {/* 거래 물품 상단 바 (MARKET 톡인 경우) */}
-                          {activeChatRoom.productInfo && (
-                            <div className="flex items-center justify-between p-2 bg-white/90 backdrop-blur-xs border-b border-slate-200 text-xs shrink-0">
+                          {(activeChatRoom.type === 'MARKET' || Boolean(activeChatRoom.productInfo)) && (
+                            <div className="flex items-center justify-between p-2.5 bg-white/95 backdrop-blur-xs border-b border-slate-200 text-xs shrink-0 gap-2">
                               <div className="flex items-center gap-2 min-w-0">
-                                <img
-                                  src={activeChatRoom.productInfo.image}
-                                  alt="prod"
-                                  className="h-8 w-8 rounded-lg object-cover shrink-0"
-                                />
+                                {activeChatRoom.productInfo?.image && (
+                                  <img
+                                    src={activeChatRoom.productInfo.image}
+                                    alt="prod"
+                                    className="h-9 w-9 rounded-lg object-cover shrink-0 border border-slate-200"
+                                  />
+                                )}
                                 <div className="min-w-0">
-                                  <span className="font-bold text-[11px] text-slate-900 line-clamp-1">
-                                    {activeChatRoom.productInfo.title}
-                                  </span>
-                                  <span className="font-black text-[11px] text-orange-600 block">
-                                    {activeChatRoom.productInfo.price.toLocaleString()}원
+                                  <div className="flex items-center gap-1.5">
+                                    <span
+                                      className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-bold shrink-0 ${getTradeStatusBadge(webTradeStatus).className}`}
+                                    >
+                                      {getTradeStatusBadge(webTradeStatus).label}
+                                    </span>
+                                    <span className="font-bold text-[11px] text-slate-900 line-clamp-1">
+                                      {activeChatRoom.productInfo?.title || activeChatRoom.targetNickname || '중고거래 상품'}
+                                    </span>
+                                  </div>
+                                  <span className="font-black text-[11px] text-[#FF3B6B] block">
+                                    {(activeChatRoom.productInfo?.price || 0).toLocaleString()}원
                                   </span>
                                 </div>
                               </div>
                               <Button
                                 onClick={() => {
-                                  setCheckoutTarget({
-                                    title: activeChatRoom.productInfo!.title,
-                                    price: activeChatRoom.productInfo!.price,
-                                    shippingFee: 0,
-                                    image: activeChatRoom.productInfo!.image,
-                                    isUsed: true,
-                                  })
-                                  setIsCheckoutOpen(true)
+                                  if (webTradeStatus === 'PAID') setIsWebShipmentOpen(true)
+                                  else if (webTradeStatus === 'SHIPPED') handleWebConfirmPurchase({})
+                                  else if (webTradeStatus === 'CONFIRMED') setIsWebReviewOpen(true)
+                                  else setIsWebEscrowReqOpen(true)
                                 }}
                                 size="sm"
-                                className="h-6 text-[10px] px-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold shrink-0"
+                                className="h-7 text-[11px] px-2.5 rounded-lg bg-[#FF3B6B] hover:bg-[#e62e5c] text-white font-bold shrink-0"
+                              >
+                                {webTradeStatus === 'PAID'
+                                  ? '송장 등록'
+                                  : webTradeStatus === 'SHIPPED'
+                                  ? '구매확정'
+                                  : webTradeStatus === 'CONFIRMED'
+                                  ? '거래후기'
+                                  : '안전결제 요청'}
+                              </Button>
+                            </div>
+                          )}
+
+                          {(activeChatRoom.type === 'MARKET' || Boolean(activeChatRoom.productInfo)) && webBankNudge && (
+                            <div className="flex items-center justify-between gap-2 bg-[#FFF1F2] border-b border-[#FECDD3] px-3 py-1.5 text-[11px] text-[#9F1239] shrink-0">
+                              <span className="font-semibold">계좌이체 유도 주의! 모꼬 에스크로 안전결제로 안전하게 거래하세요.</span>
+                              <button
+                                type="button"
+                                onClick={() => setIsWebEscrowReqOpen(true)}
+                                className="font-bold text-[#FF3B6B] shrink-0 hover:underline"
                               >
                                 안전결제
-                              </Button>
+                              </button>
                             </div>
                           )}
 
@@ -8564,7 +8788,18 @@ export default function CustomerWebStorefrontPage() {
                                       })()}
                                       <span>{msg.time}</span>
                                     </div>
-                                    {msg.media?.uri ? (
+                                    {TRADE_CARD_TYPES.includes(String(msg.type || '')) ? (
+                                      <WebTradeBubbleCard
+                                        type={String(msg.type)}
+                                        meta={msg.meta || {}}
+                                        tradeStatus={webTradeStatus}
+                                        busy={webTradeBusy}
+                                        onPayEscrow={handleWebPayEscrow}
+                                        onOpenShipment={() => setIsWebShipmentOpen(true)}
+                                        onConfirmPurchase={handleWebConfirmPurchase}
+                                        onOpenReview={() => setIsWebReviewOpen(true)}
+                                      />
+                                    ) : msg.media?.uri ? (
                                       <div className="rounded-2xl rounded-tr-xs overflow-hidden shadow-xs border border-white/50 bg-slate-900/10 max-w-[210px]">
                                         <img
                                           src={resolveDisplayImageUrl(msg.media.uri)}
@@ -8630,7 +8865,18 @@ export default function CustomerWebStorefrontPage() {
                                         })()}
                                       </span>
                                       <div className="flex items-end gap-1.5">
-                                        {msg.media?.uri ? (
+                                        {TRADE_CARD_TYPES.includes(String(msg.type || '')) ? (
+                                          <WebTradeBubbleCard
+                                            type={String(msg.type)}
+                                            meta={msg.meta || {}}
+                                            tradeStatus={webTradeStatus}
+                                            busy={webTradeBusy}
+                                            onPayEscrow={handleWebPayEscrow}
+                                            onOpenShipment={() => setIsWebShipmentOpen(true)}
+                                            onConfirmPurchase={handleWebConfirmPurchase}
+                                            onOpenReview={() => setIsWebReviewOpen(true)}
+                                          />
+                                        ) : msg.media?.uri ? (
                                           <div className="rounded-2xl rounded-tl-xs overflow-hidden shadow-xs border border-white/50 bg-slate-900/10 max-w-[210px]">
                                             <img
                                               src={resolveDisplayImageUrl(msg.media.uri)}
@@ -8777,7 +9023,13 @@ export default function CustomerWebStorefrontPage() {
                             {/* 메시지 인풋 */}
                             <Input
                               value={chatInputText}
-                              onChange={(e) => setChatInputText(e.target.value)}
+                              onChange={(e) => {
+                                const val = e.target.value
+                                setChatInputText(val)
+                                if (activeChatRoom?.type === 'MARKET' || activeChatRoom?.productInfo) {
+                                  setWebBankNudge(detectBankAccountText(val))
+                                }
+                              }}
                               placeholder="메시지 입력..."
                               className="h-8 text-xs bg-slate-100 border-none focus-visible:ring-0 rounded-full px-3"
                               onKeyDown={(e) => {
@@ -8852,9 +9104,64 @@ export default function CustomerWebStorefrontPage() {
                                     <span className="text-xs font-bold text-slate-700">선물하기</span>
                                   </div>
                                 </div>
+                                {(activeChatRoom.type === 'MARKET' || Boolean(activeChatRoom.productInfo)) && (
+                                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setIsAttachSheetOpen(false)
+                                        setIsWebEscrowReqOpen(true)
+                                      }}
+                                      className="rounded-xl border border-rose-200 bg-[#FFF1F2] py-2 px-1 text-[11px] font-bold text-[#FF3B6B] hover:bg-rose-100"
+                                    >
+                                      안전결제 요청
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setIsAttachSheetOpen(false)
+                                        setIsWebShipmentOpen(true)
+                                      }}
+                                      className="rounded-xl border border-blue-200 bg-blue-50 py-2 px-1 text-[11px] font-bold text-blue-700 hover:bg-blue-100"
+                                    >
+                                      송장 등록
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setIsAttachSheetOpen(false)
+                                        setIsWebReviewOpen(true)
+                                      }}
+                                      className="rounded-xl border border-amber-200 bg-amber-50 py-2 px-1 text-[11px] font-bold text-amber-700 hover:bg-amber-100"
+                                    >
+                                      거래후기
+                                    </button>
+                                  </div>
+                                )}
                               </div>
                             </div>
                           )}
+
+                          <WebEscrowRequestModal
+                            open={isWebEscrowReqOpen}
+                            defaultPrice={Number(activeChatRoom?.productInfo?.price || 10000)}
+                            productTitle={activeChatRoom?.productInfo?.title || activeChatRoom?.targetNickname || '중고거래 상품'}
+                            busy={webTradeBusy}
+                            onClose={() => setIsWebEscrowReqOpen(false)}
+                            onSubmit={handleWebRequestEscrow}
+                          />
+                          <WebShipmentRegisterModal
+                            open={isWebShipmentOpen}
+                            busy={webTradeBusy}
+                            onClose={() => setIsWebShipmentOpen(false)}
+                            onSubmit={handleWebRegisterShipment}
+                          />
+                          <WebTradeReviewModal
+                            open={isWebReviewOpen}
+                            busy={webTradeBusy}
+                            onClose={() => setIsWebReviewOpen(false)}
+                            onSubmit={handleWebSubmitReview}
+                          />
 
                           {/* (E-2) 🚨 신고하기 모달 (첨부 이미지 도안 일치) */}
                           {isReportModalOpen && (

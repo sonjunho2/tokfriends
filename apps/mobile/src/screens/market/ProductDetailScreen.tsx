@@ -78,6 +78,33 @@ export default function ProductDetailScreen({ route, navigation }: any) {
   const [cartCount, setCartCount] = useState<number>(0);
   const [cartModalVisible, setCartModalVisible] = useState<boolean>(false);
   const [cartItems, setCartItems] = useState<any[]>([]);
+  const [sellerTradeReviews, setSellerTradeReviews] = useState<{
+    reviewCount: number;
+    avgMannerRating: number;
+    mannerBadges: Array<{ label: string; count: number }>;
+  } | null>(null);
+
+  useEffect(() => {
+    const sellerId = product?.seller?.id;
+    if (!sellerId) return;
+    let mounted = true;
+    http
+      .get(`/chats/users/${encodeURIComponent(sellerId)}/trade-reviews`)
+      .then((res: any) => {
+        const data = res?.data ?? res;
+        if (mounted && data) {
+          setSellerTradeReviews({
+            reviewCount: Number(data.reviewCount || 0),
+            avgMannerRating: Number(data.avgMannerRating || 5.0),
+            mannerBadges: Array.isArray(data.mannerBadges) ? data.mannerBadges : [],
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [product?.seller?.id]);
   const [optionSheetVisible, setOptionSheetVisible] = useState<boolean>(false);
   const [selectedOption, setSelectedOption] = useState<any>(null);
 
@@ -1102,6 +1129,50 @@ export default function ProductDetailScreen({ route, navigation }: any) {
             <Text style={styles.trustScoreLabel}>매너신뢰온도</Text>
           </View>
         </View>
+
+        {sellerTradeReviews && (
+          <View
+            style={{
+              marginHorizontal: 16,
+              marginBottom: 12,
+              backgroundColor: '#F8FAFC',
+              borderWidth: 1,
+              borderColor: '#E2E8F0',
+              borderRadius: 12,
+              padding: 12,
+              gap: 8,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="star" size={14} color="#F59E0B" />
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A' }}>
+                  거래후기 {sellerTradeReviews.reviewCount}건 · 매너 평점 {sellerTradeReviews.avgMannerRating.toFixed(1)}
+                </Text>
+              </View>
+              <Text style={{ fontSize: 11, fontWeight: '600', color: '#64748B' }}>에스크로 인증</Text>
+            </View>
+            {sellerTradeReviews.mannerBadges.length > 0 && (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {sellerTradeReviews.mannerBadges.map((b, i) => (
+                  <View
+                    key={i}
+                    style={{
+                      backgroundColor: '#FFF1F2',
+                      borderRadius: 999,
+                      paddingHorizontal: 9,
+                      paddingVertical: 4,
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '600', color: '#FF3B6B' }}>
+                      {b.label} ({b.count})
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+        )}
 
         <View style={styles.divider} />
 

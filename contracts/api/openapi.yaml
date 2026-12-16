@@ -1553,6 +1553,86 @@ paths:
             schema:
               $ref: "#/components/schemas/ChatRoomRequest"
       description: " Aliases: /chats/chat/rooms, /chats/chats/rooms, /chats/conversations."
+  /chats/rooms/{roomId}/trade-state:
+    get:
+      summary: "Get used-trade escrow state for chat room"
+      tags:
+        - "chats"
+      responses:
+        200:
+          description: "Room trade state"
+      security:
+        -
+          bearerAuth:
+
+  /chats/rooms/{roomId}/escrow-request:
+    post:
+      summary: "Send used-trade escrow payment request card in chat"
+      tags:
+        - "chats"
+      responses:
+        200:
+          description: "Escrow request card created"
+      security:
+        -
+          bearerAuth:
+
+  /chats/rooms/{roomId}/escrow-pay:
+    post:
+      summary: "Pay used-trade escrow in chat"
+      tags:
+        - "chats"
+      responses:
+        200:
+          description: "Escrow paid"
+      security:
+        -
+          bearerAuth:
+
+  /chats/rooms/{roomId}/shipment:
+    post:
+      summary: "Register shipment tracking in used-trade chat"
+      tags:
+        - "chats"
+      responses:
+        200:
+          description: "Shipment registered"
+      security:
+        -
+          bearerAuth:
+
+  /chats/rooms/{roomId}/confirm:
+    post:
+      summary: "Confirm purchase and release escrow in used-trade chat"
+      tags:
+        - "chats"
+      responses:
+        200:
+          description: "Purchase confirmed"
+      security:
+        -
+          bearerAuth:
+
+  /chats/rooms/{roomId}/review:
+    post:
+      summary: "Submit mutual manner trade review in chat"
+      tags:
+        - "chats"
+      responses:
+        200:
+          description: "Trade review submitted"
+      security:
+        -
+          bearerAuth:
+
+  /chats/users/{userId}/trade-reviews:
+    get:
+      summary: "Get accumulated trade review summary for user"
+      tags:
+        - "chats"
+      responses:
+        200:
+          description: "User trade review summary"
   /chats/direct:
     post:
       summary: "Ensure direct chat"

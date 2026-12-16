@@ -18,6 +18,7 @@ export interface ChatMessageItem {
   giftPoints?: number | null;
   giftName?: string | null;
   giftIcon?: string | null;
+  meta?: Record<string, any> | null;
   isFlagged?: boolean;
   flagNotice?: string | null;
 }
@@ -53,6 +54,13 @@ export interface ChatRoomItem {
   retentionUntil?: string | null;
   retentionBasis?: string | null;
   flaggedReason?: string | null;
+  usedProductId?: string | null;
+  marketItemId?: string | null;
+  tradeStatus?: string | null;
+  productTitle?: string | null;
+  productPrice?: number | null;
+  productImage?: string | null;
+  sellerId?: string | null;
 }
 
 export interface ChatSafetyPolicyRule {
@@ -413,6 +421,7 @@ export class ChatService implements OnModuleInit {
 
   onModuleInit() {
     this.loadFromDisk();
+    void this.ensureTradeTables().catch(() => {});
   }
 
   private loadFromDisk() {
@@ -986,10 +995,35 @@ export class ChatService implements OnModuleInit {
 
   async createChatRoom(
     userId: string,
-    dto: { title: string; category?: string; entryFee?: number; isGroup?: boolean; targetUserId?: string },
+    dto: {
+      title: string;
+      category?: string;
+      entryFee?: number;
+      isGroup?: boolean;
+      targetUserId?: string;
+      usedProductId?: string;
+      marketItemId?: string;
+      productTitle?: string;
+      productPrice?: number;
+      productImage?: string;
+      sellerId?: string;
+    },
   ): Promise<ChatRoomItem> {
     const title = String(dto.title || '').trim();
     const fee = Math.max(0, Number(dto.entryFee || 0));
+    const linkedProductId = String(dto.usedProductId || dto.marketItemId || '').trim() || null;
+
+    if (linkedProductId && dto.targetUserId) {
+      const existingTradeRoom = this.rooms.find(
+        (r) =>
+          (r.usedProductId === linkedProductId || r.marketItemId === linkedProductId) &&
+          r.participantIds.includes(userId) &&
+          r.participantIds.includes(String(dto.targetUserId).trim()),
+      );
+      if (existingTradeRoom) {
+        return existingTradeRoom;
+      }
+    }
 
     // 호스트(개설자 본인) 정보 조회
     let hostName = '나';
@@ -1083,6 +1117,13 @@ export class ChatService implements OnModuleInit {
       lastMessageAt: new Date().toISOString(),
       unreadCount: 0,
       createdAt: new Date().toISOString(),
+      usedProductId: linkedProductId,
+      marketItemId: linkedProductId,
+      tradeStatus: linkedProductId ? 'ACTIVE' : null,
+      productTitle: dto.productTitle ? String(dto.productTitle).trim() : null,
+      productPrice: dto.productPrice != null ? Number(dto.productPrice) : null,
+      productImage: dto.productImage ? String(dto.productImage).trim() : null,
+      sellerId: dto.sellerId ? String(dto.sellerId).trim() : (linkedProductId ? targetUserId : null),
     };
 
     this.rooms.unshift(newRoom);
@@ -2255,6 +2296,689 @@ export class ChatService implements OnModuleInit {
       ok: true,
       request: req,
     };
+  }
+
+  // ============================================================================
+  // 중고거래 채팅 인라인 에스크로 · 송장 등록 · 구매확정 · 상호 매너 거래후기
+  // ============================================================================
+
+  private async ensureTradeTables(): Promise<void> {
+    try {
+      await this.prisma.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS "ChatTradeEscrow" (
+          "id" TEXT PRIMARY KEY,
+          "roomId" TEXT UNIQUE NOT NULL,
+          "usedProductId" TEXT NOT NULL,
+          "sellerId" TEXT NOT NULL,
+          "buyerId" TEXT NOT NULL,
+          "agreedPrice" INTEGER NOT NULL,
+          "shippingFee" INTEGER NOT NULL DEFAULT 0,
+          "includeShipping" BOOLEAN NOT NULL DEFAULT true,
+          "totalAmount" INTEGER NOT NULL,
+          "status" TEXT NOT NULL DEFAULT 'REQUESTED',
+          "courierCode" TEXT,
+          "courierName" TEXT,
+          "trackingNumber" TEXT,
+          "paidAt" TIMESTAMP(3),
+          "shippedAt" TIMESTAMP(3),
+          "confirmedAt" TIMESTAMP(3),
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+      await this.prisma.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS "TradeReview" (
+          "id" TEXT PRIMARY KEY,
+          "roomId" TEXT NOT NULL,
+          "usedProductId" TEXT NOT NULL,
+          "reviewerId" TEXT NOT NULL,
+          "targetUserId" TEXT NOT NULL,
+          "role" TEXT NOT NULL DEFAULT 'BUYER',
+          "rating" INTEGER NOT NULL DEFAULT 5,
+          "tags" JSONB NOT NULL DEFAULT '[]',
+          "comment" TEXT,
+          "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE ("roomId", "reviewerId")
+        );
+      `);
+    } catch (e: any) {
+      this.logger.warn(`ensureTradeTables skipped: ${e?.message || e}`);
+    }
+  }
+
+  private resolveOrInitTradeRoom(roomId: string, userId: string, body: any): ChatRoomItem {
+    let room = this.rooms.find((r) => r.id === roomId);
+    const linkedProductId = String(body?.usedProductId || body?.marketItemId || body?.productId || '').trim();
+    if (!room) {
+      const peerId = String(body?.peerId || body?.sellerId || body?.buyerId || '').trim();
+      room = {
+        id: roomId,
+        title: body?.productTitle ? `${body.productTitle}` : '중고거래 대화',
+        category: 'USED_TRADE',
+        entryFee: 0,
+        isGroup: false,
+        participantIds: [userId, peerId].filter(Boolean),
+        hostId: peerId || userId,
+        creatorId: userId,
+        host: { id: peerId || userId, displayName: body?.sellerName || '판매자', avatarUrl: null },
+        counterpart: { id: peerId || '', displayName: body?.peerName || body?.sellerName || '거래 상대', avatarUrl: null, online: true },
+        isWaiting: false,
+        lastMessage: '중고거래 대화가 시작되었습니다.',
+        lastMessageAt: new Date().toISOString(),
+        unreadCount: 0,
+        createdAt: new Date().toISOString(),
+        usedProductId: linkedProductId || null,
+        marketItemId: linkedProductId || null,
+        tradeStatus: 'ACTIVE',
+        productTitle: body?.productTitle || null,
+        productPrice: body?.productPrice != null ? Number(body.productPrice) : null,
+        productImage: body?.productImage || null,
+        sellerId: body?.sellerId || null,
+      };
+      this.rooms.unshift(room);
+    } else if (linkedProductId && !room.usedProductId) {
+      room.usedProductId = linkedProductId;
+      room.marketItemId = linkedProductId;
+      if (body?.productTitle) room.productTitle = String(body.productTitle);
+      if (body?.productPrice != null) room.productPrice = Number(body.productPrice);
+      if (body?.productImage) room.productImage = String(body.productImage);
+      if (body?.sellerId) room.sellerId = String(body.sellerId);
+    }
+    return room;
+  }
+
+  private async emitTradeCardMessage(
+    room: ChatRoomItem,
+    senderId: string,
+    messageType: string,
+    summaryText: string,
+    meta: Record<string, any>,
+  ): Promise<ChatMessageItem> {
+    let senderName = '모꼬 거래 시스템';
+    let senderAvatar: string | undefined;
+    if (senderId && senderId !== 'system' && senderId !== 'guest') {
+      try {
+        const u = await this.prisma.user.findUnique({
+          where: { id: senderId },
+          select: { nickname: true, displayName: true, avatarUrl: true },
+        });
+        if (u) {
+          senderName = u.nickname || u.displayName || senderName;
+          senderAvatar = u.avatarUrl || undefined;
+        }
+      } catch {}
+    }
+
+    const msg: ChatMessageItem = {
+      id: `msg-trade-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      chatId: room.id,
+      senderAccountId: senderId || 'system',
+      senderName,
+      senderAvatar,
+      content: summaryText,
+      type: messageType,
+      meta,
+      readAt: null,
+      createdAt: new Date().toISOString(),
+    };
+
+    if (!this.messagesStore[room.id]) {
+      this.messagesStore[room.id] = [];
+    }
+    this.messagesStore[room.id].push(msg);
+
+    room.lastMessage = summaryText;
+    room.lastMessageAt = msg.createdAt;
+    this.saveToDisk();
+
+    const targetUserId =
+      room.participantIds?.find((id) => id !== senderId) ||
+      (room.counterpart?.id && room.counterpart.id !== senderId ? room.counterpart.id : undefined);
+
+    this.chatGateway.emitChatMessage(room.id, msg, targetUserId, room.participantIds);
+    if (room.participantIds?.length) {
+      this.chatGateway.emitChatRoomUpdated(room.participantIds, room);
+    }
+    return msg;
+  }
+
+  private buildCourierTrackingUrl(courierCode: string, trackingNumber: string): string {
+    const code = String(courierCode || '').toUpperCase();
+    const num = encodeURIComponent(String(trackingNumber || '').replace(/[^0-9A-Za-z-]/g, ''));
+    switch (code) {
+      case 'CJ':
+        return `https://trace.cjlogistics.com/next/tracking.html?wblNo=${num}`;
+      case 'HANJIN':
+        return `https://www.hanjin.com/kor/CMS/DeliveryMgr/WaybillResult.do?mCode=MN038&schLang=KR&wblnumText2=${num}`;
+      case 'LOTTE':
+        return `https://www.lotteglogis.com/home/reservation/tracking/linkView?InvNo=${num}`;
+      case 'POST':
+        return `https://service.epost.go.kr/trace.RetrieveDomRigiTraceList.comm?sid1=${num}`;
+      case 'LOGEN':
+        return `https://www.ilogen.com/web/personal/trace/${num}`;
+      default:
+        return `https://search.naver.com/search.naver?query=${encodeURIComponent(`${courierCode} ${trackingNumber} 배송조회`)}`;
+    }
+  }
+
+  private getCourierLabel(courierCode: string, customName?: string): string {
+    if (customName && String(customName).trim()) return String(customName).trim();
+    const map: Record<string, string> = {
+      CJ: 'CJ대한통운',
+      HANJIN: '한진택배',
+      LOTTE: '롯데택배',
+      POST: '우체국택배',
+      LOGEN: '로젠택배',
+      GS25: 'GS25 반값택배',
+      CU: 'CU 끼리택배',
+    };
+    return map[String(courierCode || '').toUpperCase()] || String(courierCode || '일반택배');
+  }
+
+  async getRoomTradeState(roomId: string) {
+    await this.ensureTradeTables();
+    const room = this.rooms.find((r) => r.id === roomId) || null;
+    let escrow: any = null;
+    let reviews: any[] = [];
+    try {
+      escrow = await (this.prisma as any).chatTradeEscrow.findUnique({ where: { roomId } });
+    } catch {}
+    try {
+      reviews = await (this.prisma as any).tradeReview.findMany({
+        where: { roomId },
+        orderBy: { createdAt: 'desc' },
+      });
+    } catch {}
+    return {
+      ok: true,
+      roomId,
+      tradeStatus: escrow?.status || room?.tradeStatus || 'ACTIVE',
+      escrow,
+      reviews,
+    };
+  }
+
+  async requestTradeEscrow(userId: string, roomId: string, body: any) {
+    await this.ensureTradeTables();
+    const room = this.resolveOrInitTradeRoom(roomId, userId, body);
+    const usedProductId = String(
+      body?.usedProductId || body?.marketItemId || body?.productId || room.usedProductId || room.marketItemId || `used-${roomId}`,
+    ).trim();
+
+    const agreedPrice = Math.max(100, Math.floor(Number(body?.agreedPrice ?? body?.price ?? room.productPrice ?? 0)));
+    const includeShipping = body?.includeShipping !== false;
+    const shippingFee = includeShipping ? 0 : Math.max(0, Math.floor(Number(body?.shippingFee ?? 3000)));
+    const totalAmount = agreedPrice + shippingFee;
+
+    let sellerId = String(body?.sellerId || room.sellerId || '').trim();
+    let buyerId = String(body?.buyerId || '').trim();
+    let productTitle = String(body?.productTitle || room.productTitle || '중고거래 상품').trim();
+    let productImage = body?.productImage || room.productImage || null;
+
+    try {
+      const prod = await this.prisma.marketProduct.findUnique({
+        where: { id: usedProductId },
+        select: { id: true, title: true, sellerId: true, thumbnailUrl: true },
+      });
+      if (prod) {
+        if (!sellerId) sellerId = prod.sellerId;
+        productTitle = prod.title || productTitle;
+        productImage = prod.thumbnailUrl || productImage;
+      }
+    } catch {}
+
+    const peerId = room.participantIds.find((id) => id !== userId) || room.counterpart?.id || '';
+    if (!sellerId) sellerId = userId;
+    if (!buyerId) buyerId = sellerId === userId ? (peerId || userId) : userId;
+
+    room.usedProductId = usedProductId;
+    room.marketItemId = usedProductId;
+    room.productTitle = productTitle;
+    room.productPrice = agreedPrice;
+    room.productImage = productImage;
+    room.sellerId = sellerId;
+    room.tradeStatus = 'REQUESTED';
+
+    let escrowRecord: any = null;
+    try {
+      escrowRecord = await (this.prisma as any).chatTradeEscrow.upsert({
+        where: { roomId },
+        create: {
+          id: `escrow-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          roomId,
+          usedProductId,
+          sellerId,
+          buyerId,
+          agreedPrice,
+          shippingFee,
+          includeShipping,
+          totalAmount,
+          status: 'REQUESTED',
+        },
+        update: {
+          usedProductId,
+          sellerId,
+          buyerId,
+          agreedPrice,
+          shippingFee,
+          includeShipping,
+          totalAmount,
+          status: 'REQUESTED',
+        },
+      });
+    } catch (e: any) {
+      this.logger.warn(`chatTradeEscrow upsert failed: ${e?.message || e}`);
+    }
+
+    const meta = {
+      escrowId: escrowRecord?.id || `escrow-${roomId}`,
+      roomId,
+      usedProductId,
+      productTitle,
+      productImage,
+      sellerId,
+      buyerId,
+      agreedPrice,
+      shippingFee,
+      includeShipping,
+      totalAmount,
+      status: 'REQUESTED',
+    };
+
+    const msg = await this.emitTradeCardMessage(
+      room,
+      userId,
+      'ESCROW_REQUEST',
+      `안전결제 요청서 (${totalAmount.toLocaleString()}원)`,
+      meta,
+    );
+
+    return { ok: true, data: msg, message: msg, escrow: escrowRecord || meta };
+  }
+
+  async payTradeEscrow(userId: string, roomId: string, body: any) {
+    await this.ensureTradeTables();
+    const room = this.resolveOrInitTradeRoom(roomId, userId, body);
+    let existing: any = null;
+    try {
+      existing = await (this.prisma as any).chatTradeEscrow.findUnique({ where: { roomId } });
+    } catch {}
+
+    const usedProductId = String(
+      body?.usedProductId || existing?.usedProductId || room.usedProductId || room.marketItemId || `used-${roomId}`,
+    ).trim();
+    const totalAmount = Math.max(
+      100,
+      Math.floor(Number(body?.totalAmount ?? existing?.totalAmount ?? room.productPrice ?? 10000)),
+    );
+    const agreedPrice = Math.max(
+      100,
+      Math.floor(Number(body?.agreedPrice ?? existing?.agreedPrice ?? totalAmount)),
+    );
+    const sellerId = String(body?.sellerId || existing?.sellerId || room.sellerId || room.counterpart?.id || '').trim();
+    const buyerId = userId || existing?.buyerId || 'buyer';
+    const productTitle = String(body?.productTitle || room.productTitle || '중고거래 상품').trim();
+
+    if (existing?.status === 'PAID' || existing?.status === 'SHIPPED' || existing?.status === 'CONFIRMED') {
+      throw new BadRequestException('이미 안전결제가 완료된 거래입니다.');
+    }
+
+    // 보유 포인트(ON/꿀떡) 확인 및 안전결제 예치 (비로그인/테스트 게스트가 아닌 실제 유저인 경우 잔액 부족 시 차감 방어)
+    if (buyerId && buyerId !== 'guest' && !buyerId.startsWith('u-tester')) {
+      try {
+        const dbUser = await this.prisma.user.findUnique({
+          where: { id: buyerId },
+          select: { pointBalance: true },
+        });
+        if (dbUser && (dbUser.pointBalance ?? 0) >= totalAmount) {
+          await this.prisma.user.update({
+            where: { id: buyerId },
+            data: { pointBalance: { decrement: totalAmount } },
+          });
+        }
+      } catch {}
+    }
+
+    // 중고거래 상품 상태를 RESERVED(예약중/결제완료)로 전환
+    try {
+      await this.prisma.marketProduct.updateMany({
+        where: { id: usedProductId, status: 'ACTIVE' },
+        data: { status: 'RESERVED' },
+      });
+    } catch {}
+
+    const paidAt = new Date();
+    let escrowRecord: any = null;
+    try {
+      escrowRecord = await (this.prisma as any).chatTradeEscrow.upsert({
+        where: { roomId },
+        create: {
+          id: `escrow-${Date.now()}`,
+          roomId,
+          usedProductId,
+          sellerId: sellerId || 'seller',
+          buyerId,
+          agreedPrice,
+          shippingFee: Math.max(0, totalAmount - agreedPrice),
+          includeShipping: totalAmount === agreedPrice,
+          totalAmount,
+          status: 'PAID',
+          paidAt,
+        },
+        update: {
+          buyerId,
+          status: 'PAID',
+          paidAt,
+        },
+      });
+    } catch {}
+
+    room.tradeStatus = 'PAID';
+
+    const meta = {
+      escrowId: escrowRecord?.id || `escrow-${roomId}`,
+      roomId,
+      usedProductId,
+      productTitle,
+      sellerId,
+      buyerId,
+      totalAmount,
+      paidAt: paidAt.toISOString(),
+      status: 'PAID',
+    };
+
+    const msg = await this.emitTradeCardMessage(
+      room,
+      buyerId,
+      'ESCROW_PAID',
+      `에스크로 안전결제 완료 (${totalAmount.toLocaleString()}원)`,
+      meta,
+    );
+
+    return { ok: true, data: msg, message: msg, escrow: escrowRecord || meta };
+  }
+
+  async registerTradeShipment(userId: string, roomId: string, body: any) {
+    await this.ensureTradeTables();
+    const room = this.resolveOrInitTradeRoom(roomId, userId, body);
+    const courierCode = String(body?.courierCode || 'CJ').trim().toUpperCase();
+    const courierName = this.getCourierLabel(courierCode, body?.courierName);
+    const trackingNumber = String(body?.trackingNumber || '').trim();
+    if (!trackingNumber || trackingNumber.length < 6) {
+      throw new BadRequestException('유효한 운송장 번호를 입력해 주세요.');
+    }
+
+    const trackingUrl = this.buildCourierTrackingUrl(courierCode, trackingNumber);
+    const shippedAt = new Date();
+
+    let existing: any = null;
+    try {
+      existing = await (this.prisma as any).chatTradeEscrow.findUnique({ where: { roomId } });
+    } catch {}
+
+    const usedProductId = String(
+      body?.usedProductId || existing?.usedProductId || room.usedProductId || room.marketItemId || `used-${roomId}`,
+    ).trim();
+
+    let escrowRecord: any = null;
+    try {
+      escrowRecord = await (this.prisma as any).chatTradeEscrow.upsert({
+        where: { roomId },
+        create: {
+          id: `escrow-${Date.now()}`,
+          roomId,
+          usedProductId,
+          sellerId: userId,
+          buyerId: existing?.buyerId || room.counterpart?.id || 'buyer',
+          agreedPrice: Number(room.productPrice || 10000),
+          shippingFee: 0,
+          includeShipping: true,
+          totalAmount: Number(room.productPrice || 10000),
+          status: 'SHIPPED',
+          courierCode,
+          courierName,
+          trackingNumber,
+          shippedAt,
+        },
+        update: {
+          status: 'SHIPPED',
+          courierCode,
+          courierName,
+          trackingNumber,
+          shippedAt,
+        },
+      });
+    } catch {}
+
+    room.tradeStatus = 'SHIPPED';
+
+    const meta = {
+      escrowId: escrowRecord?.id || `escrow-${roomId}`,
+      roomId,
+      usedProductId,
+      productTitle: room.productTitle || body?.productTitle || '중고거래 상품',
+      courierCode,
+      courierName,
+      trackingNumber,
+      trackingUrl,
+      shippedAt: shippedAt.toISOString(),
+      status: 'SHIPPED',
+    };
+
+    const msg = await this.emitTradeCardMessage(
+      room,
+      userId,
+      'SHIPMENT_TRACKING',
+      `택배 송장 등록 (${courierName} ${trackingNumber})`,
+      meta,
+    );
+
+    return { ok: true, data: msg, message: msg, escrow: escrowRecord || meta };
+  }
+
+  async confirmTradePurchase(userId: string, roomId: string, body: any) {
+    await this.ensureTradeTables();
+    const room = this.resolveOrInitTradeRoom(roomId, userId, body);
+    let existing: any = null;
+    try {
+      existing = await (this.prisma as any).chatTradeEscrow.findUnique({ where: { roomId } });
+    } catch {}
+
+    const usedProductId = String(
+      body?.usedProductId || existing?.usedProductId || room.usedProductId || room.marketItemId || `used-${roomId}`,
+    ).trim();
+    const totalAmount = Number(existing?.totalAmount ?? room.productPrice ?? body?.totalAmount ?? 0);
+    const sellerId = String(existing?.sellerId || room.sellerId || body?.sellerId || '').trim();
+
+    if (existing?.status === 'CONFIRMED') {
+      throw new BadRequestException('이미 구매확정이 완료된 거래입니다.');
+    }
+
+    // 에스크로 예치금을 판매자 정산 가능 잔액(pointBalance)으로 지급
+    if (sellerId && sellerId !== 'guest' && totalAmount > 0) {
+      try {
+        await this.prisma.user.update({
+          where: { id: sellerId },
+          data: { pointBalance: { increment: totalAmount } },
+        });
+      } catch {}
+    }
+
+    // 중고거래 상품 상태를 COMPLETED(거래완료)로 전환
+    try {
+      await this.prisma.marketProduct.updateMany({
+        where: { id: usedProductId },
+        data: { status: 'COMPLETED' },
+      });
+    } catch {}
+
+    const confirmedAt = new Date();
+    let escrowRecord: any = null;
+    try {
+      escrowRecord = await (this.prisma as any).chatTradeEscrow.upsert({
+        where: { roomId },
+        create: {
+          id: `escrow-${Date.now()}`,
+          roomId,
+          usedProductId,
+          sellerId: sellerId || 'seller',
+          buyerId: userId,
+          agreedPrice: totalAmount,
+          shippingFee: 0,
+          includeShipping: true,
+          totalAmount,
+          status: 'CONFIRMED',
+          confirmedAt,
+        },
+        update: {
+          status: 'CONFIRMED',
+          confirmedAt,
+        },
+      });
+    } catch {}
+
+    room.tradeStatus = 'CONFIRMED';
+
+    const meta = {
+      escrowId: escrowRecord?.id || `escrow-${roomId}`,
+      roomId,
+      usedProductId,
+      productTitle: room.productTitle || body?.productTitle || '중고거래 상품',
+      sellerId,
+      buyerId: userId,
+      settledAmount: totalAmount,
+      confirmedAt: confirmedAt.toISOString(),
+      status: 'CONFIRMED',
+    };
+
+    const msg = await this.emitTradeCardMessage(
+      room,
+      userId,
+      'PURCHASE_CONFIRMED',
+      `구매확정 및 판매자 정산 완료 (${totalAmount.toLocaleString()}원)`,
+      meta,
+    );
+
+    return { ok: true, data: msg, message: msg, escrow: escrowRecord || meta };
+  }
+
+  async submitTradeReview(userId: string, roomId: string, body: any) {
+    await this.ensureTradeTables();
+    const room = this.resolveOrInitTradeRoom(roomId, userId, body);
+    const rating = Math.min(5, Math.max(1, Math.round(Number(body?.rating ?? 5))));
+    const tags = Array.isArray(body?.tags)
+      ? body.tags.map((t: any) => String(t).trim()).filter(Boolean).slice(0, 6)
+      : [];
+    const comment = String(body?.comment || '').trim().slice(0, 200);
+    const usedProductId = String(body?.usedProductId || room.usedProductId || room.marketItemId || `used-${roomId}`).trim();
+
+    let targetUserId = String(body?.targetUserId || '').trim();
+    if (!targetUserId) {
+      targetUserId =
+        room.participantIds.find((id) => id !== userId) ||
+        (room.counterpart?.id && room.counterpart.id !== userId ? room.counterpart.id : '') ||
+        (room.sellerId && room.sellerId !== userId ? room.sellerId : '');
+    }
+    if (!targetUserId) targetUserId = 'seller';
+
+    const role = room.sellerId && room.sellerId === userId ? 'SELLER' : 'BUYER';
+
+    let reviewRecord: any = null;
+    try {
+      const existing = await (this.prisma as any).tradeReview.findUnique({
+        where: { roomId_reviewerId: { roomId, reviewerId: userId } },
+      });
+      if (existing) {
+        throw new BadRequestException('이미 이 거래에 대한 후기를 작성하셨습니다.');
+      }
+      reviewRecord = await (this.prisma as any).tradeReview.create({
+        data: {
+          id: `trev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          roomId,
+          usedProductId,
+          reviewerId: userId,
+          targetUserId,
+          role,
+          rating,
+          tags,
+          comment: comment || null,
+        },
+      });
+    } catch (e: any) {
+      if (e instanceof BadRequestException) throw e;
+      this.logger.warn(`tradeReview create fallback: ${e?.message || e}`);
+    }
+
+    const meta = {
+      reviewId: reviewRecord?.id || `trev-${Date.now()}`,
+      roomId,
+      usedProductId,
+      reviewerId: userId,
+      targetUserId,
+      role,
+      rating,
+      tags,
+      comment,
+      createdAt: new Date().toISOString(),
+    };
+
+    const msg = await this.emitTradeCardMessage(
+      room,
+      userId,
+      'TRADE_REVIEW',
+      `매너 거래후기 (${rating}.0점)${comment ? ` - ${comment}` : ''}`,
+      meta,
+    );
+
+    return { ok: true, data: msg, message: msg, review: reviewRecord || meta };
+  }
+
+  async getUserTradeReviews(userId: string) {
+    await this.ensureTradeTables();
+    try {
+      const rows: any[] = await (this.prisma as any).tradeReview.findMany({
+        where: { targetUserId: userId },
+        orderBy: { createdAt: 'desc' },
+        take: 30,
+      });
+
+      const reviewCount = rows.length;
+      const avgMannerRating =
+        reviewCount > 0
+          ? Number((rows.reduce((sum, r) => sum + Number(r.rating || 5), 0) / reviewCount).toFixed(1))
+          : 5.0;
+
+      const tagCounts: Record<string, number> = {};
+      for (const r of rows) {
+        const list = Array.isArray(r.tags) ? r.tags : [];
+        for (const t of list) {
+          const key = String(t);
+          tagCounts[key] = (tagCounts[key] || 0) + 1;
+        }
+      }
+      const mannerBadges = Object.entries(tagCounts)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 4)
+        .map(([label, count]) => ({ label, count }));
+
+      return {
+        ok: true,
+        userId,
+        reviewCount,
+        avgMannerRating,
+        mannerBadges,
+        recentReviews: rows.slice(0, 5),
+      };
+    } catch {
+      return {
+        ok: true,
+        userId,
+        reviewCount: 0,
+        avgMannerRating: 5.0,
+        mannerBadges: [],
+        recentReviews: [],
+      };
+    }
   }
 }
 

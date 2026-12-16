@@ -129,6 +129,73 @@ export class ChatController {
   }
 
   @Public()
+  @Get('rooms/:roomId/trade-state')
+  async getRoomTradeState(@Param('roomId') roomId: string) {
+    return this.chatService.getRoomTradeState(roomId);
+  }
+
+  @Public()
+  @Post('rooms/:roomId/escrow-request')
+  async requestTradeEscrow(
+    @CurrentUser() user: any,
+    @Param('roomId') roomId: string,
+    @Body() body: any,
+  ) {
+    const userId = user?.id || user?.sub || body?.userId || body?.senderId || 'guest';
+    return this.chatService.requestTradeEscrow(userId, roomId, body);
+  }
+
+  @Public()
+  @Post('rooms/:roomId/escrow-pay')
+  async payTradeEscrow(
+    @CurrentUser() user: any,
+    @Param('roomId') roomId: string,
+    @Body() body: any,
+  ) {
+    const userId = user?.id || user?.sub || body?.userId || body?.buyerId || 'guest';
+    return this.chatService.payTradeEscrow(userId, roomId, body);
+  }
+
+  @Public()
+  @Post('rooms/:roomId/shipment')
+  async registerTradeShipment(
+    @CurrentUser() user: any,
+    @Param('roomId') roomId: string,
+    @Body() body: any,
+  ) {
+    const userId = user?.id || user?.sub || body?.userId || body?.sellerId || 'guest';
+    return this.chatService.registerTradeShipment(userId, roomId, body);
+  }
+
+  @Public()
+  @Post('rooms/:roomId/confirm')
+  async confirmTradePurchase(
+    @CurrentUser() user: any,
+    @Param('roomId') roomId: string,
+    @Body() body: any,
+  ) {
+    const userId = user?.id || user?.sub || body?.userId || body?.buyerId || 'guest';
+    return this.chatService.confirmTradePurchase(userId, roomId, body);
+  }
+
+  @Public()
+  @Post('rooms/:roomId/review')
+  async submitTradeReview(
+    @CurrentUser() user: any,
+    @Param('roomId') roomId: string,
+    @Body() body: any,
+  ) {
+    const userId = user?.id || user?.sub || body?.userId || body?.reviewerId || 'guest';
+    return this.chatService.submitTradeReview(userId, roomId, body);
+  }
+
+  @Public()
+  @Get('users/:userId/trade-reviews')
+  async getUserTradeReviews(@Param('userId') userId: string) {
+    return this.chatService.getUserTradeReviews(userId);
+  }
+
+  @Public()
   @Get(':id')
   async getChatRoom(@Param('id') id: string) {
     const room = await this.chatService.getRoomById(id);

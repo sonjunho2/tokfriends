@@ -1,7 +1,7 @@
 {
   "metadata": {
-    "generatedAt": "2026-12-16T03:25:16.118596Z",
-    "endpointCount": 138,
+    "generatedAt": "2026-12-16T04:24:19.945392Z",
+    "endpointCount": 145,
     "authentication": {
       "default": "bearer",
       "publicEndpoints": [
@@ -13,6 +13,7 @@
         "/auth/phone/request-otp",
         "/auth/phone/verify",
         "/auth/phone/complete-profile",
+        "/chats/users/{userId}/trade-reviews",
         "/chats/control-panel",
         "/chats/control-panel/memo",
         "/chats/control-panel/keywords",
@@ -2254,6 +2255,118 @@
               }
             }
           }
+        }
+      }
+    },
+    {
+      "path": "/chats/rooms/{roomId}/trade-state",
+      "method": "GET",
+      "summary": "Get used-trade escrow state for chat room",
+      "tags": [
+        "chats"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Room trade state"
+        }
+      }
+    },
+    {
+      "path": "/chats/rooms/{roomId}/escrow-request",
+      "method": "POST",
+      "summary": "Send used-trade escrow payment request card in chat",
+      "tags": [
+        "chats"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Escrow request card created"
+        }
+      }
+    },
+    {
+      "path": "/chats/rooms/{roomId}/escrow-pay",
+      "method": "POST",
+      "summary": "Pay used-trade escrow in chat",
+      "tags": [
+        "chats"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Escrow paid"
+        }
+      }
+    },
+    {
+      "path": "/chats/rooms/{roomId}/shipment",
+      "method": "POST",
+      "summary": "Register shipment tracking in used-trade chat",
+      "tags": [
+        "chats"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Shipment registered"
+        }
+      }
+    },
+    {
+      "path": "/chats/rooms/{roomId}/confirm",
+      "method": "POST",
+      "summary": "Confirm purchase and release escrow in used-trade chat",
+      "tags": [
+        "chats"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Purchase confirmed"
+        }
+      }
+    },
+    {
+      "path": "/chats/rooms/{roomId}/review",
+      "method": "POST",
+      "summary": "Submit mutual manner trade review in chat",
+      "tags": [
+        "chats"
+      ],
+      "public": false,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "Trade review submitted"
+        }
+      }
+    },
+    {
+      "path": "/chats/users/{userId}/trade-reviews",
+      "method": "GET",
+      "summary": "Get accumulated trade review summary for user",
+      "tags": [
+        "chats"
+      ],
+      "public": true,
+      "aliases": [],
+      "requestSchema": null,
+      "responses": {
+        "200": {
+          "description": "User trade review summary"
         }
       }
     },

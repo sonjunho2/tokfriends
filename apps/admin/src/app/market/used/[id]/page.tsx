@@ -22,12 +22,13 @@ import {
   CheckCircle2,
   AlertTriangle,
   X,
+  Star,
 } from 'lucide-react'
 import { useWebAuth } from '@/lib/auth-context'
 import { useToast } from '@/components/ui/use-toast'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { fetchProductDetailUnified, getMarketPreviewCache } from '@/lib/api'
+import { fetchProductDetailUnified, getMarketPreviewCache, getUserTradeReviews } from '@/lib/api'
 import { resolveDisplayImageUrl, getCategoryFallbackImage } from '@/lib/normalize'
 
 // Sample Used Products Mock Database
@@ -181,6 +182,31 @@ export default function UsedProductDetailPage() {
   const [isLiked, setIsLiked] = useState(false)
   const [isSafeBuyModalOpen, setIsSafeBuyModalOpen] = useState(false)
   const [safeBuyStep, setSafeBuyStep] = useState<'CONFIRM' | 'SUCCESS'>('CONFIRM')
+  const [sellerTradeReviews, setSellerTradeReviews] = useState<{
+    reviewCount: number
+    avgMannerRating: number
+    mannerBadges: Array<{ label: string; count: number }>
+  } | null>(null)
+
+  useEffect(() => {
+    const sid = product?.sellerId
+    if (!sid || sid === 'user-unknown') return
+    let active = true
+    getUserTradeReviews(sid)
+      .then((res) => {
+        if (active && res) {
+          setSellerTradeReviews({
+            reviewCount: Number(res.reviewCount || 0),
+            avgMannerRating: Number(res.avgMannerRating || 5.0),
+            mannerBadges: Array.isArray(res.mannerBadges) ? res.mannerBadges : [],
+          })
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [product?.sellerId])
 
   // Load product data (0ms 프리뷰 캐시 즉시 렌더 + 실시간 백엔드 API 백그라운드 최신화)
   useEffect(() => {
@@ -587,6 +613,30 @@ export default function UsedProductDetailPage() {
             <span className="text-[10px] text-slate-400 mt-0.5 block">매너온도</span>
           </div>
         </div>
+
+        {sellerTradeReviews && (
+          <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200/80 space-y-2.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="inline-flex items-center gap-1.5 font-bold text-slate-900">
+                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                거래후기 {sellerTradeReviews.reviewCount}건 · 매너 평점 {sellerTradeReviews.avgMannerRating.toFixed(1)}
+              </span>
+              <span className="text-[11px] font-semibold text-slate-500">에스크로 인증</span>
+            </div>
+            {sellerTradeReviews.mannerBadges.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {sellerTradeReviews.mannerBadges.map((b, i) => (
+                  <span
+                    key={i}
+                    className="rounded-full bg-[#FFF1F2] border border-[#FECDD3] px-2.5 py-0.5 text-[11px] font-semibold text-[#FF3B6B]"
+                  >
+                    {b.label} ({b.count})
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* (3) 중고 물품 핵심 정보 & 본문 내용 */}
         <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-2xs space-y-6">

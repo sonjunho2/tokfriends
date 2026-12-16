@@ -32,6 +32,15 @@ import { removeChatRoom } from '../../services/sudaService';
 import { useAuth } from '../../context/AuthContext';
 import GiftEffectOverlay from '../../components/GiftEffectOverlay';
 import GiftPickerSheet from '../../components/GiftPickerSheet';
+import {
+  TRADE_CARD_TYPES,
+  TradeBubbleCard,
+  EscrowRequestModal,
+  ShipmentRegisterModal,
+  TradeReviewModal,
+  detectBankAccountText,
+  getTradeStatusLabel,
+} from '../../components/TradeChatWidgets';
 import { setActiveChatRoomId } from '../../components/common/InAppNotificationBanner';
 import {
   CHAT_SOCKET_EVENTS,
@@ -106,6 +115,7 @@ const normalizeHistoryMessage = (message, currentActivityAccountId) => {
     backendType === 'video' ||
     isUrlMedia;
   const isGift = backendType === 'gift';
+  const isTradeCard = TRADE_CARD_TYPES.includes(backendType) || TRADE_CARD_TYPES.includes(String(message.messageType || ''));
   let giftData = null;
   if (isGift) {
     if (typeof message.content === 'object' && message.content !== null) {
@@ -123,7 +133,7 @@ const normalizeHistoryMessage = (message, currentActivityAccountId) => {
       }
     }
   }
-  const resolvedType = isMedia ? 'media' : (isGift ? 'gift' : 'text');
+  const resolvedType = isTradeCard ? 'trade_card' : (isMedia ? 'media' : (isGift ? 'gift' : 'text'));
   const mediaType = isVideo ? 'video' : 'image';
 
   return {
@@ -131,14 +141,15 @@ const normalizeHistoryMessage = (message, currentActivityAccountId) => {
     chatId: message.chatId,
     sender,
     senderAccountId: senderAccountId ?? null,
-    text: isMedia || isGift ? '' : (rawContent || message.content),
+    text: isMedia || isGift || isTradeCard ? '' : (rawContent || message.content),
     timestamp: formatMessageTime(message.createdAt),
     readAt: message.readAt ?? null,
     type: resolvedType,
     mediaType,
     media: isMedia ? { uri: rawContent || message.content } : null,
     gift: giftData,
-    backendType,
+    meta: message.meta || null,
+    backendType: isTradeCard ? (TRADE_CARD_TYPES.includes(backendType) ? backendType : message.messageType) : backendType,
     senderName: message.senderName || message.senderNickname || null,
     senderAvatar: message.senderAvatar || message.avatarUrl || message.avatar || null,
     isFlagged: Boolean(message.isFlagged),
@@ -343,6 +354,18 @@ export default function ChatRoomScreen({ route, navigation }) {
   const [isFavorite, setIsFavorite] = useState(route?.params?.isFavorite ?? false);
   const [selectedMessage, setSelectedMessage] = useState(null);
   const [messageActionVisible, setMessageActionVisible] = useState(false);
+  const marketOrder = route?.params?.marketOrder || null;
+  const usedProductId =
+    marketOrder?.productId || route?.params?.usedProductId || route?.params?.marketItemId || null;
+  const isUsedTradeRoom = Boolean(marketOrder || usedProductId);
+  const [tradeStatus, setTradeStatus] = useState(
+    marketOrder?.escrowStatus === 'PAID_ESCROW' ? 'PAID' : 'ACTIVE',
+  );
+  const [escrowRequestModalVisible, setEscrowRequestModalVisible] = useState(false);
+  const [shipmentModalVisible, setShipmentModalVisible] = useState(false);
+  const [reviewModalVisible, setReviewModalVisible] = useState(false);
+  const [tradeActionBusy, setTradeActionBusy] = useState(false);
+  const [bankAccountNudge, setBankAccountNudge] = useState(false);
   const insets = useSafeAreaInsets();
 
   const handleMessageLongPress = useCallback((item) => {
@@ -523,6 +546,9 @@ export default function ChatRoomScreen({ route, navigation }) {
     }
     setInputText(nextText);
     inputTextRef.current = nextText;
+    if (isUsedTradeRoom) {
+      setBankAccountNudge(detectBankAccountText(nextText));
+    }
     clearLocalTypingTimer();
 
     if (!nextText.trim()) {
@@ -1366,6 +1392,147 @@ export default function ChatRoomScreen({ route, navigation }) {
     }
   };
 
+  useEffect(() => {
+    if (!isUsedTradeRoom || !chatId) return;
+    let mounted = true;
+    apiClient
+      .getRoomTradeState(chatId)
+      .then((res) => {
+        if (mounted && res?.tradeStatus) {
+          setTradeStatus(res.tradeStatus);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [isUsedTradeRoom, chatId]);
+
+  const handleRequestEscrow = async ({ agreedPrice, includeShipping, shippingFee }) => {
+    if (!chatId || tradeActionBusy) return;
+    try {
+      setTradeActionBusy(true);
+      const res = await apiClient.requestTradeEscrow(chatId, {
+        userId: currentActivityAccountId,
+        peerId: counterpartAccountId || user?.id,
+        peerName: user?.name,
+        usedProductId,
+        productTitle: marketOrder?.title || marketOrder?.productTitle || '중고거래 상품',
+        productPrice: marketOrder?.price || agreedPrice,
+        productImage: marketOrder?.productImage || null,
+        agreedPrice,
+        includeShipping,
+        shippingFee,
+      });
+      const msg = res?.message || res?.data;
+      if (msg) {
+        appendUniquePersistedMessage(normalizeMessage(msg, currentActivityAccountId, user?.name));
+      }
+      setTradeStatus('REQUESTED');
+      setEscrowRequestModalVisible(false);
+    } catch (err) {
+      Alert.alert('요청 실패', err?.message || '안전결제 요청을 보내지 못했습니다.');
+    } finally {
+      setTradeActionBusy(false);
+    }
+  };
+
+  const handlePayEscrow = async (meta) => {
+    if (!chatId || tradeActionBusy) return;
+    try {
+      setTradeActionBusy(true);
+      const res = await apiClient.payTradeEscrow(chatId, {
+        userId: currentActivityAccountId,
+        usedProductId: meta?.usedProductId || usedProductId,
+        totalAmount: meta?.totalAmount || marketOrder?.price,
+        agreedPrice: meta?.agreedPrice || marketOrder?.price,
+        sellerId: meta?.sellerId || counterpartAccountId,
+        productTitle: meta?.productTitle || marketOrder?.title,
+      });
+      const msg = res?.message || res?.data;
+      if (msg) {
+        appendUniquePersistedMessage(normalizeMessage(msg, currentActivityAccountId, user?.name));
+      }
+      setTradeStatus('PAID');
+    } catch (err) {
+      Alert.alert('결제 실패', err?.message || '안전결제 처리에 실패했습니다.');
+    } finally {
+      setTradeActionBusy(false);
+    }
+  };
+
+  const handleRegisterShipment = async ({ courierCode, courierName, trackingNumber }) => {
+    if (!chatId || tradeActionBusy) return;
+    try {
+      setTradeActionBusy(true);
+      const res = await apiClient.registerTradeShipment(chatId, {
+        userId: currentActivityAccountId,
+        usedProductId,
+        productTitle: marketOrder?.title || marketOrder?.productTitle,
+        courierCode,
+        courierName,
+        trackingNumber,
+      });
+      const msg = res?.message || res?.data;
+      if (msg) {
+        appendUniquePersistedMessage(normalizeMessage(msg, currentActivityAccountId, user?.name));
+      }
+      setTradeStatus('SHIPPED');
+      setShipmentModalVisible(false);
+    } catch (err) {
+      Alert.alert('송장 등록 실패', err?.message || '송장을 등록하지 못했습니다.');
+    } finally {
+      setTradeActionBusy(false);
+    }
+  };
+
+  const handleConfirmPurchase = async (meta) => {
+    if (!chatId || tradeActionBusy) return;
+    try {
+      setTradeActionBusy(true);
+      const res = await apiClient.confirmTradePurchase(chatId, {
+        userId: currentActivityAccountId,
+        usedProductId: meta?.usedProductId || usedProductId,
+        sellerId: meta?.sellerId || counterpartAccountId,
+        totalAmount: meta?.totalAmount || marketOrder?.price,
+        productTitle: meta?.productTitle || marketOrder?.title,
+      });
+      const msg = res?.message || res?.data;
+      if (msg) {
+        appendUniquePersistedMessage(normalizeMessage(msg, currentActivityAccountId, user?.name));
+      }
+      setTradeStatus('CONFIRMED');
+    } catch (err) {
+      Alert.alert('구매확정 실패', err?.message || '구매확정을 처리하지 못했습니다.');
+    } finally {
+      setTradeActionBusy(false);
+    }
+  };
+
+  const handleSubmitTradeReview = async ({ rating, tags, comment }) => {
+    if (!chatId || tradeActionBusy) return;
+    try {
+      setTradeActionBusy(true);
+      const res = await apiClient.submitTradeReview(chatId, {
+        userId: currentActivityAccountId,
+        usedProductId,
+        targetUserId: counterpartAccountId || user?.id,
+        rating,
+        tags,
+        comment,
+      });
+      const msg = res?.message || res?.data;
+      if (msg) {
+        appendUniquePersistedMessage(normalizeMessage(msg, currentActivityAccountId, user?.name));
+      }
+      setReviewModalVisible(false);
+    } catch (err) {
+      Alert.alert('후기 등록 실패', err?.message || '거래후기를 등록하지 못했습니다.');
+    } finally {
+      setTradeActionBusy(false);
+    }
+  };
+
   const openReport = () => {
     setOptionsVisible(false);
     setReportVisible(true);
@@ -1560,6 +1727,22 @@ export default function ChatRoomScreen({ route, navigation }) {
         );
       }
 
+      if (item.type === 'trade_card') {
+        return (
+          <TradeBubbleCard
+            type={item.backendType}
+            meta={item.meta || {}}
+            isMe={isMe}
+            tradeStatus={tradeStatus}
+            busy={tradeActionBusy}
+            onPayEscrow={handlePayEscrow}
+            onOpenShipment={() => setShipmentModalVisible(true)}
+            onConfirmPurchase={handleConfirmPurchase}
+            onOpenReview={() => setReviewModalVisible(true)}
+          />
+        );
+      }
+
       return (
         <Text
           style={[
@@ -1581,7 +1764,7 @@ export default function ChatRoomScreen({ route, navigation }) {
             )}
             <Text style={styles.kakaoTimeText}>{item.timestamp}</Text>
           </View>
-          {item.type === 'gift' ? (
+          {item.type === 'gift' || item.type === 'trade_card' ? (
             renderBubbleContent()
           ) : (
             <TouchableOpacity
@@ -1646,7 +1829,7 @@ export default function ChatRoomScreen({ route, navigation }) {
             <Text style={styles.otherAuthorName}>{item.senderName || resolvedCounterpartName}</Text>
           </TouchableOpacity>
           <View style={styles.otherBubbleRow}>
-            {item.type === 'gift' ? (
+            {item.type === 'gift' || item.type === 'trade_card' ? (
               renderBubbleContent()
             ) : (
               <TouchableOpacity
@@ -1754,28 +1937,88 @@ export default function ChatRoomScreen({ route, navigation }) {
         </View>
 
         {/* 상거래 전용 거래 톡 상단 고정 바 (마켓 에스크로 연동) */}
-        {Boolean(route.params?.marketOrder) && (
+        {isUsedTradeRoom && (
           <View style={styles.marketOrderFixedBar}>
             <Image
               source={{
                 uri:
-                  route.params.marketOrder.productImage ||
+                  marketOrder?.productImage ||
                   'https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=600',
               }}
               style={styles.marketOrderThumb}
             />
             <View style={styles.marketOrderTextBox}>
-              <Text style={styles.marketOrderTitle} numberOfLines={1}>
-                {route.params.marketOrder.title || route.params.marketOrder.productTitle || '거래 물품'}
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <View
+                  style={{
+                    backgroundColor: getTradeStatusLabel(tradeStatus).bg,
+                    paddingHorizontal: 7,
+                    paddingVertical: 2,
+                    borderRadius: 999,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 10,
+                      fontWeight: '700',
+                      color: getTradeStatusLabel(tradeStatus).color,
+                    }}
+                  >
+                    {getTradeStatusLabel(tradeStatus).label}
+                  </Text>
+                </View>
+                <Text style={[styles.marketOrderTitle, { flex: 1 }]} numberOfLines={1}>
+                  {marketOrder?.title || marketOrder?.productTitle || '거래 물품'}
+                </Text>
+              </View>
               <Text style={styles.marketOrderPrice}>
-                {(route.params.marketOrder.price || 0).toLocaleString()}원
+                {(marketOrder?.price || 0).toLocaleString()}원
               </Text>
             </View>
-            <View style={styles.marketOrderBadge}>
+            <TouchableOpacity
+              style={styles.marketOrderBadge}
+              activeOpacity={0.85}
+              onPress={() => {
+                if (tradeStatus === 'PAID') setShipmentModalVisible(true);
+                else if (tradeStatus === 'SHIPPED') handleConfirmPurchase({});
+                else if (tradeStatus === 'CONFIRMED') setReviewModalVisible(true);
+                else setEscrowRequestModalVisible(true);
+              }}
+            >
               <Ionicons name="shield-checkmark" size={12} color="#FFFFFF" />
-              <Text style={styles.marketOrderBadgeText}>안전결제</Text>
-            </View>
+              <Text style={styles.marketOrderBadgeText}>
+                {tradeStatus === 'PAID'
+                  ? '송장등록'
+                  : tradeStatus === 'SHIPPED'
+                  ? '구매확정'
+                  : tradeStatus === 'CONFIRMED'
+                  ? '거래후기'
+                  : '안전결제'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {isUsedTradeRoom && bankAccountNudge && (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+              backgroundColor: '#FFF1F2',
+              borderBottomWidth: 1,
+              borderBottomColor: '#FECDD3',
+              paddingHorizontal: 14,
+              paddingVertical: 8,
+            }}
+          >
+            <Ionicons name="shield-half" size={16} color="#FF3B6B" />
+            <Text style={{ flex: 1, fontSize: 12, fontWeight: '600', color: '#9F1239' }}>
+              계좌이체 유도 주의! 모꼬 에스크로 안전결제로 안전하게 거래하세요.
+            </Text>
+            <TouchableOpacity onPress={() => setEscrowRequestModalVisible(true)}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#FF3B6B' }}>안전결제</Text>
+            </TouchableOpacity>
           </View>
         )}
 
@@ -2003,6 +2246,46 @@ export default function ChatRoomScreen({ route, navigation }) {
                     </View>
                     <Text style={styles.sheetActionLabel}>선물하기</Text>
                   </TouchableOpacity>
+                  {isUsedTradeRoom && (
+                    <>
+                      <TouchableOpacity
+                        style={styles.sheetActionButton}
+                        onPress={() => {
+                          setAttachSheetVisible(false);
+                          setEscrowRequestModalVisible(true);
+                        }}
+                      >
+                        <View style={styles.sheetActionIcon}>
+                          <Ionicons name="shield-checkmark-outline" size={22} color="#FF3B6B" />
+                        </View>
+                        <Text style={styles.sheetActionLabel}>안전결제 요청</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.sheetActionButton}
+                        onPress={() => {
+                          setAttachSheetVisible(false);
+                          setShipmentModalVisible(true);
+                        }}
+                      >
+                        <View style={styles.sheetActionIcon}>
+                          <Ionicons name="cube-outline" size={22} color="#2563EB" />
+                        </View>
+                        <Text style={styles.sheetActionLabel}>송장 등록</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.sheetActionButton}
+                        onPress={() => {
+                          setAttachSheetVisible(false);
+                          setReviewModalVisible(true);
+                        }}
+                      >
+                        <View style={styles.sheetActionIcon}>
+                          <Ionicons name="star-outline" size={22} color="#D97706" />
+                        </View>
+                        <Text style={styles.sheetActionLabel}>거래후기</Text>
+                      </TouchableOpacity>
+                    </>
+                  )}
                 </View>
               </View>
             </TouchableWithoutFeedback>
@@ -2220,6 +2503,27 @@ export default function ChatRoomScreen({ route, navigation }) {
       </SafeAreaView>
       {/* Fullscreen 3D Gift Effect Overlay (Floating above the entire chat screen, just like live broadcast) */}
       <GiftEffectOverlay ref={giftOverlayRef} />
+
+      <EscrowRequestModal
+        visible={escrowRequestModalVisible}
+        defaultPrice={Number(marketOrder?.price || 10000)}
+        productTitle={marketOrder?.title || marketOrder?.productTitle || '중고거래 상품'}
+        onClose={() => setEscrowRequestModalVisible(false)}
+        onSubmit={handleRequestEscrow}
+        loading={tradeActionBusy}
+      />
+      <ShipmentRegisterModal
+        visible={shipmentModalVisible}
+        onClose={() => setShipmentModalVisible(false)}
+        onSubmit={handleRegisterShipment}
+        loading={tradeActionBusy}
+      />
+      <TradeReviewModal
+        visible={reviewModalVisible}
+        onClose={() => setReviewModalVisible(false)}
+        onSubmit={handleSubmitTradeReview}
+        loading={tradeActionBusy}
+      />
     </View>
   );
 }

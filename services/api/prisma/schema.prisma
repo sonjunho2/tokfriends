@@ -1002,3 +1002,47 @@ model AffiliateProposal {
   @@index([ownerType, status])
 }
 
+model ChatTradeEscrow {
+  id              String    @id @default(uuid())
+  roomId          String    @unique
+  usedProductId   String
+  sellerId        String
+  buyerId         String
+  agreedPrice     Int
+  shippingFee     Int       @default(0)
+  includeShipping Boolean   @default(true)
+  totalAmount     Int
+  status          String    @default("REQUESTED") // REQUESTED | PAID | SHIPPED | CONFIRMED | CANCELLED
+  courierCode     String?
+  courierName     String?
+  trackingNumber  String?
+  paidAt          DateTime?
+  shippedAt       DateTime?
+  confirmedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([usedProductId])
+  @@index([sellerId])
+  @@index([buyerId])
+  @@index([status])
+}
+
+model TradeReview {
+  id           String   @id @default(uuid())
+  roomId       String
+  usedProductId String
+  reviewerId   String
+  targetUserId String
+  role         String   @default("BUYER") // BUYER | SELLER
+  rating       Int      @default(5)
+  tags         Json     @default("[]")
+  comment      String?  @db.Text
+  createdAt    DateTime @default(now())
+
+  @@unique([roomId, reviewerId])
+  @@index([targetUserId])
+  @@index([usedProductId])
+}
+
+
