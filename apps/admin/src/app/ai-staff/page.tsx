@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import React, { useEffect, useState, useRef } from 'react';
 import {
   ShieldAlert,
@@ -183,8 +184,8 @@ export default function AiStaffConsolePage() {
   // Policy Settings States
   const [hasApiKey, setHasApiKey] = useState(false);
   const [maskedApiKey, setMaskedApiKey] = useState('');
-  const [apiKeyInput, setApiKeyInput] = useState('');
   const [sensitivity, setSensitivity] = useState(60);
+  const [legalPromptPolicy, setLegalPromptPolicy] = useState('정보통신망법 제44조의7 및 모꼬 운영원칙 준용');
   const [staffModels, setStaffModels] = useState<Record<string, string>>({
     director: 'gemini-2.5-flash',
     zev: 'gemini-2.5-flash',
@@ -247,6 +248,9 @@ export default function AiStaffConsolePage() {
         if (typeof p.sensitivity === 'number') setSensitivity(p.sensitivity);
         if (p.models) setStaffModels((prev) => ({ ...prev, ...p.models }));
         if (p.toggles) setStaffToggles((prev) => ({ ...prev, ...p.toggles }));
+        if (p.legalPromptPolicy || p.zevAiPromptPolicy) {
+          setLegalPromptPolicy(String(p.legalPromptPolicy || p.zevAiPromptPolicy));
+        }
       }
     } catch (err: any) {
       console.error('Failed to load AI staff data:', err);
@@ -381,22 +385,26 @@ export default function AiStaffConsolePage() {
         sensitivity,
         models: staffModels,
         toggles: staffToggles,
+        legalPromptPolicy: legalPromptPolicy.trim(),
+        zevAiPromptPolicy: legalPromptPolicy.trim(),
       };
-      if (apiKeyInput.trim()) {
-        payload.apiKey = apiKeyInput.trim();
-      }
 
       const res = await api.post('/ai-staff/policy', payload);
+      await api
+        .post('/admin/settings/integrations', {
+          settings: [{ id: 'zev_ai_prompt_policy', value: legalPromptPolicy.trim() }],
+        })
+        .catch(() => {});
+
       if (res.data?.data) {
         const p = res.data.data;
         setHasApiKey(Boolean(p.hasApiKey));
         setMaskedApiKey(p.maskedApiKey || '');
-        setApiKeyInput('');
       }
 
       toast({
         title: '정책 설정 저장 완료',
-        description: 'AI 직원 API 키, 모델 지정, 민감도 기준 및 활성화 상태가 실시간 반영되었습니다.',
+        description: 'AI 직원 모델 지정, 민감도 기준, 법률 대조 지침 및 활성화 상태가 실시간 반영되었습니다.',
       });
     } catch (err: any) {
       toast({
@@ -893,54 +901,31 @@ export default function AiStaffConsolePage() {
       {/* ============================================================== */}
       {activeTab === 'policy' && (
         <div className="space-y-6">
-          {/* Section 1: Google Gemini API Key Configuration */}
-          <Card className="border-slate-200 dark:border-slate-800 shadow-sm">
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="text-base font-bold flex items-center gap-2">
-                    <Key className="w-5 h-5 text-indigo-600" />
-                    AI 엔진 API 키 설정 (Google Gemini)
-                  </CardTitle>
-                  <CardDescription className="text-xs text-slate-400 mt-1">
-                    사업자 서버별로 독립적인 Gemini API 키를 입력하여 실시간 영상 채증 및 법률 대조를 구동합니다.
-                  </CardDescription>
-                </div>
-                <Badge className={hasApiKey ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}>
-                  {hasApiKey ? 'API 키 활성화됨' : 'API 키 미등록'}
-                </Badge>
+          {/* Section 1: Google Gemini API Key Status Banner (키 변경은 시스템 설정에서 일원화) */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-card px-4 py-3 shadow-2xs">
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600">
+                <Key className="w-4 h-4" />
               </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label className="text-xs font-semibold">Gemini API Key</Label>
-                <div className="flex gap-2">
-                  <Input
-                    type="password"
-                    placeholder={hasApiKey ? `현재 키: ${maskedApiKey} (변경 시 새로 입력)` : 'AIzaSy... 형식의 API 키를 입력하세요'}
-                    value={apiKeyInput}
-                    onChange={(e) => setApiKeyInput(e.target.value)}
-                    className="flex-1 font-mono text-xs"
-                  />
-                  {hasApiKey && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setApiKeyInput('');
-                        toast({ title: '키 확인', description: `현재 연동 키: ${maskedApiKey}` });
-                      }}
-                    >
-                      상태 확인
-                    </Button>
-                  )}
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-foreground">Google Gemini API 키 연동 상태</span>
+                  <Badge className={hasApiKey ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}>
+                    {hasApiKey ? `연동됨${maskedApiKey ? ` (${maskedApiKey})` : ''}` : '미등록'}
+                  </Badge>
                 </div>
-                <p className="text-[11px] text-slate-400">
-                  * Google AI Studio (aistudio.google.com)에서 발급받은 API 키를 입력하면 즉시 실시간 검사에 적용됩니다.
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  인프라 API 키 보안 관리를 위해 Gemini API 키는 시스템 설정 화면에서 통합 관리됩니다.
                 </p>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+            <Link
+              href="/settings"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors"
+            >
+              API 연동 관리에서 키 변경 →
+            </Link>
+          </div>
 
           {/* Section 2: Sensitivity Slider (민감도 조절) */}
           <Card className="border-slate-200 dark:border-slate-800 shadow-sm">
@@ -973,6 +958,24 @@ export default function AiStaffConsolePage() {
                 <span>민감함 (40점 이상 모두 보고)</span>
                 <span>표준 (60점 / 권장)</span>
                 <span>보수적 (80점 이상 중대 사안만 보고)</span>
+              </div>
+
+              <div className="border-t pt-4 space-y-2">
+                <Label htmlFor="zev-legal-policy" className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-indigo-600" />
+                  제브 AI 법률/약관 대조 기준 지침
+                </Label>
+                <textarea
+                  id="zev-legal-policy"
+                  rows={3}
+                  value={legalPromptPolicy}
+                  onChange={(e) => setLegalPromptPolicy(e.target.value)}
+                  placeholder="정보통신망법 제44조의7 및 모꼬 운영원칙 준용"
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-ring"
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  수석 판정관 제브 AI가 라이브·채팅·마켓 위반 안건을 대조·판정할 때 적용하는 법률 및 서비스 운영 원칙 기준입니다.
+                </p>
               </div>
             </CardContent>
           </Card>

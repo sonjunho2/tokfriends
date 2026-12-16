@@ -125,11 +125,8 @@ const DEFAULT_INTEGRATION_ITEMS: DefaultIntegrationItemDef[] = [
   { id: 'live_cdn_hls_url_pattern', label: 'CDN HLS 재생 URL 템플릿', placeholder: 'https://live-cdn.dagaon.app/live/{roomId}/index.m3u8', envKey: 'LIVE_CDN_HLS_URL_PATTERN', category: 'streaming' },
   { id: 'live_cdn_rtmp_push_url', label: 'Agora Media Push RTMP 수신 주소', placeholder: 'rtmp://live-push.dagaon.app/live/{roomId}', envKey: 'LIVE_CDN_RTMP_PUSH_URL', category: 'streaming' },
 
-  // 5. 제브 AI (Zev AI) 및 AI 직원 거버넌스 & 클라우드 스토리지
+  // 5. AI 엔진 (Google Gemini) & 클라우드 스토리지 인프라
   { id: 'gemini_api_key', label: 'Google Gemini API Key (실시간 영상 채증 및 법률 대조)', placeholder: 'AIzaSy... (채증/법률 대조/AI 직원)', envKey: 'GEMINI_API_KEY', category: 'ai_storage' },
-  { id: 'zev_ai_model', label: '제브 AI (Zev AI) 수석 판정관 LLM 모델', placeholder: 'gemini-2.5-flash (권장) 또는 gemini-1.5-pro', envKey: 'ZEV_AI_MODEL', category: 'ai_storage' },
-  { id: 'zev_ai_prompt_policy', label: '제브 AI 법률/약관 대조 기준 지침', placeholder: '정보통신망법 제44조의7 및 모꼬 운영원칙 준용', envKey: 'ZEV_AI_PROMPT_POLICY', category: 'ai_storage' },
-  { id: 'ai_staff_models', label: 'AI 직원별 LLM 모델 지정 (JSON)', placeholder: '{"director":"gemini-2.5-flash",...}', envKey: 'AI_STAFF_MODELS', category: 'ai_storage' },
   { id: 'supabase_url', label: 'Supabase 프로젝트 URL', placeholder: 'https://xxxx.supabase.co', envKey: 'SUPABASE_URL', category: 'ai_storage' },
   { id: 'supabase_service_role_key', label: 'Supabase Service Role Key', placeholder: 'eyJhbGciOiJIUzI1Ni... (스토리지/채증 관리자 키)', envKey: 'SUPABASE_SERVICE_ROLE_KEY', category: 'ai_storage' },
   { id: 'supabase_storage_bucket', label: 'Supabase Storage 버킷명', placeholder: 'media', helperText: 'Supabase Storage에 생성된 Public 버킷명 입력 (기본값: media)', envKey: 'SUPABASE_STORAGE_BUCKET', category: 'ai_storage' },
@@ -175,7 +172,7 @@ function generateEnvProductionText(integrations: AdminIntegrationDraft[]): strin
     { key: 'pg', title: '2. 결제 및 PG 연동 (모꼬 꿀떡 상점)' },
     { key: 'push', title: '3. 실시간 푸시 알림 (FCM & APNs)' },
     { key: 'streaming', title: '4. 실시간 라이브 스트리밍 (Agora & CDN)' },
-    { key: 'ai_storage', title: '5. AI 직원 & 클라우드 스토리지 (Gemini & Supabase)' },
+    { key: 'ai_storage', title: '5. AI 엔진 (Google Gemini) & 클라우드 스토리지 인프라' },
   ]
 
   for (const cat of categories) {
@@ -1756,15 +1753,21 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            {/* 5. AI 직원 엔진 & 클라우드 스토리지 (Google Gemini & Supabase) */}
+            {/* 5. AI 엔진 (Google Gemini) & 클라우드 스토리지 인프라 */}
             <div className="rounded-xl border bg-card p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
                 <div className="flex items-center gap-2">
                   <Bot className="h-5 w-5 text-purple-500" />
-                  <h3 className="font-bold text-base text-foreground">5. 제브 AI (Zev AI) & AI 직원 거버넌스 및 클라우드 스토리지</h3>
-                  <span className="text-xs text-muted-foreground">실시간 채증, 법률 대조, 수석 판정관 제브 AI 및 증거 스토리지 연동</span>
+                  <h3 className="font-bold text-base text-foreground">5. AI 엔진 (Google Gemini) &amp; 클라우드 스토리지 인프라</h3>
+                  <span className="text-xs text-muted-foreground">Gemini API 키 및 증거·미디어 클라우드 스토리지 인프라 인증 정보</span>
                 </div>
-                <div className="flex flex-wrap gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <Link
+                    href="/ai-staff"
+                    className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-700 hover:bg-purple-100 transition-colors"
+                  >
+                    AI 운영 본부에서 6인 직원 모델·정책 설정 →
+                  </Link>
                   <a
                     href="https://aistudio.google.com/app/apikey"
                     target="_blank"
@@ -1787,7 +1790,7 @@ export default function SettingsPage() {
 
               <div className="grid gap-4 md:grid-cols-2">
                 {integrations
-                  .filter((item) => item.id.startsWith('gemini_') || item.id.startsWith('zev_') || item.id.startsWith('ai_staff_') || item.id.startsWith('supabase_'))
+                  .filter((item) => item.id.startsWith('gemini_') || item.id.startsWith('supabase_'))
                   .map((integration) => {
                     const isConfigured = Boolean((integration.value ?? '').length > 0);
                     const isPasswordType =
