@@ -47,3 +47,5 @@ apps/mobile/android/app/build/
 /mocco-release.apk
 *.apk
 release-apks/
+build_output/
+.agents/

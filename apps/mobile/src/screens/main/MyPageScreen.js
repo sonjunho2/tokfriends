@@ -26,6 +26,8 @@ import { UserAvatar } from '../../components/common';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../api/client';
 import { claimAdReward, getActiveEvents } from '../../services/adsService';
+import { MyPageOrderSupportModals } from '../../components/my/MyPageOrderSupportModals';
+import { MyPageHelpModals } from '../../components/my/MyPageHelpModals';
 import {
   INITIAL_MARKET_PRODUCTS,
   fetchWishlist,
@@ -1743,249 +1745,24 @@ export default function MyPageScreen({ navigation }) {
       </Modal>
 
       {/* =================================================================== */}
-      {/* Phase 2 모바일: 실시간 배송조회 팝업 모달                             */}
-      {/* =================================================================== */}
-      <Modal
-        visible={Boolean(trackingOrder)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setTrackingOrder(null)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.dialogCard, { width: '90%', padding: 20 }]}>
-            <View style={styles.dialogHeader}>
-              <View style={[styles.dialogIconBox, { backgroundColor: '#EEF2FF' }]}>
-                <Ionicons name="bus" size={20} color="#4F46E5" />
-              </View>
-              <Text style={styles.dialogTitle}>실시간 택배 배송조회</Text>
-              <Text style={styles.dialogSub}>
-                {trackingOrder?.courier || 'CJ대한통운'} {trackingOrder?.trackingNumber}
-              </Text>
-            </View>
-
-            {/* 4단계 스테퍼 */}
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginVertical: 14, paddingHorizontal: 10 }}>
-              {[
-                { title: '결제완료', done: true },
-                { title: '상품준비', done: true },
-                { title: '배송이동', done: trackingOrder?.status === 'SHIPPED' || trackingOrder?.status === 'DELIVERED' || trackingOrder?.status === 'COMPLETED' },
-                { title: '배송완료', done: trackingOrder?.status === 'DELIVERED' || trackingOrder?.status === 'COMPLETED' },
-              ].map((step, idx) => (
-                <View key={idx} style={{ alignItems: 'center' }}>
-                  <View style={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: 14,
-                    backgroundColor: step.done ? '#4F46E5' : '#E2E8F0',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    marginBottom: 4,
-                  }}>
-                    <Ionicons name={step.done ? 'checkmark' : 'ellipse'} size={14} color="#FFFFFF" />
-                  </View>
-                  <Text style={{ fontSize: 10, fontWeight: '700', color: step.done ? '#4F46E5' : '#94A3B8' }}>
-                    {step.title}
-                  </Text>
-                </View>
-              ))}
-            </View>
-
-            {/* 이동 타임라인 로그 */}
-            <View style={{ backgroundColor: '#F8FAFC', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 12 }}>
-              <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-                <Text style={{ fontSize: 11, fontWeight: '800', color: '#4F46E5', width: 45 }}>13:10</Text>
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#1E293B', flex: 1 }}>[배송완료] 고객님께 전달 완료</Text>
-              </View>
-              <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-                <Text style={{ fontSize: 11, fontWeight: '600', color: '#64748B', width: 45 }}>08:30</Text>
-                <Text style={{ fontSize: 11, color: '#334155', flex: 1 }}>[배달출발] 서울강남지점 배달기사 출발</Text>
-              </View>
-              <View style={{ flexDirection: 'row' }}>
-                <Text style={{ fontSize: 11, fontWeight: '600', color: '#94A3B8', width: 45 }}>전일</Text>
-                <Text style={{ fontSize: 11, color: '#64748B', flex: 1 }}>[집하완료] 입점사 물류센터 상품 인수</Text>
-              </View>
-            </View>
-
-            <TouchableOpacity
-              style={[styles.dialogCancelBtn, { backgroundColor: '#4F46E5' }]}
-              onPress={() => setTrackingOrder(null)}
-            >
-              <Text style={[styles.dialogCancelText, { color: '#FFFFFF' }]}>확인 닫기</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-      {/* =================================================================== */}
-      {/* Phase 2 모바일: 구매후기 & 리뷰 작성 모달                            */}
-      {/* =================================================================== */}
-      <Modal
-        visible={Boolean(reviewOrder)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setReviewOrder(null)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.dialogCard, { width: '90%', padding: 20 }]}>
-            <View style={styles.dialogHeader}>
-              <View style={[styles.dialogIconBox, { backgroundColor: '#FEF3C7' }]}>
-                <Ionicons name="star" size={20} color="#D97706" />
-              </View>
-              <Text style={styles.dialogTitle}>구매후기 작성 (+500P)</Text>
-              <Text style={styles.dialogSub}>{reviewOrder?.title}</Text>
-            </View>
-
-            {/* 별점 선택기 */}
-            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8, marginVertical: 12 }}>
-              {[1, 2, 3, 4, 5].map((star) => (
-                <TouchableOpacity key={star} onPress={() => setReviewRating(star)}>
-                  <Ionicons
-                    name={star <= reviewRating ? 'star' : 'star-outline'}
-                    size={30}
-                    color="#F59E0B"
-                  />
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <TextInput
-              style={{
-                backgroundColor: '#F8FAFC',
-                borderRadius: 12,
-                borderWidth: 1,
-                borderColor: '#CBD5E1',
-                padding: 12,
-                fontSize: 12,
-                color: '#1E293B',
-                height: 80,
-                textAlignVertical: 'top',
-                marginBottom: 12,
-              }}
-              multiline
-              placeholder="상품에 대한 솔직한 후기를 남겨주시면 다른 이웃들에게 큰 도움이 됩니다."
-              value={reviewComment}
-              onChangeText={setReviewComment}
-            />
-
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <TouchableOpacity
-                style={[styles.dialogCancelBtn, { flex: 1 }]}
-                onPress={() => setReviewOrder(null)}
-              >
-                <Text style={styles.dialogCancelText}>취소</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.dialogCancelBtn, { flex: 1.5, backgroundColor: '#4F46E5' }]}
-                onPress={() => {
-                  setReviewOrder(null);
-                  Alert.alert('⭐ 리뷰 등록 완료', '소중한 구매후기가 등록되었으며 500원 모꼬 머니가 적립되었습니다!');
-                }}
-              >
-                <Text style={[styles.dialogCancelText, { color: '#FFFFFF' }]}>등록하기</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* =================================================================== */}
-      {/* Phase 2 모바일: 반품/교환 CS 클레임 모달                             */}
-      {/* =================================================================== */}
-      <Modal
-        visible={Boolean(csClaimOrder)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setCsClaimOrder(null)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.dialogCard, { width: '90%', padding: 20 }]}>
-            <View style={styles.dialogHeader}>
-              <View style={[styles.dialogIconBox, { backgroundColor: '#FFE4E6' }]}>
-                <Ionicons name="refresh-circle" size={22} color="#E11D48" />
-              </View>
-              <Text style={styles.dialogTitle}>교환 / 반품 접수</Text>
-              <Text style={styles.dialogSub}>{csClaimOrder?.title}</Text>
-            </View>
-
-            <View style={{ marginVertical: 10, gap: 6 }}>
-              {[
-                { id: 'DEFECT', label: '상품 파손 / 하자 / 변질 (무료 반품)' },
-                { id: 'WRONG_DELIVERY', label: '오배송 / 상품 누락 (무료 재발송)' },
-                { id: 'CHANGE_MIND', label: '단순 변심 (왕복배송비 7,000원 부담)' },
-              ].map((r) => (
-                <TouchableOpacity
-                  key={r.id}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    padding: 8,
-                    borderRadius: 8,
-                    backgroundColor: csClaimReason === r.id ? '#EFF6FF' : '#F8FAFC',
-                    borderWidth: 1,
-                    borderColor: csClaimReason === r.id ? '#3B82F6' : '#E2E8F0',
-                  }}
-                  onPress={() => setCsClaimReason(r.id)}
-                >
-                  <Ionicons
-                    name={csClaimReason === r.id ? 'radio-button-on' : 'radio-button-off'}
-                    size={16}
-                    color={csClaimReason === r.id ? '#3B82F6' : '#94A3B8'}
-                    style={{ marginRight: 6 }}
-                  />
-                  <Text style={{ fontSize: 11, fontWeight: '700', color: csClaimReason === r.id ? '#1E40AF' : '#475569' }}>
-                    {r.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <TextInput
-              style={{
-                backgroundColor: '#F8FAFC',
-                borderRadius: 12,
-                borderWidth: 1,
-                borderColor: '#CBD5E1',
-                padding: 10,
-                fontSize: 12,
-                color: '#1E293B',
-                height: 65,
-                textAlignVertical: 'top',
-                marginBottom: 12,
-              }}
-              multiline
-              placeholder="상세 사유를 입력해 주시면 신속히 처리해 드립니다."
-              value={csClaimText}
-              onChangeText={setCsClaimText}
-            />
-
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <TouchableOpacity
-                style={[styles.dialogCancelBtn, { flex: 1 }]}
-                onPress={() => setCsClaimOrder(null)}
-              >
-                <Text style={styles.dialogCancelText}>취소</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.dialogCancelBtn, { flex: 1.5, backgroundColor: '#E11D48' }]}
-                onPress={() => {
-                  setMyOrdersList((prev) =>
-                    prev.map((o) =>
-                      o.id === csClaimOrder.id
-                        ? { ...o, status: 'DISPUTED', statusText: '반품/교환 심사중' }
-                        : o
-                    )
-                  );
-                  setCsClaimOrder(null);
-                  Alert.alert('접수 완료', '반품/교환 요청이 접수되었습니다. 판매자 확인 후 기사님이 회수 방문합니다.');
-                }}
-              >
-                <Text style={[styles.dialogCancelText, { color: '#FFFFFF' }]}>접수 신청</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
+      <MyPageOrderSupportModals
+        styles={styles}
+        trackingOrder={trackingOrder}
+        setTrackingOrder={setTrackingOrder}
+        reviewOrder={reviewOrder}
+        setReviewOrder={setReviewOrder}
+        reviewRating={reviewRating}
+        setReviewRating={setReviewRating}
+        reviewComment={reviewComment}
+        setReviewComment={setReviewComment}
+        csClaimOrder={csClaimOrder}
+        setCsClaimOrder={setCsClaimOrder}
+        csClaimReason={csClaimReason}
+        setCsClaimReason={setCsClaimReason}
+        csClaimText={csClaimText}
+        setCsClaimText={setCsClaimText}
+        setMyOrdersList={setMyOrdersList}
+      />
       {/* =================================================================== */}
       {/* 모달 1: 1:1 대화/영상 단가설정 (모꼬 포인트 P 기준 - 컴팩트 정돈 UI) */}
       {/* =================================================================== */}
@@ -2262,235 +2039,27 @@ export default function MyPageScreen({ navigation }) {
       </Modal>
 
       {/* =================================================================== */}
-      {/* 모달 3: AI 안심 케어 센터 안내 */}
-      {/* =================================================================== */}
-      <Modal
-        visible={safetyModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setSafetyModalVisible(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.dialogCard}>
-            <View style={styles.dialogHeader}>
-              <View style={[styles.dialogIconBox, { backgroundColor: '#EDE9FE' }]}>
-                <Ionicons name="shield-checkmark" size={22} color="#8B5CF6" />
-              </View>
-              <Text style={styles.dialogTitle}>AI 안심 케어 센터</Text>
-              <Text style={styles.dialogSub}>
-                회원님의 안전하고 건강한 소통을 위해 24시간 실시간 AI 가디언 시스템이 작동합니다.
-              </Text>
-            </View>
-
-            <View style={styles.safetyBulletList}>
-              <View style={styles.safetyBullet}>
-                <Ionicons name="checkmark-circle" size={16} color="#8B5CF6" />
-                <Text style={styles.safetyBulletText}>
-                  <Text style={{ fontWeight: '700' }}>실시간 비전 AI 채증:</Text> 방송 중 유해 영상이나 불법 콘텐츠 감지 시 즉시 블라인드 및 자동 차단
-                </Text>
-              </View>
-              <View style={styles.safetyBullet}>
-                <Ionicons name="checkmark-circle" size={16} color="#8B5CF6" />
-                <Text style={styles.safetyBulletText}>
-                  <Text style={{ fontWeight: '700' }}>클린 텍스트 필터링:</Text> 비방, 욕설, 금전 요구 등 사기성 메시지 실시간 마스킹
-                </Text>
-              </View>
-              <View style={styles.safetyBullet}>
-                <Ionicons name="checkmark-circle" size={16} color="#8B5CF6" />
-                <Text style={styles.safetyBulletText}>
-                  <Text style={{ fontWeight: '700' }}>철저한 개인정보 보호:</Text> 휴대폰 번호 및 실제 위치는 상대방에게 절대 노출되지 않습니다.
-                </Text>
-              </View>
-            </View>
-
-            <TouchableOpacity
-              style={styles.dialogCancelBtn}
-              onPress={() => setSafetyModalVisible(false)}
-            >
-              <Text style={styles.dialogCancelText}>확인</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-      {/* =================================================================== */}
-      {/* 모달 4: 고객센터 & 약관 (관리자 FAQ 큐레이션 연동) */}
-      {/* =================================================================== */}
-      <Modal
-        visible={termsModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setTermsModalVisible(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.dialogCard, { maxHeight: '85%' }]}>
-            <View style={styles.dialogHeader}>
-              <View style={[styles.dialogIconBox, { backgroundColor: '#F1F5F9' }]}>
-                <Ionicons name="help-circle" size={22} color="#64748B" />
-              </View>
-              <Text style={styles.dialogTitle}>고객센터 & 이용약관</Text>
-              <Text style={styles.dialogSub}>
-                자주 묻는 질문을 확인하시거나 1:1 문의를 남겨주시면 신속히 답변해 드립니다.
-              </Text>
-            </View>
-
-            <ScrollView style={{ maxHeight: 380 }} showsVerticalScrollIndicator={false}>
-              {/* 1:1 고객 문의 바로가기 배너 */}
-              <TouchableOpacity
-                style={styles.inquiryBanner}
-                onPress={() => {
-                  setInquiryContact(user?.phoneNumber || user?.email || '');
-                  setInquiryModalVisible(true);
-                }}
-                activeOpacity={0.85}
-              >
-                <View style={styles.inquiryBannerLeft}>
-                  <Ionicons name="chatbubbles" size={22} color="#FF3B6B" />
-                  <View style={{ marginLeft: 10 }}>
-                    <Text style={styles.inquiryBannerTitle}>1:1 고객센터 문의하기</Text>
-                    <Text style={styles.inquiryBannerSub}>운영팀이 실시간으로 확인 후 지원합니다</Text>
-                  </View>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color="#FF3B6B" />
-              </TouchableOpacity>
-
-              {/* FAQ 아코디언 목록 */}
-              <Text style={[styles.faqSectionHeader, { marginTop: 14 }]}>자주 묻는 질문 (FAQ)</Text>
-              {faqsList.map((faq) => {
-                const isExpanded = expandedFaqId === faq.id;
-                return (
-                  <View key={faq.id} style={styles.faqItem}>
-                    <TouchableOpacity
-                      style={styles.faqQuestionRow}
-                      activeOpacity={0.7}
-                      onPress={() => setExpandedFaqId(isExpanded ? null : faq.id)}
-                    >
-                      <View style={styles.faqBadge}>
-                        <Text style={styles.faqBadgeText}>{faq.category || 'FAQ'}</Text>
-                      </View>
-                      <Text style={styles.faqQuestionText} numberOfLines={2}>
-                        {faq.question}
-                      </Text>
-                      <Ionicons
-                        name={isExpanded ? 'chevron-up' : 'chevron-down'}
-                        size={16}
-                        color={tokens.colors.textSecondary}
-                      />
-                    </TouchableOpacity>
-                    {isExpanded && (
-                      <View style={styles.faqAnswerBox}>
-                        <Text style={styles.faqAnswerText}>{faq.answer}</Text>
-                      </View>
-                    )}
-                  </View>
-                );
-              })}
-            </ScrollView>
-
-            <TouchableOpacity
-              style={[styles.dialogCancelBtn, { marginTop: 14 }]}
-              onPress={() => setTermsModalVisible(false)}
-            >
-              <Text style={styles.dialogCancelText}>닫기</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-      {/* =================================================================== */}
-      {/* 모달 5: 1:1 고객 문의 작성 모달 */}
-      {/* =================================================================== */}
-      <Modal
-        visible={inquiryModalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setInquiryModalVisible(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.dialogCard, { maxHeight: '90%' }]}>
-            <View style={styles.dialogHeader}>
-              <View style={[styles.dialogIconBox, { backgroundColor: '#FFF1F2' }]}>
-                <Ionicons name="create" size={22} color="#FF3B6B" />
-              </View>
-              <Text style={styles.dialogTitle}>1:1 고객 문의 접수</Text>
-              <Text style={styles.dialogSub}>
-                문의 유형과 내용을 남겨주시면 담당 관리자가 확인 후 답변드립니다.
-              </Text>
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false}>
-              {/* 유형 선택 칩 */}
-              <Text style={styles.inputGroupLabel}>문의 유형</Text>
-              <View style={styles.categoryChipRow}>
-                {['문의', '신고', '환불/정산', '기타'].map((cat) => (
-                  <TouchableOpacity
-                    key={cat}
-                    style={[
-                      styles.categoryChip,
-                      inquiryCategory === cat && styles.categoryChipActive,
-                    ]}
-                    onPress={() => setInquiryCategory(cat)}
-                  >
-                    <Text
-                      style={[
-                        styles.categoryChipText,
-                        inquiryCategory === cat && styles.categoryChipTextActive,
-                      ]}
-                    >
-                      {cat}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              {/* 답변 받을 연락처 / 이메일 */}
-              <Text style={[styles.inputGroupLabel, { marginTop: 12 }]}>연락처 또는 이메일</Text>
-              <TextInput
-                style={styles.inquiryInput}
-                placeholder="답변 받을 휴대폰 번호 또는 이메일"
-                placeholderTextColor={tokens.colors.textTertiary}
-                value={inquiryContact}
-                onChangeText={setInquiryContact}
-              />
-
-              {/* 문의 내용 */}
-              <Text style={[styles.inputGroupLabel, { marginTop: 12 }]}>문의 내용</Text>
-              <TextInput
-                style={[styles.inquiryInput, styles.inquiryTextArea]}
-                placeholder="문의하실 내용을 구체적으로 작성해 주세요."
-                placeholderTextColor={tokens.colors.textTertiary}
-                value={inquiryMessage}
-                onChangeText={setInquiryMessage}
-                multiline
-                numberOfLines={5}
-                textAlignVertical="top"
-              />
-            </ScrollView>
-
-            <View style={styles.inquiryBtnRow}>
-              <TouchableOpacity
-                style={styles.inquiryCancelBtn}
-                onPress={() => setInquiryModalVisible(false)}
-                disabled={submittingInquiry}
-              >
-                <Text style={styles.inquiryCancelText}>취소</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.inquirySubmitBtn, submittingInquiry && { opacity: 0.6 }]}
-                onPress={handleSubmitInquiry}
-                disabled={submittingInquiry}
-              >
-                {submittingInquiry ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.inquirySubmitText}>접수하기</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
+      <MyPageHelpModals
+        styles={styles}
+        user={user}
+        safetyModalVisible={safetyModalVisible}
+        setSafetyModalVisible={setSafetyModalVisible}
+        termsModalVisible={termsModalVisible}
+        setTermsModalVisible={setTermsModalVisible}
+        faqsList={faqsList}
+        expandedFaqId={expandedFaqId}
+        setExpandedFaqId={setExpandedFaqId}
+        inquiryModalVisible={inquiryModalVisible}
+        setInquiryModalVisible={setInquiryModalVisible}
+        inquiryCategory={inquiryCategory}
+        setInquiryCategory={setInquiryCategory}
+        inquiryContact={inquiryContact}
+        setInquiryContact={setInquiryContact}
+        inquiryMessage={inquiryMessage}
+        setInquiryMessage={setInquiryMessage}
+        submittingInquiry={submittingInquiry}
+        handleSubmitInquiry={handleSubmitInquiry}
+      />
       {/* =================================================================== */}
       {/* 모달 6: 무료 MC 충전소 광고 시청 */}
       {/* =================================================================== */}
