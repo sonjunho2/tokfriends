@@ -4,15 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   CheckCircle2,
-  ChevronDown,
   ChevronRight,
-  ChevronUp,
   Coins,
   Edit2,
   Film,
   Gift,
   Heart,
-  HelpCircle,
   Image as ImageIcon,
   Info,
   Loader2,
@@ -304,7 +301,7 @@ export default function AdminGiftsPage() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<AdminGiftItem | null>(null)
   const [saving, setSaving] = useState(false)
-  const [guideExpanded, setGuideExpanded] = useState(true)
+  // UI state
 
   // Form Fields
   const [formCode, setFormCode] = useState('')
@@ -591,71 +588,6 @@ export default function AdminGiftsPage() {
           </Button>
         </div>
       </div>
-
-      {/* 2. 💡 신입 운영자를 위한 선물 마스터 & 3D 이펙트 3단계 실무 가이드 */}
-      <Card className="border-primary/20 bg-primary/5 shadow-sm overflow-hidden">
-        <CardHeader
-          className="py-3 px-4 flex flex-row items-center justify-between cursor-pointer hover:bg-primary/10 transition-colors"
-          onClick={() => setGuideExpanded((prev) => !prev)}
-        >
-          <div className="flex items-center gap-2 text-primary font-semibold text-sm">
-            <Info className="h-4 w-4" />
-            신입 운영자를 위한 선물 마스터 &amp; 3D 이펙트 3단계 실무 가이드
-          </div>
-          <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-primary">
-            {guideExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-          </Button>
-        </CardHeader>
-
-        {guideExpanded && (
-          <CardContent className="px-4 pb-4 pt-1 text-xs text-muted-foreground leading-relaxed border-t border-primary/10 space-y-3">
-            <div className="grid gap-3 md:grid-cols-3">
-              <div className="p-3 bg-white dark:bg-slate-900 rounded-lg border border-primary/10 shadow-sm space-y-1">
-                <div className="font-semibold text-primary flex items-center gap-1">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/10 text-primary text-[11px] font-bold">1</span>
-                  식별 코드 및 카테고리 정의
-                </div>
-                <p className="text-[11px] text-foreground font-medium">
-                  실시간 웹소켓 식별용 고유 코드
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  고유 식별 코드(예: <code className="font-mono bg-muted px-1 rounded">gift-dragon</code>)는 채팅/라이브 실시간 통신 시 아이템을 식별하는 키입니다. 일반/스페셜/VIP 카테고리로 모바일 선물 시트의 탭이 자동 분류됩니다.
-                </p>
-              </div>
-
-              <div className="p-3 bg-white dark:bg-slate-900 rounded-lg border border-primary/10 shadow-sm space-y-1">
-                <div className="font-semibold text-primary flex items-center gap-1">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/10 text-primary text-[11px] font-bold">2</span>
-                  3D MP4 영상 및 썸네일 업로드
-                </div>
-                <p className="text-[11px] text-foreground font-medium">
-                  내 PC의 MP4 파일 직접 업로드 지원
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  선물 등록 시 <b>[MP4 비디오 파일 선택]</b> 버튼으로 내 컴퓨터의 3D 투명 알파 비디오 파일을 업로드하면 모달 안에서 바로 재생 미리보기를 확인하고 즉시 등록할 수 있습니다.
-                </p>
-              </div>
-
-              <div className="p-3 bg-white dark:bg-slate-900 rounded-lg border border-primary/10 shadow-sm space-y-1">
-                <div className="font-semibold text-primary flex items-center gap-1">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/10 text-primary text-[11px] font-bold">3</span>
-                  노출 채널 지정 및 안전한 운영
-                </div>
-                <p className="text-[11px] text-foreground font-medium">
-                  채팅·라이브 노출 분리 &amp; 숨김 처리 권장
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  1:1 채팅방 및 라이브 방송(1:N / 1:1 라이브) 중 원하는 채널에만 노출할 수 있습니다. 이미 선물 교환이 일어난 아이템은 데이터 무결성을 위해 삭제보다 <b>[숨김(비활성화)]</b> 처리를 권장합니다.
-                </p>
-              </div>
-            </div>
-            <div className="text-[11px] text-muted-foreground/80 flex items-center gap-1">
-              <HelpCircle className="h-3.5 w-3.5 text-primary" />
-              <span>유저의 꿀떡 충전 상품 패키지 관리는 좌측 사이드바의 <b>[모꼬 꿀떡 상점]</b> 메뉴에서 별도로 운영됩니다.</span>
-            </div>
-          </CardContent>
-        )}
-      </Card>
 
       {/* 3. KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

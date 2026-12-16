@@ -333,6 +333,41 @@ export class LiveController {
   }
 
   /**
+   * 관리자 라이브 방송 경고 발송
+   */
+  @Public()
+  @Post('admin/rooms/:id/warning')
+  async sendWarningToLiveRoom(
+    @Param('id') id: string,
+    @Body() body: { message?: string },
+  ) {
+    const warningText =
+      body?.message?.trim() ||
+      '[운영자 경고] 라이브 방송 운영 및 안전 가이드라인을 준수해 주세요. 위반 지속 시 방송이 강제 종료될 수 있습니다.';
+    const room = MOCK_LIVE_ROOMS.find((r) => r.id === id);
+    if (room) {
+      room.flagged = true;
+      room.flagReason = warningText;
+    }
+    const warningMsg = {
+      id: `warn-${Date.now()}`,
+      roomId: id,
+      type: 'SYSTEM',
+      content: warningText,
+      giftPoints: null,
+      createdAt: new Date().toISOString(),
+      sender: { id: 'admin_monitor', name: '운영자 안전관제', avatar: null },
+    };
+    this.getRoomMessages(id).push(warningMsg);
+
+    return {
+      ok: true,
+      data: warningMsg,
+      message: '경고 알림이 방송에 전송되었습니다.',
+    };
+  }
+
+  /**
    * 관리자 라이브 방송 강제 종료 (Kill-Switch)
    */
   @Public()
@@ -406,7 +441,7 @@ export class LiveController {
    */
   @Public()
   @Get('rooms/:id')
-  async getLiveRoomById(@Param('id') id: string) {
+  async getLiveRoomById(@Param('id') id: string, @Query('adminMonitor') adminMonitor?: string) {
     const room = MOCK_LIVE_ROOMS.find((r) => r.id === id) || {
       id,
       title: '실시간 소통 라이브 방송',
@@ -423,7 +458,12 @@ export class LiveController {
     if (activeCount !== undefined) {
       room.viewerCount = activeCount;
     }
-    return { ok: true, data: room, room };
+    return {
+      ok: true,
+      adminMonitor: adminMonitor === 'true' || adminMonitor === '1',
+      data: room,
+      room,
+    };
   }
 
   private getActionPolicy(): any {
@@ -541,9 +581,21 @@ export class LiveController {
    */
   @Public()
   @Post('rooms/:id/join')
-  async joinLiveRoom(@CurrentUser() user: any, @Param('id') id: string, @Query('viewerKey') qViewerKey?: string, @Body() body?: any) {
+  async joinLiveRoom(
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Query('viewerKey') qViewerKey?: string,
+    @Query('adminMonitor') qAdminMonitor?: string,
+    @Body() body?: any,
+  ) {
     const room = MOCK_LIVE_ROOMS.find((r) => r.id === id);
     const userId = user?.id || user?.sub;
+    const isAdminMonitor = Boolean(
+      qAdminMonitor === 'true' ||
+      qAdminMonitor === '1' ||
+      body?.adminMonitor === true ||
+      user?.role === 'SUPER_ADMIN',
+    );
     const isHost = Boolean(body?.isHost || (userId && room && ((room as any).hostId === userId || room.host?.id === userId)));
 
     let vSet = this.roomActiveViewers.get(id);
@@ -552,8 +604,8 @@ export class LiveController {
       this.roomActiveViewers.set(id, vSet);
     }
 
-    // 💡 호스트는 시청자가 아니므로 시청자 카운트에 추가하지 않음
-    if (!isHost) {
+    // 💡 호스트 및 관리자 투명 모니터링(adminMonitor)은 시청자 카운트에 추가하지 않음
+    if (!isHost && !isAdminMonitor) {
       const viewerKey = userId ? `u_${userId}` : (qViewerKey || body?.viewerKey || `v_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`);
       vSet.add(viewerKey);
     }
@@ -562,14 +614,16 @@ export class LiveController {
     if (room) {
       room.viewerCount = currentViewerCount;
     }
-    try {
-      this.chatGateway.emitLiveViewerCount(id, currentViewerCount);
-    } catch {}
+    if (!isAdminMonitor) {
+      try {
+        this.chatGateway.emitLiveViewerCount(id, currentViewerCount);
+      } catch {}
+    }
 
     const policy = this.getActionPolicy();
     const entryFee = Number((room as any)?.entryFee || 0);
     const policyFee = policy?.liveRoomJoin?.enabled ? Number(policy.liveRoomJoin.amount) || 0 : 0;
-    const feeToDeduct = entryFee > 0 ? entryFee : policyFee;
+    const feeToDeduct = isAdminMonitor ? 0 : (entryFee > 0 ? entryFee : policyFee);
 
     let updatedBalance: number | null = null;
     if (userId && feeToDeduct > 0) {

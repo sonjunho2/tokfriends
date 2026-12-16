@@ -1038,6 +1038,7 @@ export interface PointProduct {
   isActive?: boolean
   androidProductId?: string | null
   iosProductId?: string | null
+  allowWebPg?: boolean
   order?: number
   note?: string | null
   createdAt?: string | null
@@ -1053,6 +1054,7 @@ export interface PointProductPayload {
   isActive?: boolean
   androidProductId?: string | null
   iosProductId?: string | null
+  allowWebPg?: boolean
   order?: number
   note?: string | null
   [key: string]: unknown

@@ -39,6 +39,7 @@ import {
 } from '@/components/ui/dialog'
 import { useToast } from '@/components/ui/use-toast'
 import { TaxHometaxTab } from '@/components/settlement/TaxHometaxTab'
+import { TaxHometaxConfigModal } from '@/components/settlement/TaxHometaxConfigModal'
 import {
   approveAdminRefund,
   approveSettlementRequest,
@@ -251,6 +252,7 @@ export default function SettlementPage() {
   // Overview Summary
   const [summary, setSummary] = useState<SettlementSummary | null>(FALLBACK_SUMMARY)
   const [summaryLoading, setSummaryLoading] = useState(false)
+  const [taxConfigModalOpen, setTaxConfigModalOpen] = useState(false)
 
   // Tab: Settlement Requests (크리에이터 출금 신청)
   const [requests, setRequests] = useState<SettlementRequestItem[]>(FALLBACK_REQUESTS)
@@ -691,27 +693,42 @@ export default function SettlementPage() {
   return (
     <div className="space-y-6">
       {/* Top Header */}
-      <div className="flex items-center justify-between border-b pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
         <h1 className="text-lg font-bold tracking-tight flex items-center gap-2">
           <Landmark className="h-5 w-5 text-primary" />
           정산 & 환불
         </h1>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            void loadSummary()
-            void loadRequests(requestsPage, requestsStatus, requestsSearch)
-            void loadRefunds()
-            void loadPurchases(purchasesPage, purchasesPlatform)
-            void loadLedger()
-          }}
-          disabled={summaryLoading}
-        >
-          {summaryLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCcw className="mr-1.5 h-3.5 w-3.5" />}
-          새로고침
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            onClick={() => setTaxConfigModalOpen(true)}
+            className="bg-[#FF3B6B] hover:bg-[#e62e5c] text-white font-semibold gap-1.5 shadow-2xs"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            홈택스 · 전자세금계산서 연동 설정
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              void loadSummary()
+              void loadRequests(requestsPage, requestsStatus, requestsSearch)
+              void loadRefunds()
+              void loadPurchases(purchasesPage, purchasesPlatform)
+              void loadLedger()
+            }}
+            disabled={summaryLoading}
+          >
+            {summaryLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCcw className="mr-1.5 h-3.5 w-3.5" />}
+            새로고침
+          </Button>
+        </div>
       </div>
+
+      <TaxHometaxConfigModal
+        open={taxConfigModalOpen}
+        onOpenChange={setTaxConfigModalOpen}
+      />
 
       {/* Summary KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">

@@ -28,6 +28,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { useToast } from '@/components/ui/use-toast'
 import {
+  api,
   forceEndAdminLiveRoom,
   getAdminLiveMessages,
   getAdminLiveRooms,
@@ -238,6 +239,39 @@ export default function LivePage() {
     void loadRooms()
   }, [loadStreamConfig, loadSummary, loadRooms])
 
+  // 관리자 실시간 관제 뷰어 모달 상태 (adminMonitor=true)
+  const [monitorRoom, setMonitorRoom] = useState<AdminLiveRoom | null>(null)
+  const [monitorMessages, setMonitorMessages] = useState<AdminLiveMessage[]>([])
+  const [monitorLoading, setMonitorLoading] = useState(false)
+  const [monitorRoomDetail, setMonitorRoomDetail] = useState<any>(null)
+  const [warningBusy, setWarningBusy] = useState(false)
+
+  const handleOpenMonitorViewer = async (room: AdminLiveRoom) => {
+    setMonitorRoom(room)
+    setMonitorLoading(true)
+    setMonitorRoomDetail(null)
+    try {
+      const [, detailRes, msgs] = await Promise.all([
+        api.post(`/live/rooms/${room.id}/join?adminMonitor=true`, { adminMonitor: true }).catch(() => null),
+        api.get(`/live/rooms/${room.id}?adminMonitor=true`).catch(() => null),
+        getAdminLiveMessages(room.id, 50).catch(() => []),
+      ])
+      setMonitorRoomDetail(detailRes?.data?.data || detailRes?.data?.room || null)
+      setMonitorMessages(Array.isArray(msgs) ? msgs : [])
+    } catch {
+      setMonitorMessages([])
+    } finally {
+      setMonitorLoading(false)
+    }
+  }
+
+  const handleRefreshMonitorMessages = async (roomId: string) => {
+    try {
+      const msgs = await getAdminLiveMessages(roomId, 50)
+      setMonitorMessages(Array.isArray(msgs) ? msgs : [])
+    } catch {}
+  }
+
   const handleOpenMessages = async (room: AdminLiveRoom) => {
     setSelectedRoom(room)
     setMessagesLoading(true)
@@ -274,11 +308,30 @@ export default function LivePage() {
     }
   }
 
-  const handleSendWarning = (room: AdminLiveRoom) => {
-    toast({
-      title: '경고 팝업 발송 완료',
-      description: `[${room.host.name}] 호스트에게 "라이브 방송 운영 및 안전 가이드라인 준수 주의" 알림을 전송했습니다.`,
-    })
+  const handleSendWarning = async (room: AdminLiveRoom) => {
+    setWarningBusy(true)
+    try {
+      const res = await api
+        .post(`/live/admin/rooms/${room.id}/warning`, {
+          message: '[운영자 경고] 라이브 방송 운영 및 안전 가이드라인을 준수해 주세요.',
+        })
+        .catch(() => null)
+      const warnMsg = res?.data?.data
+      if (warnMsg && monitorRoom?.id === room.id) {
+        setMonitorMessages((prev) => [...prev, warnMsg])
+      }
+      setRooms((prev) =>
+        prev.map((r) =>
+          r.id === room.id ? { ...r, flagged: true, flagReason: '운영자 경고 발송됨' } : r
+        )
+      )
+      toast({
+        title: '경고 팝업 발송 완료',
+        description: `[${room.host.name}] 호스트에게 "라이브 방송 운영 및 안전 가이드라인 준수 주의" 알림을 전송했습니다.`,
+      })
+    } finally {
+      setWarningBusy(false)
+    }
   }
 
   const handleForceEndConfirm = async () => {
@@ -715,15 +768,13 @@ export default function LivePage() {
                     {/* 원클릭 조치 버튼 그룹 */}
                     <div className="flex items-center gap-1.5 pt-1 border-t">
                       <Button
-                        asChild
                         size="sm"
                         variant="default"
+                        onClick={() => void handleOpenMonitorViewer(room)}
                         className="h-8 text-xs bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1 font-bold shadow-xs"
                       >
-                        <Link href={`/?tab=LIVE&roomId=${room.id}`}>
-                          <Video className="h-3.5 w-3.5" />
-                          시청하기
-                        </Link>
+                        <Video className="h-3.5 w-3.5" />
+                        시청하기
                       </Button>
                       <Button
                         size="sm"
@@ -832,6 +883,179 @@ export default function LivePage() {
               <Button size="sm" variant="outline" onClick={() => setSelectedRoom(null)} className="h-8 text-xs">
                 닫기
               </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 6-1. 관리자 실시간 관제 뷰어 모달 (adminMonitor=true) */}
+      {monitorRoom && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+          <div className="bg-card border rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between border-b px-4 py-3 bg-slate-900 text-white">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FF3B6B] text-[10px] font-bold shrink-0">
+                  <Radio className="w-3 h-3 animate-pulse" />
+                  관리자 투명 관제 (adminMonitor)
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-semibold shrink-0">
+                  {monitorRoom.type === 'PRIVATE_1_TO_1' ? '1:1 프라이빗' : '1:N 공개방'}
+                </span>
+                <h3 className="text-sm font-bold truncate">{monitorRoom.title}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMonitorRoom(null)}
+                className="text-slate-300 hover:text-white shrink-0 ml-2"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="grid md:grid-cols-5 flex-1 min-h-[420px] overflow-hidden">
+              {/* 좌측: 실시간 영상/스트림 관제 스테이지 */}
+              <div className="md:col-span-3 bg-slate-950 text-white flex flex-col justify-between p-4 relative">
+                <div className="flex items-center justify-between text-xs z-10">
+                  <div className="flex items-center gap-2">
+                    <div className="h-8 w-8 rounded-full bg-slate-800 overflow-hidden border border-slate-700 flex items-center justify-center">
+                      {monitorRoom.host.avatar ? (
+                        <img src={monitorRoom.host.avatar} alt={monitorRoom.host.name} className="h-full w-full object-cover" />
+                      ) : (
+                        <Users className="w-4 h-4 text-slate-400" />
+                      )}
+                    </div>
+                    <div>
+                      <div className="font-bold">{monitorRoom.host.name}</div>
+                      <div className="text-[10px] text-slate-400">
+                        {monitorRoom.host.region || '대한민국'} · 시청자 {monitorRoomDetail?.viewerCount ?? monitorRoom.viewerCount}명 (관리자 미집계)
+                      </div>
+                    </div>
+                  </div>
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono">
+                    ID: {monitorRoom.id}
+                  </span>
+                </div>
+
+                <div className="my-4 flex-1 rounded-lg border border-slate-800 bg-slate-900/90 overflow-hidden flex items-center justify-center relative min-h-[240px]">
+                  {monitorRoomDetail?.hlsUrl ? (
+                    <video
+                      src={monitorRoomDetail.hlsUrl}
+                      controls
+                      autoPlay
+                      muted
+                      playsInline
+                      className="w-full h-full max-h-[320px] object-contain bg-black"
+                    />
+                  ) : monitorRoom.coverUri ? (
+                    <div className="relative w-full h-full min-h-[240px]">
+                      <img
+                        src={monitorRoom.coverUri}
+                        alt={monitorRoom.title}
+                        className="w-full h-full max-h-[320px] object-cover opacity-80"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/30 flex flex-col items-center justify-center text-center p-4">
+                        <Video className="w-9 h-9 text-[#FF3B6B] mb-2" />
+                        <p className="text-xs font-bold">
+                          {monitorRoom.status === 'ACTIVE'
+                            ? '실시간 방송 송출 모니터링 중 (Agora / WebRTC 채널 연결)'
+                            : '종료된 방송 리플레이 대기'}
+                        </p>
+                        <p className="text-[11px] text-slate-300 mt-1">
+                          총 좋아요 {monitorRoom.totalLikes.toLocaleString()} · 누적 선물 {(monitorRoom.totalGiftsPoints || 0).toLocaleString()} 꿀떡
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-center text-slate-400 text-xs">
+                      <Video className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                      영상 스트림 대기 중
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+                  <span className="text-[11px] text-slate-400">
+                    상태: <b className={monitorRoom.status === 'ACTIVE' ? 'text-emerald-400' : 'text-slate-300'}>{monitorRoom.status}</b>
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={warningBusy || monitorRoom.status !== 'ACTIVE'}
+                      onClick={() => void handleSendWarning(monitorRoom)}
+                      className="h-8 text-xs bg-amber-500/10 border-amber-500/40 text-amber-300 hover:bg-amber-500/20 hover:text-amber-200"
+                    >
+                      <AlertTriangle className="h-3.5 w-3.5 mr-1" />
+                      경고 발송
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      disabled={monitorRoom.status !== 'ACTIVE'}
+                      onClick={() => {
+                        const target = monitorRoom
+                        setMonitorRoom(null)
+                        setForceEndTarget(target)
+                      }}
+                      className="h-8 text-xs"
+                    >
+                      <StopCircle className="h-3.5 w-3.5 mr-1" />
+                      방송 강제 종료
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
+              {/* 우측: 실시간 채팅 및 후원 로그 */}
+              <div className="md:col-span-2 flex flex-col border-l bg-muted/20 max-h-[500px]">
+                <div className="px-3.5 py-2.5 border-b bg-card flex items-center justify-between">
+                  <span className="text-xs font-bold flex items-center gap-1.5">
+                    <MessageSquare className="w-3.5 h-3.5 text-[#FF3B6B]" />
+                    실시간 채팅 · 경고 로그
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => void handleRefreshMonitorMessages(monitorRoom.id)}
+                    className="h-7 px-2 text-[11px]"
+                  >
+                    <RefreshCcw className="w-3 h-3 mr-1" />
+                    새로고침
+                  </Button>
+                </div>
+                <div className="flex-1 overflow-y-auto p-3 space-y-2">
+                  {monitorLoading ? (
+                    <div className="py-10 text-center text-xs text-muted-foreground">
+                      <Loader2 className="h-5 w-5 animate-spin mx-auto mb-1.5" />
+                      관제 채널 연결 중...
+                    </div>
+                  ) : monitorMessages.length === 0 ? (
+                    <div className="py-10 text-center text-xs text-muted-foreground">
+                      아직 채팅 메시지가 없습니다.
+                    </div>
+                  ) : (
+                    monitorMessages.map((msg) => (
+                      <div
+                        key={msg.id}
+                        className={cn(
+                          'p-2 rounded-lg border text-xs',
+                          msg.type === 'SYSTEM'
+                            ? 'bg-amber-50 border-amber-200 text-amber-900'
+                            : msg.type === 'GIFT'
+                            ? 'bg-rose-50 border-rose-200 text-rose-900'
+                            : 'bg-card'
+                        )}
+                      >
+                        <div className="flex items-center justify-between text-[10px] text-muted-foreground mb-0.5">
+                          <span className="font-bold text-foreground">{msg.sender?.name || '시청자'}</span>
+                          <span>{String(msg.createdAt || '').slice(11, 19) || msg.createdAt}</span>
+                        </div>
+                        <p className="text-[11px] leading-snug">{msg.content}</p>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         </div>

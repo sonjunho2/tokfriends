@@ -25,6 +25,7 @@ import {
   markTaxInvoiceManualIssued,
   type SettlementTaxSummaryResponse,
 } from '@/lib/api'
+import { TaxHometaxConfigModal } from '@/components/settlement/TaxHometaxConfigModal'
 
 function getCurrentMonthStr(): string {
   const kst = new Date(Date.now() + 9 * 60 * 60 * 1000)
@@ -56,6 +57,7 @@ export function TaxHometaxTab() {
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [busyId, setBusyId] = useState<string | null>(null)
   const [batchBusy, setBatchBusy] = useState(false)
+  const [configOpen, setConfigOpen] = useState(false)
 
   const loadSummary = useCallback(async () => {
     setLoading(true)
@@ -217,19 +219,30 @@ export function TaxHometaxTab() {
           </Button>
         </div>
 
-        <Badge
-          variant="outline"
-          className={`text-xs font-semibold px-3 py-1 ${
-            aspConfigured
-              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-              : 'bg-amber-50 text-amber-700 border-amber-200'
-          }`}
-        >
-          <ShieldCheck className="w-3.5 h-3.5 mr-1.5" />
-          {aspConfigured
-            ? `ASP 연동됨: ${data?.aspStatus?.provider} (${data?.aspStatus?.mode})`
-            : 'ASP 미연동 (홈택스 CSV 일괄발급·수동 체크 모드)'}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge
+            variant="outline"
+            className={`text-xs font-semibold px-3 py-1 ${
+              aspConfigured
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-amber-50 text-amber-700 border-amber-200'
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5 mr-1.5" />
+            {aspConfigured
+              ? `ASP 연동됨: ${data?.aspStatus?.provider} (${data?.aspStatus?.mode})`
+              : 'ASP 미연동 (홈택스 CSV 일괄발급·수동 체크 모드)'}
+          </Badge>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setConfigOpen(true)}
+            className="h-8 text-xs font-semibold border-[#FF3B6B]/40 text-[#FF3B6B] hover:bg-rose-50 gap-1.5"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            홈택스 · 전자세금계산서 연동 설정
+          </Button>
+        </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -587,6 +600,13 @@ export function TaxHometaxTab() {
           </div>
         </CardContent>
       </Card>
+
+      <TaxHometaxConfigModal
+        open={configOpen}
+        onOpenChange={setConfigOpen}
+        defaultMonth={month}
+        onSaved={() => void loadSummary()}
+      />
     </div>
   )
 }

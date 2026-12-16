@@ -187,29 +187,70 @@ export class StoreController {
     let amount = Number(body.amount || 0);
     const productId = body.productId || 'point-custom';
     const orderId = body.orderId || body.transactionId || `ord-${Date.now()}`;
+    const platformRaw = String(body.platform || (body.paymentKey ? 'web' : 'inapp')).toLowerCase();
+    const isWebPg = platformRaw === 'web' || Boolean(body.paymentKey) || String(body.pgProvider || '').toUpperCase() === 'TOSS_PAYMENTS';
 
-    // productId 기반 상품 정보 자동 매칭 (points, amount 보정)
-    if (!points || !amount) {
-      try {
-        const allProducts = await this.storeService.listAll();
-        const matched = allProducts.find(
-          (p: any) =>
-            p.id === productId ||
-            p.productId === productId ||
-            p.sku === productId ||
-            productId.includes(p.id) ||
-            p.id.includes(productId),
-        );
-        if (matched) {
-          if (!points) points = Number(matched.points || 1000);
-          if (!amount) amount = Number(matched.price || (matched as any).amount || 1100);
+    // productId 기반 상품 정보 자동 매칭 (points, amount 보정 및 웹 PG 노출 검증)
+    let matchedProduct: any = null;
+    try {
+      const allProducts = await this.storeService.listAll();
+      matchedProduct = allProducts.find(
+        (p: any) =>
+          p.id === productId ||
+          p.productId === productId ||
+          p.sku === productId ||
+          p.androidProductId === productId ||
+          p.iosProductId === productId ||
+          productId.includes(p.id) ||
+          p.id.includes(productId),
+      );
+      if (matchedProduct) {
+        if (isWebPg && matchedProduct.allowWebPg === false) {
+          throw new BadRequestException('해당 꿀떡 충전 상품은 현재 웹 PG(토스페이먼츠) 결제가 비활성화되어 있습니다.');
         }
-      } catch {}
+        if (!points) points = Number(matchedProduct.points || 1000);
+        if (!amount) amount = Number(matchedProduct.price || matchedProduct.amount || 1100);
+      }
+    } catch (err) {
+      if (err instanceof BadRequestException) throw err;
     }
 
     // 기본값 안전장치 (1000 ON, 1100원)
     if (!points) points = 1000;
     if (!amount) amount = 1100;
+
+    // 웹 토스페이먼츠 PG 결제 승인 검증 (실제 시크릿 키 설정 시 Toss API 호출, 테스트 키 시 안전 통과)
+    if (isWebPg && body.paymentKey) {
+      const tossSecretKey = process.env.TOSS_PAYMENTS_SECRET_KEY;
+      if (tossSecretKey && !tossSecretKey.startsWith('test_')) {
+        const authHeader = `Basic ${Buffer.from(`${tossSecretKey}:`).toString('base64')}`;
+        const response = await fetch('https://api.tosspayments.com/v1/payments/confirm', {
+          method: 'POST',
+          headers: {
+            Authorization: authHeader,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            paymentKey: body.paymentKey,
+            orderId,
+            amount,
+          }),
+        });
+        if (!response.ok) {
+          const errData = await response.json().catch(() => ({}));
+          throw new BadRequestException(`토스페이먼츠 결제 승인 실패: ${errData?.message || response.status}`);
+        }
+      }
+    }
+
+    // 모바일 인앱결제(IAP) 영수증 기본 검증
+    const isMobileIap = platformRaw === 'ios' || platformRaw === 'apple' || platformRaw === 'android' || platformRaw === 'google';
+    if (isMobileIap) {
+      const receipt = body.receiptData || body.purchaseToken || body.transactionReceipt || body.transactionId || body.orderId;
+      if (!receipt || String(receipt).trim().length < 4) {
+        throw new BadRequestException('유효한 인앱결제 영수증(receiptData / purchaseToken)이 필요합니다.');
+      }
+    }
 
     // 만약 userId가 아직 없으면 활성 사용자 1명을 찾아서 매핑 (테스트/실서비스 graceful fallback)
     if (!userId) {

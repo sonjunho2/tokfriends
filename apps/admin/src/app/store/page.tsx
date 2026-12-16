@@ -150,6 +150,7 @@ export default function StoreProductsPage() {
   const [modalIosId, setModalIosId] = useState('tokfriends.point.5000')
   const [modalIsRecommended, setModalIsRecommended] = useState(false)
   const [modalIsActive, setModalIsActive] = useState(true)
+  const [modalAllowWebPg, setModalAllowWebPg] = useState(true)
   const [modalNote, setModalNote] = useState('')
 
   const sortedProducts = useMemo(() => sortProducts(products), [products])
@@ -223,6 +224,7 @@ export default function StoreProductsPage() {
     setModalIosId(`tokfriends.point.${defaultPoints}`)
     setModalIsRecommended(false)
     setModalIsActive(true)
+    setModalAllowWebPg(true)
     setModalNote('')
     setDialogOpen(true)
   }
@@ -257,6 +259,7 @@ export default function StoreProductsPage() {
       price: modalPrice,
       androidProductId: modalAndroidId.trim(),
       iosProductId: modalIosId.trim(),
+      allowWebPg: modalAllowWebPg,
       isRecommended: modalIsRecommended,
       isActive: modalIsActive,
       order: nextOrder,
@@ -342,6 +345,7 @@ export default function StoreProductsPage() {
       isActive: Boolean(product.isActive),
       androidProductId: product.androidProductId,
       iosProductId: product.iosProductId,
+      allowWebPg: product.allowWebPg !== false,
       order: product.order,
       note: product.note ?? undefined,
     }
@@ -652,7 +656,7 @@ export default function StoreProductsPage() {
                 </div>
 
                 {/* 스위치 및 메모 */}
-                <div className="mt-3 grid gap-3 md:grid-cols-3 items-start">
+                <div className="mt-3 grid gap-3 md:grid-cols-4 items-start">
                   <div className="flex items-center justify-between rounded-md border p-2.5 text-xs">
                     <div>
                       <div className="font-medium">앱 상점 노출 여부</div>
@@ -661,6 +665,17 @@ export default function StoreProductsPage() {
                     <Switch
                       checked={Boolean(product.isActive)}
                       onCheckedChange={(checked) => handleFieldChange(product.id, 'isActive', checked)}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between rounded-md border p-2.5 text-xs">
+                    <div>
+                      <div className="font-medium">웹 PG 결제 노출</div>
+                      <div className="text-[11px] text-muted-foreground">토스페이먼츠 카드/간편결제</div>
+                    </div>
+                    <Switch
+                      checked={product.allowWebPg !== false}
+                      onCheckedChange={(checked) => handleFieldChange(product.id, 'allowWebPg', checked)}
                     />
                   </div>
 
@@ -807,7 +822,7 @@ export default function StoreProductsPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-2.5">
               <div className="flex items-center justify-between rounded border p-2.5">
                 <div>
                   <div className="font-semibold text-xs">추천 상품 표시</div>
@@ -822,6 +837,14 @@ export default function StoreProductsPage() {
                   <div className="text-[10px] text-muted-foreground">앱 상점 노출</div>
                 </div>
                 <Switch checked={modalIsActive} onCheckedChange={setModalIsActive} />
+              </div>
+
+              <div className="flex items-center justify-between rounded border p-2.5">
+                <div>
+                  <div className="font-semibold text-xs">웹 PG 결제 노출</div>
+                  <div className="text-[10px] text-muted-foreground">토스페이먼츠 허용</div>
+                </div>
+                <Switch checked={modalAllowWebPg} onCheckedChange={setModalAllowWebPg} />
               </div>
             </div>
 

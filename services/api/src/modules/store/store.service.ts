@@ -11,6 +11,7 @@ export interface PointProduct {
   isActive: boolean;
   androidProductId: string;
   iosProductId: string;
+  allowWebPg?: boolean;
   order: number;
   note?: string | null;
   createdAt?: string;
@@ -150,6 +151,7 @@ export class StoreService implements OnModuleInit {
       isActive: payload.isActive !== false,
       androidProductId: payload.androidProductId?.trim() || `com.tokfriends.point.${payload.points ?? 1000}`,
       iosProductId: payload.iosProductId?.trim() || `tokfriends.point.${payload.points ?? 1000}`,
+      allowWebPg: payload.allowWebPg !== false,
       order: Number(payload.order ?? nextOrder),
       note: payload.note?.trim() || undefined,
       createdAt: new Date().toISOString(),
