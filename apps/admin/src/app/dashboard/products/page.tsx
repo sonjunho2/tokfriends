@@ -45,7 +45,11 @@ import { uploadMultipleImageFiles } from '@/lib/uploadHelper'
 import { ProductPreviewModal } from '@/components/market/ProductPreviewModal'
 import { AffiliateOutreachModal, type OutreachProductTarget } from '@/components/affiliate/AffiliateOutreachModal'
 import { AffiliateNegotiationPanel } from '@/components/affiliate/AffiliateNegotiationPanel'
-import { STANDARD_CATEGORIES, resolveStandardCategory, type StandardCategoryCode } from '@/lib/categories'
+import { STANDARD_CATEGORIES, resolveStandardCategory, getCategoryLabel, type StandardCategoryCode } from '@/lib/categories'
+
+function stripVendorPrefix(name: string): string {
+  return String(name || '').replace(/^\s*\[(도매매|온채널|본사직영|본사)\]\s*/i, '').trim()
+}
 
 export interface HqDirectProduct {
   id: string
@@ -199,6 +203,7 @@ export default function HqProductsPage() {
   const [isLoaded, setIsLoaded] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('ALL')
+  const [sourceFilter, setSourceFilter] = useState<'ALL' | 'HQ' | 'DOMAEMAE' | 'ONCHANNEL'>('ALL')
   const [planTypeFilter, setPlanTypeFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [activeViewTab, setActiveViewTab] = useState<'catalog' | 'affiliate'>('catalog')
@@ -343,23 +348,106 @@ export default function HqProductsPage() {
   const [previewProduct, setPreviewProduct] = useState<HqDirectProduct | null>(null)
   const [quickStockValue, setQuickStockValue] = useState<number>(0)
 
-  // Load from localStorage or Fallback
+  // Load from localStorage cache + backend NormalProduct (HQ + 도매매 + 온채널 통합 조회)
   useEffect(() => {
+    let initialLocal: HqDirectProduct[] = INITIAL_HQ_PRODUCTS
     try {
       const stored = localStorage.getItem('mocco_hq_direct_products')
       if (stored) {
         const parsed = JSON.parse(stored)
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setProducts(parsed)
-          setIsLoaded(true)
-          return
+          initialLocal = parsed
         }
       }
-    } catch {
-      // ignore
-    }
-    setProducts(INITIAL_HQ_PRODUCTS)
+    } catch {}
+    setProducts(initialLocal)
     setIsLoaded(true)
+
+    let mounted = true
+    api
+      .get('/market/admin/normal-products')
+      .then((res) => {
+        if (!mounted) return
+        const rawList = Array.isArray(res?.data?.data)
+          ? res.data.data
+          : Array.isArray(res?.data?.items)
+          ? res.data.items
+          : Array.isArray(res?.data)
+          ? res.data
+          : []
+
+        const hqAndSourced: HqDirectProduct[] = rawList
+          .filter(
+            (p: any) =>
+              Boolean(p.isHqDirect) ||
+              p.ownerType === 'HEADQUARTERS' ||
+              p.merchantId === 'mer-hq' ||
+              p.vendorCode === 'DOMAEMAE' ||
+              p.vendorCode === 'ONCHANNEL'
+          )
+          .map((p: any) => {
+            const imgs = Array.isArray(p.images)
+              ? p.images
+              : typeof p.images === 'string'
+              ? (() => {
+                  try {
+                    return JSON.parse(p.images)
+                  } catch {
+                    return [p.images]
+                  }
+                })()
+              : p.imageUrl
+              ? [p.imageUrl]
+              : []
+            const salePrice = Number(p.salePriceKrw ?? p.priceKrw ?? 0)
+            const origPrice = Number(p.priceKrw ?? salePrice)
+            const supplyCost = Number(p.supplyPrice ?? Math.round(salePrice * 0.6))
+            const isGroup = p.salesType === 'GROUP_BUY'
+
+            return {
+              id: p.id,
+              name: p.name || '본사 상품',
+              subTitle: p.subTitle || '',
+              description: p.description || '',
+              category: resolveStandardCategory(p.category, p.name),
+              planType: isGroup ? 'GROUP_BUY' : p.vendorCode ? 'SPECIAL_DEAL' : 'PB',
+              salesType: p.salesType || 'GENERAL',
+              costPriceKrw: supplyCost,
+              supplyPrice: supplyCost,
+              priceKrw: origPrice,
+              salePriceKrw: salePrice,
+              stock: Number(p.stock ?? 100),
+              shippingFee: Number(p.shippingFee ?? 0),
+              images:
+                imgs.length > 0
+                  ? imgs
+                  : ['https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600'],
+              detailImages: Array.isArray(p.detailImages) ? p.detailImages : [],
+              status: p.status || 'ACTIVE',
+              isHqDirect: true,
+              vendorCode: p.vendorCode || null,
+              allowAffiliate: p.allowAffiliate !== false,
+              affiliateCommissionRate: Number(p.affiliateCommissionRate ?? 10),
+              salesCount: Number(p.salesCount ?? 0),
+              createdAt: p.createdAt ? String(p.createdAt).slice(0, 10) : new Date().toISOString().slice(0, 10),
+            } as HqDirectProduct
+          })
+
+        if (hqAndSourced.length > 0) {
+          const seenIds = new Set(hqAndSourced.map((item) => item.id))
+          const localOnly = initialLocal.filter((item) => !seenIds.has(item.id) && item.id.startsWith('hq-p-'))
+          const merged = [...hqAndSourced, ...localOnly]
+          setProducts(merged)
+          try {
+            localStorage.setItem('mocco_hq_direct_products', JSON.stringify(merged))
+          } catch {}
+        }
+      })
+      .catch(() => {})
+
+    return () => {
+      mounted = false
+    }
   }, [])
 
   // Save to localStorage when changed
@@ -399,6 +487,9 @@ export default function HqProductsPage() {
   // Filtered Products
   const filteredProducts = useMemo(() => {
     return products.filter((p) => {
+      if (sourceFilter === 'HQ' && (p.vendorCode === 'DOMAEMAE' || p.vendorCode === 'ONCHANNEL')) return false
+      if (sourceFilter === 'DOMAEMAE' && p.vendorCode !== 'DOMAEMAE') return false
+      if (sourceFilter === 'ONCHANNEL' && p.vendorCode !== 'ONCHANNEL') return false
       if (categoryFilter !== 'ALL' && resolveStandardCategory(p.category, p.name) !== categoryFilter) return false
       if (planTypeFilter !== 'ALL' && p.planType !== planTypeFilter) return false
       if (statusFilter !== 'ALL' && p.status !== statusFilter) return false
@@ -411,7 +502,7 @@ export default function HqProductsPage() {
       }
       return true
     })
-  }, [products, categoryFilter, planTypeFilter, statusFilter, searchQuery])
+  }, [products, sourceFilter, categoryFilter, planTypeFilter, statusFilter, searchQuery])
 
   // Create or Update Product Handler
   const handleSaveProduct = async () => {
@@ -456,6 +547,19 @@ export default function HqProductsPage() {
           groupTargetCount: Number(formData.groupTargetCount || 100),
         }
       })
+      api
+        .put(`/merchants/products/${editingProduct.id}`, {
+          name: formData.name.trim(),
+          description: formData.description.trim() || formData.name.trim(),
+          category: formData.category,
+          priceKrw: Number(formData.priceKrw),
+          salePriceKrw: Number(formData.salePriceKrw),
+          stock: Number(formData.stock),
+          shippingFee: Number(formData.shippingFee),
+          allowAffiliate: formData.allowAffiliate,
+          affiliateCommissionRate: Number(formData.affiliateCommissionRate),
+        })
+        .catch(() => {})
       saveProducts(updated)
       setIsCreateModalOpen(false)
       setEditingProduct(null)
@@ -523,6 +627,7 @@ export default function HqProductsPage() {
 
     const updated = products.map((p) => (p.id === id ? { ...p, status: nextStatus } : p))
     saveProducts(updated)
+    api.patch(`/market/admin/normal-products/${id}/status`, { status: nextStatus }).catch(() => {})
     toast({
       title: '노출 상태 변경',
       description: `상품 상태가 [${nextStatus === 'ACTIVE' ? '판매중 (노출)' : '숨김 (미노출)'}]으로 전환되었습니다.`,
@@ -542,6 +647,12 @@ export default function HqProductsPage() {
         : p
     )
     saveProducts(updated)
+    api
+      .put(`/merchants/products/${quickStockTarget.id}`, {
+        stock: quickStockValue,
+        status: quickStockValue <= 0 ? 'OUT_OF_STOCK' : quickStockTarget.status === 'OUT_OF_STOCK' ? 'ACTIVE' : quickStockTarget.status,
+      })
+      .catch(() => {})
     setQuickStockTarget(null)
     toast({
       title: '재고 수량 수정 완료',
@@ -554,6 +665,7 @@ export default function HqProductsPage() {
     if (!confirm(`[${name}] 직영 기획 상품을 삭제하시겠습니까?`)) return
     const updated = products.filter((p) => p.id !== id)
     saveProducts(updated)
+    api.delete(`/merchants/products/${id}`).catch(() => {})
     toast({
       title: '직영 상품 삭제 완료',
       description: '해당 기획 상품이 카탈로그에서 제거되었습니다.',
@@ -744,6 +856,18 @@ export default function HqProductsPage() {
         </div>
 
         <div className="flex items-center flex-wrap gap-2 text-xs">
+          {/* Source Filter (출처 구분) */}
+          <select
+            value={sourceFilter}
+            onChange={(e) => setSourceFilter(e.target.value as any)}
+            className="h-9 px-2.5 rounded-lg border border-border bg-background text-xs font-medium focus:outline-hidden"
+          >
+            <option value="ALL">출처 구분 (전체)</option>
+            <option value="HQ">본사직영</option>
+            <option value="DOMAEMAE">도매매</option>
+            <option value="ONCHANNEL">온채널</option>
+          </select>
+
           {/* Plan Type Filter */}
           <select
             value={planTypeFilter}
@@ -787,6 +911,7 @@ export default function HqProductsPage() {
             size="sm"
             onClick={() => {
               setSearchQuery('')
+              setSourceFilter('ALL')
               setCategoryFilter('ALL')
               setPlanTypeFilter('ALL')
               setStatusFilter('ALL')
@@ -863,18 +988,18 @@ export default function HqProductsPage() {
                               ) : (
                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
                                   <Crown className="w-3 h-3 text-amber-600" />
-                                  본사/입점사
+                                  본사직영
                                 </span>
                               )}
                               <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                                {p.salesType === 'GROUP_BUY' || p.planType === 'GROUP_BUY' ? '공동구매' : '일반'}
+                                {p.salesType === 'GROUP_BUY' || p.planType === 'GROUP_BUY' ? '공구상품' : '일반상품'}
                               </span>
                               <span className="text-[11px] text-muted-foreground">
-                                {p.category} · ID: {p.id}
+                                {getCategoryLabel(p.category)} · ID: {p.id}
                               </span>
                             </div>
                             <p className="font-semibold text-foreground text-xs sm:text-sm truncate mt-0.5 max-w-xs sm:max-w-md">
-                              {p.name}
+                              {stripVendorPrefix(p.name)}
                             </p>
                             {p.subTitle && (
                               <p className="text-[11px] text-muted-foreground truncate">
@@ -1595,11 +1720,11 @@ export default function HqProductsPage() {
                     ? '도매매'
                     : previewProduct.vendorCode === 'ONCHANNEL'
                     ? '온채널'
-                    : '본사/입점사',
+                    : '본사직영',
                 salesTypeLabel:
                   previewProduct.salesType === 'GROUP_BUY' || previewProduct.planType === 'GROUP_BUY'
-                    ? '공동구매'
-                    : '일반마켓',
+                    ? '공구상품'
+                    : '일반상품',
                 category: previewProduct.category,
                 price: previewProduct.salePriceKrw,
                 originalPrice: previewProduct.priceKrw,
