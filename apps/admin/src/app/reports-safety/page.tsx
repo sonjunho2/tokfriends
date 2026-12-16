@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   AlertTriangle,
+  Archive,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -56,6 +57,7 @@ import {
   type ReportStatus,
 } from '@/lib/api'
 import type { AxiosError } from 'axios'
+import { LegalEvidenceVaultTab } from '@/components/reports/LegalEvidenceVaultTab'
 
 const STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: 'ALL', label: '전체 상태' },
@@ -234,6 +236,7 @@ const PAGE_SIZE = 20
 
 export default function ReportsSafetyPage() {
   const { toast } = useToast()
+  const [activeTab, setActiveTab] = useState<'reports' | 'evidence'>('reports')
 
   // Reports state
   const [reports, setReports] = useState<ReportItem[]>(FALLBACK_REPORTS)
@@ -555,6 +558,36 @@ export default function ReportsSafetyPage() {
         </Card>
       </div>
 
+      {/* 상단 탭 전환: 신고 접수 관리 vs 법적 채증 보관함 */}
+      <div className="flex flex-wrap items-center gap-2 border-b pb-3">
+        <Button
+          size="sm"
+          variant={activeTab === 'reports' ? 'default' : 'outline'}
+          onClick={() => setActiveTab('reports')}
+          className={activeTab === 'reports' ? 'bg-slate-900 text-white' : ''}
+        >
+          <ShieldAlert className="w-4 h-4 mr-1.5" />
+          실시간 신고 · 안전 심사
+        </Button>
+        <Button
+          size="sm"
+          variant={activeTab === 'evidence' ? 'default' : 'outline'}
+          onClick={() => setActiveTab('evidence')}
+          className={
+            activeTab === 'evidence'
+              ? 'bg-[#FF3B6B] hover:bg-[#e62e5c] text-white font-semibold'
+              : 'border-[#FF3B6B]/40 text-[#FF3B6B] hover:bg-rose-50 font-semibold'
+          }
+        >
+          <Archive className="w-4 h-4 mr-1.5" />
+          법적 채증 보관함 (수사협조 제출)
+        </Button>
+      </div>
+
+      {activeTab === 'evidence' ? (
+        <LegalEvidenceVaultTab />
+      ) : (
+        <>
       {/* Filter and Search Bar */}
       <Card>
         <CardContent className="pt-4 pb-3">
@@ -1144,6 +1177,8 @@ export default function ReportsSafetyPage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+      )}
+        </>
       )}
     </div>
   )

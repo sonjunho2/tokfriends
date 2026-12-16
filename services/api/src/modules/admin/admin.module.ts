@@ -13,6 +13,7 @@ import { AdvertisementsController } from './advertisements.controller';
 import { ContentController } from './content.controller';
 import { ContentService } from './content.service';
 import { ReportsService } from './reports.service';
+import { LegalEvidenceService } from './legal-evidence.service';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
 import { AnalyticsController } from './analytics.controller';
@@ -43,6 +44,7 @@ import { PublicCompanyController } from './public-company.controller';
     AdsRewardsService,
     ContentService,
     ReportsService,
+    LegalEvidenceService,
     NotificationsService,
     AnalyticsService,
     ApiManagerService,
@@ -55,6 +57,7 @@ import { PublicCompanyController } from './public-company.controller';
     AdsRewardsService,
     ContentService,
     ReportsService,
+    LegalEvidenceService,
     NotificationsService,
     AnalyticsService,
     ApiManagerService,

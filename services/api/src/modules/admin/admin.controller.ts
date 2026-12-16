@@ -35,6 +35,7 @@ import { TaxInvoiceService, type TaxAspModeType, type TaxAspProviderType } from 
 import { AdsRewardsService } from './ads-rewards.service';
 import { OfferwallService } from '../honey-wallet/offerwall.service';
 import { ReportsService } from './reports.service';
+import { LegalEvidenceService } from './legal-evidence.service';
 
 export class UpdateCompanyInfoDto {
   @IsOptional()
@@ -128,6 +129,7 @@ export class AdminController {
     private readonly adsRewardsService: AdsRewardsService,
     private readonly offerwallService: OfferwallService,
     private readonly reportsService: ReportsService,
+    private readonly legalEvidence: LegalEvidenceService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -538,6 +540,36 @@ export class AdminController {
   @Get('reports/recent')
   async getRecentReports() {
     return this.reportsService.getRecentReports();
+  }
+
+  @Get('reports/evidence')
+  async getLegalEvidenceArchive(
+    @Query('q') q?: string,
+    @Query('userId') userId?: string,
+    @Query('caseNo') caseNo?: string,
+    @Query('violationType') violationType?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const res = await this.legalEvidence.queryEvidence({
+      q,
+      userId,
+      caseNo,
+      violationType,
+      startDate,
+      endDate,
+      page: page ? Number(page) : 1,
+      limit: limit ? Number(limit) : 20,
+    });
+    return { ok: true, ...res, data: res.items };
+  }
+
+  @Get('reports/evidence/:id/export')
+  async exportLegalEvidence(@Param('id') id: string) {
+    const data = await this.legalEvidence.exportEvidencePackage(id);
+    return { ok: true, data };
   }
 
   @Get('reports/:id')

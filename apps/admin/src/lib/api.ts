@@ -4946,6 +4946,66 @@ export const DEFAULT_COMPANY_INFO: CompanyInfo = {
   privacyOfficer: '',
 };
 
+export interface LegalEvidenceRecord {
+  id: string;
+  caseNo: string;
+  sourceType: string;
+  domain: string;
+  violationType: string;
+  channelId?: string | null;
+  targetUserId?: string | null;
+  targetNickname?: string | null;
+  targetAccountCreatedAt?: string | null;
+  targetLastIp?: string | null;
+  reporterId?: string | null;
+  reporterNickname?: string | null;
+  originalContent: string;
+  snapshotUrls?: string[];
+  actionTaken?: string | null;
+  riskScore: number;
+  sha256Hash: string;
+  occurredAt: string;
+  archivedAt: string;
+}
+
+export interface LegalEvidenceExportPackage {
+  record: LegalEvidenceRecord;
+  caseOverview: Record<string, any>;
+  userAccessLog: Record<string, any>;
+  originalEvidence: { originalContent: string; snapshotUrls: string[] };
+  integrity: { algorithm: string; sha256Hash: string; verified: boolean; generatedAt: string };
+  verificationTxt: string;
+  conversationCsv: string;
+  zipBase64: string;
+  zipFilename: string;
+}
+
+export async function getLegalEvidenceArchive(params: {
+  q?: string;
+  userId?: string;
+  caseNo?: string;
+  violationType?: string;
+  startDate?: string;
+  endDate?: string;
+  page?: number;
+  limit?: number;
+} = {}): Promise<{ items: LegalEvidenceRecord[]; total: number; page: number; limit: number }> {
+  const res = await api.get('/admin/reports/evidence', { params });
+  const data = res.data;
+  const items = Array.isArray(data?.items) ? data.items : Array.isArray(data?.data) ? data.data : [];
+  return {
+    items,
+    total: Number(data?.total ?? items.length),
+    page: Number(data?.page ?? 1),
+    limit: Number(data?.limit ?? 20),
+  };
+}
+
+export async function exportLegalEvidencePackage(id: string): Promise<LegalEvidenceExportPackage> {
+  const res = await api.get(`/admin/reports/evidence/${id}/export`);
+  return res.data?.data ?? res.data;
+}
+
 export async function getPublicCompanyInfo(): Promise<CompanyInfo> {
   const res = await api.get('/public/company-info');
   return res.data?.data ?? res.data ?? DEFAULT_COMPANY_INFO;

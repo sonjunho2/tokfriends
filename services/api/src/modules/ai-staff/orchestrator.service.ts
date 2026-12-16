@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from 'nestjs-prisma';
 import { ConfigService } from '@nestjs/config';
 import { GoogleGenAI } from '@google/genai';
@@ -7,6 +7,7 @@ import { AiDecisionStatus, AiTargetDomain } from '@prisma/client';
 import { UserStatus } from '../../common/user-types';
 import { ChatGateway } from '../ws/chat.gateway';
 import { decryptAdminSettingValue, encryptAdminSettingValue } from '../admin/admin-settings.crypto';
+import { LegalEvidenceService } from '../admin/legal-evidence.service';
 
 export interface EscalateViolationParams {
   domain: 'LIVE_STREAM_SAFETY' | 'PRIVATE_CALL_DISPUTE' | 'REPORT_SAFETY' | 'CREATOR_SETTLEMENT' | 'CONTENT_MODERATION';
@@ -94,6 +95,7 @@ export class OrchestratorService {
     private readonly configService: ConfigService,
     private readonly adminGateway: AdminGateway,
     private readonly chatGateway: ChatGateway,
+    @Optional() private readonly legalEvidence?: LegalEvidenceService,
   ) {}
 
   /**
@@ -719,6 +721,22 @@ export class OrchestratorService {
         },
       },
     });
+
+    // 5-1. 법적 채증 보관함 자동 불변 보존 (메시지 삭제/탈퇴 무관 SHA-256 해시 기록)
+    this.legalEvidence
+      ?.archiveEvidence({
+        sourceType: params.domain === 'CREATOR_SETTLEMENT' ? 'SETTLEMENT_RISK' : 'AI_SAFETY',
+        domain: params.domain,
+        violationType: (params.violationTags || []).join(', ') || 'AI 안전 위반 감지',
+        channelId: params.targetId,
+        targetUserId: params.targetUserId || null,
+        targetNickname: saved.targetUser?.nickname || null,
+        originalContent: `[AI 채증 원문] ${params.preliminaryRationale || directorReview.summary3Lines} | 판정: ${zevJudgement.legalRationale}`,
+        snapshotUrls: params.evidenceImageUrl ? [params.evidenceImageUrl] : [],
+        actionTaken: `AI 결재 대기 (${ACTION_LABEL_KO[zevJudgement.recommendedAction] || zevJudgement.recommendedAction})`,
+        riskScore: zevJudgement.zevRiskScore,
+      })
+      .catch(() => {});
 
     // 6. 관리자 웹소켓(AdminGateway)으로 실시간 긴급 푸시
     this.adminGateway.broadcastNewDecision(saved);

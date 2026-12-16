@@ -1,7 +1,8 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import { PrismaService } from 'nestjs-prisma';
+import { LegalEvidenceService } from './legal-evidence.service';
 
 export type ReportStatus = 'PENDING' | 'REVIEWING' | 'RESOLVED' | 'REJECTED';
 
@@ -237,7 +238,10 @@ export class ReportsService implements OnModuleInit {
   private reports: AdminReportItem[] = [];
   private sanctions: SanctionLogItem[] = [];
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly legalEvidence?: LegalEvidenceService,
+  ) {}
 
   onModuleInit() {
     this.loadData();
@@ -415,6 +419,24 @@ export class ReportsService implements OnModuleInit {
     });
     this.saveSanctions();
 
+    this.legalEvidence
+      ?.archiveEvidence({
+        sourceType: 'USER_REPORT',
+        domain: report.category,
+        violationType: report.reason,
+        channelId: `report-${id}`,
+        targetUserId: reportedUserId,
+        targetNickname: report.reported.nickname,
+        reporterId: report.reporter?.id || null,
+        reporterNickname: report.reporter?.nickname || null,
+        originalContent: [report.reason, report.details, report.post?.content].filter(Boolean).join(' | '),
+        snapshotUrls: report.snapshotUrls || report.evidenceUrls || [],
+        actionTaken: `영구 차단 (${reason || '신고 접수'})`,
+        riskScore: report.aiRiskScore || 90,
+        occurredAt: report.createdAt,
+      })
+      .catch(() => {});
+
     return { reportId: id, reportedId: reportedUserId, blocked: true };
   }
 
@@ -466,6 +488,24 @@ export class ReportsService implements OnModuleInit {
     });
     this.saveSanctions();
 
+    this.legalEvidence
+      ?.archiveEvidence({
+        sourceType: 'USER_REPORT',
+        domain: report.category,
+        violationType: report.reason,
+        channelId: `report-${id}`,
+        targetUserId: reportedUser.id,
+        targetNickname: reportedUser.nickname,
+        reporterId: report.reporter?.id || null,
+        reporterNickname: report.reporter?.nickname || null,
+        originalContent: [report.reason, report.details, report.post?.content].filter(Boolean).join(' | '),
+        snapshotUrls: report.snapshotUrls || report.evidenceUrls || [],
+        actionTaken: `${actionLabel} (${dto.reason || '운영정책 위반'})`,
+        riskScore: report.aiRiskScore || 80,
+        occurredAt: report.createdAt,
+      })
+      .catch(() => {});
+
     return { reportId: id, reportedId: reportedUser.id, action: dto.action, success: true };
   }
 
@@ -476,11 +516,31 @@ export class ReportsService implements OnModuleInit {
     }
 
     const postId = report.post.id;
+    const preservedPostContent = report.post.content;
+    const preservedMedia = report.post.mediaUrls || [];
     report.post = null;
     report.adminMemo = (report.adminMemo ? report.adminMemo + ' | ' : '') + '유해 게시글 영구 파기 완료';
     report.status = 'RESOLVED';
     report.updatedAt = new Date().toISOString();
     this.saveReports();
+
+    this.legalEvidence
+      ?.archiveEvidence({
+        sourceType: 'USER_REPORT',
+        domain: report.category,
+        violationType: report.reason,
+        channelId: `post-${postId}`,
+        targetUserId: report.reported?.id || null,
+        targetNickname: report.reported?.nickname || report.post?.authorName || null,
+        reporterId: report.reporter?.id || null,
+        reporterNickname: report.reporter?.nickname || null,
+        originalContent: `[삭제 전 원본 게시글] ${preservedPostContent || report.reason}`,
+        snapshotUrls: [...(report.snapshotUrls || []), ...preservedMedia],
+        actionTaken: '유해 게시글 영구 파기 및 원본 채증 보존',
+        riskScore: report.aiRiskScore || 85,
+        occurredAt: report.createdAt,
+      })
+      .catch(() => {});
 
     return { reportId: id, postId, deleted: true };
   }

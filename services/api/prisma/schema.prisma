@@ -951,3 +951,30 @@ model EventRaffleReview {
   @@index([campaignId, isHidden, createdAt])
 }
 
+model LegalEvidenceArchive {
+  id                     String   @id @default(uuid())
+  caseNo                 String   @unique
+  sourceType             String   @default("AI_SAFETY") // AI_SAFETY | USER_REPORT | CHAT_VIOLATION | LIVE_VIOLATION | SETTLEMENT_RISK
+  domain                 String
+  violationType          String
+  channelId              String?
+  targetUserId           String?
+  targetNickname         String?
+  targetAccountCreatedAt String?
+  targetLastIp           String?
+  reporterId             String?
+  reporterNickname       String?
+  originalContent        String   @db.Text
+  snapshotUrls           Json     @default("[]")
+  actionTaken            String?
+  riskScore              Int      @default(0)
+  sha256Hash             String
+  occurredAt             DateTime @default(now())
+  archivedAt             DateTime @default(now())
+
+  @@index([targetUserId])
+  @@index([caseNo])
+  @@index([violationType])
+  @@index([occurredAt])
+}
+
